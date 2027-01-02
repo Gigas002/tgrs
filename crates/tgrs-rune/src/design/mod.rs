@@ -7,7 +7,7 @@ use tgrs_app::theme::{
     self, Theme,
     fonts::Element,
     forms::Fields,
-    motion::{Notices, Spinner},
+    motion::{Chat, Notices, Spinner},
 };
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_rune_ui::{
@@ -65,6 +65,7 @@ pub fn install(theme: &Theme, families: Option<&Families>) {
     let motion = Motion {
         breathing_spinner: theme.motion.spinner == Spinner::Breathing,
         fading_notices: theme.motion.notices == Notices::Fade,
+        sliding_chat: theme.motion.chat == Chat::Slide,
     };
     motion.install();
     install_icons(

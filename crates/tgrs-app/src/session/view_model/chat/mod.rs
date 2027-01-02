@@ -184,6 +184,11 @@ pub struct CornerButtonVm {
 }
 
 impl CornerVm {
+    /// Whether there is the down button, the one for mentions, and the one for reactions.
+    pub fn shown(&self) -> [bool; 3] {
+        [self.down, self.mentions > 0, self.reactions > 0]
+    }
+
     /// The buttons there are, from the lowest up, as the theme's `[chat] corner_buttons` says.
     pub fn buttons(&self, look: CornerButtons) -> Vec<CornerButtonVm> {
         let signs = look == CornerButtons::Signs;
@@ -214,13 +219,10 @@ impl CornerVm {
             count: self.reactions,
             action: Action::JumpNextUnreadReaction,
         };
-        let shown = [
-            (self.down, down),
-            (self.mentions > 0, mention),
-            (self.reactions > 0, reaction),
-        ];
-        let shown = shown.into_iter().filter(|(shown, _)| *shown);
-        shown.map(|(_, button)| button).collect()
+        let shown = self.shown().into_iter().zip([down, mention, reaction]);
+        shown
+            .filter_map(|(is, button)| is.then_some(button))
+            .collect()
     }
 }
 
@@ -369,16 +371,6 @@ impl Session {
         };
         let count = self.timeline.selected.len();
         let selection = (count > 0).then_some(SelectionBarVm { count });
-        let (unread, mentions) = store.open_chat_unread_counts();
-        let reactions = store.open_chat_unread_reactions();
-        let can_return = !self.timeline.reply_returns.is_empty();
-        let corner = CornerVm {
-            mentions,
-            reactions,
-            unread,
-            down: can_return || !at_bottom || self.timeline.misses_newer(),
-            can_return,
-        };
         let is_group = store
             .chat_state(chat_id)
             .is_some_and(|cs| cs.kind == ChatKind::Group);
@@ -386,9 +378,22 @@ impl Session {
             header,
             selection,
             pinned: self.pinned_strip_vm(),
-            corner,
+            corner: self.corner_vm(at_bottom),
             is_group,
         })
+    }
+
+    /// The buttons over the corner of the open chat's messages; see [`Self::chat_vm`].
+    pub fn corner_vm(&self, at_bottom: bool) -> CornerVm {
+        let (unread, mentions) = self.store.open_chat_unread_counts();
+        let can_return = !self.timeline.reply_returns.is_empty();
+        CornerVm {
+            mentions,
+            reactions: self.store.open_chat_unread_reactions(),
+            unread,
+            down: can_return || !at_bottom || self.timeline.misses_newer(),
+            can_return,
+        }
     }
 
     /// The day of the messages under timeline row `idx` in full: `December 26`, and its year

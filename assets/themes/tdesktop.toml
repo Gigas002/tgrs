@@ -424,3 +424,4 @@ place = "middle"                      # RectPart::None (toast.h)
 pages = "slide"                       # Ui::SlideAnimation (intro_step.cpp)
 spinner = "breathing"                 # defaultInfiniteRadialAnimation (widgets.style)
 notices = "fade"                      # defaultToast (widgets.style)
+chat = "slide"                        # TopBarWidget, CornerButtons, Message::draw

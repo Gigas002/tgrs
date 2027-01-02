@@ -14,6 +14,8 @@ pub struct Motion {
     pub spinner: Spinner,
     /// Floating notices.
     pub notices: Notices,
+    /// What is only there at times in a chat.
+    pub chat: Chat,
 }
 
 /// How one page of signing in takes the place of another.
@@ -55,6 +57,19 @@ pub enum Notices {
 
 const NOTICES: [(&str, Notices); 2] = [("pop", Notices::Pop), ("fade", Notices::Fade)];
 
+/// How the bar for selected messages, the marks beside them and the buttons over the corner of a
+/// chat come and go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Chat {
+    /// As everything else in the window does.
+    #[default]
+    Plain,
+    /// They slide to their places, as in Telegram Desktop.
+    Slide,
+}
+
+const CHATS: [(&str, Chat); 2] = [("plain", Chat::Plain), ("slide", Chat::Slide)];
+
 impl Motion {
     /// Lays `[motion]` over these.
     pub(super) fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
@@ -71,6 +86,9 @@ impl Motion {
                 "notices" => {
                     let notices = reader.choice(&entry, value, &NOTICES);
                     self.notices = notices.unwrap_or(self.notices);
+                }
+                "chat" => {
+                    self.chat = reader.choice(&entry, value, &CHATS).unwrap_or(self.chat);
                 }
                 _ => reader.skip(&entry, "is unknown"),
             }

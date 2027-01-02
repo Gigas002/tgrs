@@ -9,6 +9,8 @@ pub struct Motion {
     pub breathing_spinner: bool,
     /// Floating notices fade in, and out more slowly.
     pub fading_notices: bool,
+    /// What is only there at times in a chat slides to its place.
+    pub sliding_chat: bool,
 }
 
 thread_local! {
@@ -17,6 +19,7 @@ thread_local! {
         Cell::new(Motion {
             breathing_spinner: false,
             fading_notices: false,
+            sliding_chat: false,
         })
     };
 }

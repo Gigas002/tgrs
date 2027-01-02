@@ -703,6 +703,9 @@
 # spinner = "steady"
 # How floating notices come and go: pop (at once) or fade.
 # notices = "pop"
+# How the bar for selected messages, the marks beside them and the buttons over the corner of a
+# chat come and go: plain (as everything else) or slide (to their places). Rune only.
+# chat = "plain"
 
 # What is in the menus.
 # [menus]

@@ -31,7 +31,7 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::{
         Theme,
-        motion::{Notices, Pages},
+        motion::{Chat, Notices, Pages},
         panels::{Panel, Side},
         watch::{Change, Watch},
     },
@@ -132,6 +132,8 @@ pub struct TelegramApp {
     decorations_shown: Vec<bool>,
     /// The timeline shows its last message.
     pub(crate) at_bottom: bool,
+    /// Whether it is from the next frame on.
+    at_bottom_later: bool,
     /// The rows of the timeline in view.
     pub(crate) rows: Range<usize>,
     /// What the open menu is at: the pointer or a button.
@@ -150,6 +152,8 @@ pub struct TelegramApp {
     turned: bool,
     /// A notice was shown the last time it was looked at.
     noticed: bool,
+    /// Which buttons were over the messages of which chat then.
+    corner: (i64, [bool; 3]),
     /// Active panel splitter drag `(panel, side, start_x, start_width)`.
     pub(crate) drag_resize: Option<(Panel, Side, f32, f32)>,
     window_title: String,
@@ -223,6 +227,7 @@ impl TelegramApp {
             decorations: Vec::new(),
             decorations_shown: Vec::new(),
             at_bottom: true,
+            at_bottom_later: true,
             rows: 0..0,
             menu_at: [0.0; 4],
             submenu: None,
@@ -232,6 +237,7 @@ impl TelegramApp {
             turn: Turn::Ahead,
             turned: false,
             noticed: false,
+            corner: (0, [false; 3]),
             drag_resize: None,
             window_title: String::new(),
         }
@@ -294,9 +300,21 @@ impl TelegramApp {
     pub(crate) fn dispatch_later(&mut self, actions: impl IntoIterator<Item = Action>) {
         let before = self.later.len();
         self.later.extend(actions);
-        if self.later.len() > before
-            && let Some(wake) = &self.waker
-        {
+        if self.later.len() > before {
+            self.wake();
+        }
+    }
+
+    /// The end of the messages is in view or out of it, which shows from the next [`poll`] on:
+    /// what changes while Rune scrolls can't be seen to slide.
+    pub(crate) fn is_at_bottom_later(&mut self, at_bottom: bool) {
+        self.at_bottom_later = at_bottom;
+        self.wake();
+    }
+
+    /// Has Rune call [`poll`].
+    fn wake(&self) {
+        if let Some(wake) = &self.waker {
             wake();
         }
     }
@@ -818,6 +836,18 @@ pub(crate) fn setup(app: &mut TelegramApp, waker: Waker) {
     }
 }
 
+impl TelegramApp {
+    /// Another button has come over the messages of the open chat since the last look, or one
+    /// has gone, and that is to be seen.
+    fn corner_slides(&mut self) -> bool {
+        let shown = self.session.corner_vm(self.at_bottom).shown();
+        let now = (self.session.open_chat_id(), shown);
+        let (chat, before) = std::mem::replace(&mut self.corner, now);
+        let slides = self.settings.theme.motion.chat == Chat::Slide;
+        slides && chat == now.0 && before != shown
+    }
+}
+
 /// Lets what the backend reported happen, and does what the session asked of the window:
 /// Rune calls it at the start of a frame and after every handler.
 pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
@@ -857,6 +887,8 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
         app.dispatch(action);
         changed = true;
     }
+    changed |= app.at_bottom != app.at_bottom_later;
+    app.at_bottom = app.at_bottom_later;
 
     if app.session.next_change() == Some(Duration::ZERO) {
         app.dispatch(Action::TimePassed);
@@ -896,7 +928,8 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     let noticed = app.session.status.is_some();
     let fades = app.settings.theme.motion.notices == Notices::Fade;
     let fades = noticed != std::mem::replace(&mut app.noticed, noticed) && fades;
-    if std::mem::take(&mut app.turned) || fades {
+    let slides = app.corner_slides();
+    if std::mem::take(&mut app.turned) || fades || slides {
         // Though nobody may have pressed anything
         tx.animated();
         changed = true;

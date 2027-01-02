@@ -187,16 +187,50 @@ impl DemoApp {
     }
 
     /// The backend says `event`, and a moment later the window is as this gives it: how far
-    /// what says `text` is from its place, if it is there, and whether it leaves.
-    pub(crate) fn meanwhile(&mut self, event: BackendEvent, texts: [&str; 2]) -> [Way; 2] {
+    /// what says or is keyed each of `names` is from its place, if it is there, and whether it
+    /// leaves.
+    pub(crate) fn meanwhile<const N: usize>(
+        &mut self,
+        event: BackendEvent,
+        names: [&str; N],
+    ) -> [Way; N] {
         self.to_app.send(event).unwrap();
+        self.a_moment_later(names)
+    }
+
+    /// As [`Self::meanwhile`] after a click on what says `text`.
+    #[track_caller]
+    pub(crate) fn click_meanwhile<const N: usize>(
+        &mut self,
+        text: &str,
+        names: [&str; N],
+    ) -> [Way; N] {
+        let at = self.place(text);
+        self.move_pressed(at, at);
+        self.a_moment_later(names)
+    }
+
+    /// As [`Self::meanwhile`] after the wheel turned there.
+    pub(crate) fn wheel_meanwhile<const N: usize>(
+        &mut self,
+        (x, y): Place,
+        by: f32,
+        names: [&str; N],
+    ) -> [Way; N] {
+        self.runtime.pointer_move(x, y);
+        self.runtime.wheel(x, y, by);
+        self.a_moment_later(names)
+    }
+
+    fn a_moment_later<const N: usize>(&mut self, names: [&str; N]) -> [Way; N] {
         for _ in 0..4 {
             self.runtime.frame(FRAME);
         }
         let elements = self.runtime.elements();
-        let ways = texts.map(|text| {
-            let mut said = elements.iter().filter(|e| e.text.as_deref() == Some(text));
-            said.next().map(|element| {
+        let ways = names.map(|name| {
+            let is = |words: &Option<String>| words.as_deref() == Some(name);
+            let named = elements.iter().find(|e| is(&e.text) || is(&e.key));
+            named.map(|element| {
                 let [x, y, ..] = element.rect;
                 let [to_x, to_y, ..] = element.target;
                 ((x - to_x, y - to_y), element.exiting)
@@ -315,6 +349,11 @@ impl DemoApp {
 
     /// Drags the mouse from one place to another.
     pub(crate) fn drag(&mut self, from: Place, to: Place) {
+        self.move_pressed(from, to);
+        self.settle();
+    }
+
+    fn move_pressed(&mut self, from: Place, to: Place) {
         self.runtime.pointer_move(from.0, from.1);
         self.runtime.frame(FRAME);
         self.runtime.pointer_down(from.0, from.1);
@@ -324,7 +363,6 @@ impl DemoApp {
             self.runtime.frame(FRAME);
         }
         self.runtime.pointer_up(to.0, to.1);
-        self.settle();
     }
 
     /// Presses `keys` one after the other, such as `ctrl+f Escape`.

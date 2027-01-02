@@ -49,6 +49,7 @@ use tgrs_rune_ui::{
         bubble::{Behind, Bubble, Tail, bubble, quote},
         corner_button::{self, CornerButton, corner_button},
         selection::{check, selection_button, selection_cancel},
+        sliding,
         strip::{self, pinned_bar, pinned_bar_of, strip_button},
     },
     tokens::{Control, NightPalette as P, Size, Typeface},
@@ -125,14 +126,19 @@ impl TelegramApp {
         let panels = &self.settings.theme.panels;
         let mut bars = |side| -> Vec<El> {
             let drawn = |panel: Panel| {
-                let place = chat_bar(bar(panels.get(panel).size), side);
+                let high = panels.get(panel).size;
+                let place = chat_bar(bar(high), side);
                 match panel {
                     Panel::Header => header.take().map(|vm| match vm {
                         (Some(selection), _) => {
-                            selection_bar(place, selection, self.settings.theme.chat.selection_bar)
+                            let look = self.settings.theme.chat.selection_bar;
+                            let fill = |place| selection_bar(place, selection, look);
+                            sliding::top_bar(place, high, ("selection", true), fill)
                         }
                         (None, header) => {
-                            chat_header(place, header, self.buttons(panel), narrow_back)
+                            let buttons = self.buttons(panel);
+                            let fill = |place| chat_header(place, header, buttons, narrow_back);
+                            sliding::top_bar(place, high, ("header", false), fill)
                         }
                     }),
                     Panel::Pinned => pinned.take().map(|vm| pinned_strip(place, vm)),
@@ -171,7 +177,10 @@ impl TelegramApp {
             .w_full()
             .h_full()
             .scroll(ScrollSpec::stick_bottom())
-            .on_scroll_tail_gap(NEAR_BOTTOM, |app: &mut Self, away| app.at_bottom = !away)
+            .on_scroll_tail_gap_if(NEAR_BOTTOM, |app: &mut Self, away| {
+                app.is_at_bottom_later(!away);
+                false
+            })
             // Few messages are at the bottom
             .child(el().grow(1.0))
             .child(rows.pb(Size::list_bottom()));
@@ -324,8 +333,8 @@ impl TelegramApp {
         let message_id = m.id;
         let mut line = row()
             .w_full()
-            .pl(if m.outgoing { far - aside } else { near })
-            .pr(if m.outgoing { near + aside } else { far })
+            .pl(if m.outgoing { far } else { near })
+            .pr(if m.outgoing { near } else { far })
             .pt(above)
             .pb(Size::message_gap_below())
             .items_end()
@@ -383,8 +392,13 @@ impl TelegramApp {
         let under = 0.0;
         let check = picked.map(|picked| {
             let icon = picked.then(|| Icon::Picked.path());
-            check(icon, Size::message_gap_below() + under).key("check")
+            sliding::mark(check(icon, Size::message_gap_below() + under).key("check"))
         });
+        let bubble = if m.outgoing {
+            sliding::aside(bubble, aside)
+        } else {
+            bubble
+        };
         line.child(bubble).children(check)
     }
 
@@ -900,7 +914,6 @@ fn selection_bar(place: El, vm: SelectionBarVm, look: SelectionBar) -> El {
     let press = |button: El, op: SelectionOp| button.key(op.name()).on_press(run(op.action()));
     let buttons = vm.buttons(look);
     let cancel = vm.cancel(look);
-    let place = place.key("selection");
     let space = el().grow(1.0);
     if look == SelectionBar::Filled {
         let last = buttons.len().saturating_sub(1);
@@ -951,7 +964,6 @@ fn chat_header(
     let title = titles(h.title, h.subtitle, color);
     let title = title.gap(Size::header_line_gap()).ml(gap);
     place
-        .key("header")
         .pl(Size::header_left())
         .pr(Size::header_right())
         .gap(Size::header_gap())
@@ -993,7 +1005,8 @@ fn corner(vm: &CornerVm, look: CornerButtons) -> Vec<El> {
             count: vm.count,
             count_on_top: look == CornerButtons::Icons,
         });
-        let button = match vm.action {
+        let action = vm.action;
+        let button = match action.clone() {
             Action::ScrollDownOrReturn(_) => {
                 button.on_press(|app: &mut TelegramApp, tx: &mut Tx| {
                     app.dispatch(Action::ScrollDownOrReturn(tx.mods().ctrl));
@@ -1003,7 +1016,8 @@ fn corner(vm: &CornerVm, look: CornerButtons) -> Vec<El> {
         };
         let above = f32::from(at) * (Size::corner_button() + Size::corner_gap());
         let up = Some(Size::corner_bottom() + above);
-        button.pin(None, None, Some(Size::corner_right()), up)
+        let under = matches!(action, Action::ScrollDownOrReturn(_));
+        sliding::corner(button, under).pin(None, None, Some(Size::corner_right()), up)
     });
     shown.collect()
 }

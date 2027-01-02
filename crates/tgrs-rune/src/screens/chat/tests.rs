@@ -1,4 +1,5 @@
 use tgrs_app::bridge::{BackendCommand, BackendEvent};
+use tgrs_core::model::{MessageEntry, TdMessageSender};
 
 use crate::app::test_support::DemoApp;
 
@@ -167,16 +168,21 @@ fn a_theme_gives_each_pinned_message_a_part_of_the_bar() {
 /// The app with this theme, and somebody mentions the user in the open chat and reacts there.
 fn mentioned(file: &str) -> DemoApp {
     let mut app = themed(file);
+    let told = mention(&app);
+    app.backend_says(told);
+    app
+}
+
+/// Three messages that mention the user and twelve reactions, and how the backend tells of them.
+fn mention(app: &DemoApp) -> BackendEvent {
     let store = &app.runtime.state.session.store;
     let mut chats = store.chats();
     let chat = chats.get_mut(&101).unwrap();
     (chat.unread_mention_count, chat.unread_reaction_count) = (3, 12);
-    drop(chats);
-    app.backend_says(BackendEvent::StoreUpdated {
+    BackendEvent::StoreUpdated {
         sidebar: false,
         timeline: true,
-    });
-    app
+    }
 }
 
 /// The numbers are those of `historyToDown` in Telegram Desktop's `chat_helpers.style`.
@@ -294,4 +300,76 @@ fn a_theme_says_what_the_buttons_for_selected_messages_look_like() {
     let mut app = themed("");
     select(&mut app);
     app.shows(&["Forward (1)", "Copy (1)", "Delete (1)", "Cancel"]);
+}
+
+/// As `TopBarWidget`, `Message::draw` and `CornerButtons` move in Telegram Desktop.
+#[test]
+fn a_theme_slides_what_is_only_there_at_times() {
+    let keys = ["selection", "header", "check", "ok"];
+    let begins = |file: &str| {
+        let mut app = themed(file);
+        app.right_click("Notice how short");
+        let ways = app.click_meanwhile("Select", keys);
+        (app, ways)
+    };
+    let there = Some(((0.0, 0.0), false));
+    // The user's own makes this much room
+    let aside = 16.0 - 43.0;
+    let (_, ways) = begins("base = 'tdesktop'\n[motion]\nchat = 'plain'");
+    assert_eq!((ways[0], ways[2]), (there, there));
+    assert_eq!(ways[3], Some(((aside, 0.0), false)));
+
+    let (mut app, ways) = begins("base = 'tdesktop'");
+    let [Some(bar), Some(header), Some(mark), Some(own)] = ways else {
+        panic!("{ways:?}");
+    };
+    let ((x, y), leaves) = bar;
+    assert!(x == 0.0 && -54.0 < y && y < 0.0 && !leaves, "{bar:?}");
+    // The header is right under it
+    assert_eq!(header, ((0.0, y + 54.0), true));
+    let ((x, y), leaves) = mark;
+    assert!(0.0 < x && x < 15.0 && y == 0.0 && !leaves, "{mark:?}");
+    let ((x, y), _) = own;
+    assert!(aside < x && x < 0.0 && y == 0.0, "{own:?}");
+
+    let ways = app.click_meanwhile("CANCEL", keys);
+    let [
+        Some((bar, true)),
+        Some((header, false)),
+        Some((mark, true)),
+        _,
+    ] = ways
+    else {
+        panic!("{ways:?}");
+    };
+    assert!(
+        bar.1 < 0.0 && header.1 == bar.1 + 54.0,
+        "{bar:?} {header:?}"
+    );
+    assert!(mark.0 > 0.0, "{mark:?}");
+
+    // The buttons over the corner come from the side
+    let told = mention(&app);
+    let ways = app.meanwhile(told, ["next-mention", "next-reaction"]);
+    let [Some(((x, 0.0), false)), Some((other, false))] = ways else {
+        panic!("{ways:?}");
+    };
+    assert!(0.0 < x && x < 42.0 + 17.0 && other == (x, 0.0), "{ways:?}");
+}
+
+/// As `CornerButtons` of Telegram Desktop: that to the bottom comes from there, and the others
+/// make room for it.
+#[test]
+fn a_theme_slides_the_button_to_the_bottom_from_there() {
+    let line = |id| MessageEntry::plain(id, TdMessageSender::User(2), "A line", 1_797_314_300);
+    let mut app = DemoApp::showing("base = 'tdesktop'", (90..140).map(line).collect());
+    let told = mention(&app);
+    app.backend_says(told);
+    let names = ["down", "next-mention"];
+    let ways = app.wheel_meanwhile((700.0, 400.0), 900.0, names);
+    let [Some(((0.0, down), false)), Some(((0.0, other), false))] = ways else {
+        panic!("{ways:?}");
+    };
+    assert!(0.0 < down && down < 42.0 + 15.0, "{ways:?}");
+    assert!(0.0 < other && other < 42.0 + 15.0, "{ways:?}");
 }
