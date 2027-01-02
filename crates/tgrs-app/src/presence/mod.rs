@@ -1,4 +1,4 @@
-//! What comes and goes by and by.
+//! What comes and goes by and by, for the GUIs whose toolkit moves nothing by itself.
 
 use std::time::{Duration, Instant};
 

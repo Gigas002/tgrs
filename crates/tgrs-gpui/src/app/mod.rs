@@ -25,6 +25,7 @@ use gpui_component::input::{InputEvent, InputState, TextareaState};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     player::{Spot, Stage, frame_size},
+    presence::Presence,
     qr::Qr,
     session::{
         Action, Effects, Input, Part, Session, SessionConfig, Status, SystemClock,
@@ -53,7 +54,6 @@ use tgrs_gpui_ui::{
         tint::Tints,
     },
     molecules::{dialog, menu},
-    presence::Presence,
     tokens::{NightPalette, Size, text_font, text_line},
 };
 use tokio::sync::{

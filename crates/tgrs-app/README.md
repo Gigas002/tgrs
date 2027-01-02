@@ -21,6 +21,7 @@ May depend on: `tgrs-assets`, `tgrs-i18n`, `tgrs-core`, `tgrs-tdesktop-theme`, `
 | `media` | Opening media in the default application and saving it to the download directory |
 | `notifier` | Desktop notifications for new messages (feature `notifications`) |
 | `player` | What moves by itself, stickers and GIFs: each frame at the size it is shown in, when it is due (feature `playback`) |
+| `presence` | What comes and goes by and by, for the GUIs whose toolkit moves nothing by itself |
 | `qr` | Links as QR codes, for every screen that shows one: a bitmap, SVG, or lines of a terminal |
 | `photo` | Images Telegram doesn't take as photos, converted first: JPEG XL to JPEG (feature `jxl`) |
 | `attachment` | Files attached to the prompt: dropped paths, or an image pasted from the clipboard |
