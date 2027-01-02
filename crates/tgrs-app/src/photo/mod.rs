@@ -202,10 +202,14 @@ fn decode_jxl(mut input: &[u8]) -> Result<Decoded, String> {
     }
     let (width, height, rgba) = pixels.ok_or(t!("photo-no-image-in-the-file"))?;
     let srgb = JxlColorProfile::Simple(JxlColorEncoding::srgb(false));
+    // How bright the brightest white of an HDR photo is, for its profile
+    let brightest = decoder
+        .basic_info()
+        .map_or(255.0, |info| info.tone_mapping.intensity_target);
     let icc = decoder
         .output_color_profile()
         .filter(|profile| !profile.same_color_encoding(&srgb))
-        .and_then(|profile| profile.try_as_icc())
+        .and_then(|profile| profile.try_as_icc(brightest))
         .map(|icc| icc.into_owned());
     Ok(Decoded {
         width: u32::try_from(width).map_err(|_| t!("photo-the-image-is-too-wide"))?,

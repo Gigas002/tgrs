@@ -112,7 +112,7 @@ jiff = { version = "1", default-features = false, features = [
     "tzdb-bundle-platform",
     "tzdb-zoneinfo",
 ] }
-jxl = "0.8"
+jxl = "0.9"
 # 5.0.0-alpha.2, which takes each system's store by itself: 4 has an older one for Linux.
 # Back to crates.io with 5.0
 keyring = { git = "https://github.com/open-source-cooperative/keyring-rs", rev = "f797aa62c385079fe4915c9b39d8aab090e07c44", features = [

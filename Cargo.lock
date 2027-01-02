@@ -1763,7 +1763,7 @@ dependencies = [
  "mach2",
  "ndk",
  "ndk-context",
- "num-derive",
+ "num-derive 0.4.2",
  "num-traits",
  "objc2 0.6.5",
  "objc2-audio-toolbox",
@@ -4762,42 +4762,42 @@ dependencies = [
 
 [[package]]
 name = "jxl"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8379fc83d79477900c9aed78cb8370a556d834081bebcb771c6010381c4e230"
+checksum = "18f886ca89fdccfe80ae675204b914b764ad7ed873133b5615d84d4d3aa1e461"
 dependencies = [
  "array-init",
  "byteorder",
  "jxl_macros",
  "jxl_simd",
  "jxl_transforms",
- "num-derive",
+ "num-derive 0.5.1",
  "num-traits",
  "thiserror 2.0.32",
 ]
 
 [[package]]
 name = "jxl_macros"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eeb27c06a9957bd9c8e65d0aeea0db6a555a9e1c85597e284f8304015c410c87"
+checksum = "469d3aef0ec31db546c3f4cd461fe0427b58b9043f1a3e86f631d948c94359ae"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.15",
 ]
 
 [[package]]
 name = "jxl_simd"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a645451b4d34b4017caf24110a14eb737e275b5d3d121bc754e67727ee65af0e"
+checksum = "64e248aa170d552f03aed27d8300b5d15c8be7f96658d25990165d71b16d9d06"
 
 [[package]]
 name = "jxl_transforms"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21c4b7f8957f5ba578b2e28cd5ebbc97dad58a3ad5ff26765da61e8dab8f1cad"
+checksum = "cae47b7775176232264457c375f7f0deedb27903884931b12030f74dcd198a0d"
 dependencies = [
  "jxl_simd",
 ]
@@ -5954,6 +5954,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "num-derive"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4e98dc3b890f6c23a0f9d3d491a2823d0dea0fa656302a13dd225fa924112a8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -7712,7 +7723,7 @@ dependencies = [
  "maybe-rayon",
  "new_debug_unreachable",
  "noop_proc_macro",
- "num-derive",
+ "num-derive 0.4.2",
  "num-traits",
  "paste",
  "profiling",
@@ -9990,7 +10001,7 @@ dependencies = [
  "log",
  "memmem",
  "nix 0.29.0",
- "num-derive",
+ "num-derive 0.4.2",
  "num-traits",
  "ordered-float 4.6.0",
  "pest",
