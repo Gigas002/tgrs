@@ -66,7 +66,8 @@ pub fn colored(path: &'static str, color: Color) -> Arc<Drawing> {
                 let hex = format!("#{:02x}{:02x}{:02x}", rgba.r, rgba.g, rgba.b);
                 let svg = svgs.get(path).map(|svg| svg.replace("currentColor", &hex));
                 let drawing = svg.and_then(|svg| Drawing::parse(&svg));
-                drawing.unwrap_or_default().into()
+                let drawing = drawing.unwrap_or_default();
+                drawing.faded(f32::from(rgba.a) / 255.0).into()
             });
         Arc::clone(drawing)
     })

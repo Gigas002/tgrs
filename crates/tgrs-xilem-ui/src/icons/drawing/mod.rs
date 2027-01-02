@@ -65,6 +65,14 @@ impl Drawing {
         })
     }
 
+    /// Only this `part` of it is seen, from 0 to 1.
+    pub(crate) fn faded(mut self, part: f32) -> Self {
+        for shape in &mut self.shapes {
+            shape.color = shape.color.multiply_alpha(part);
+        }
+        self
+    }
+
     /// Its own width and height.
     pub fn size(&self) -> Size {
         self.size
