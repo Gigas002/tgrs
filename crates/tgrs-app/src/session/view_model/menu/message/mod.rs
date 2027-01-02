@@ -243,7 +243,9 @@ impl Session {
                 let label = self.words(t!("menu-copy-filename"), t!("menu-telegram-copy-filename"));
                 (Icon::Copy, label, MessageOp::CopyFilename)
             }
-            MessageItem::ShowInFolder if !fitting || plain_file && media.file.is_downloaded => {
+            MessageItem::ShowInFolder
+                if !fitting || plain_file && self.store.has_file(&media.file) =>
+            {
                 let label = self.words(
                     t!("menu-show-in-folder"),
                     t!("menu-telegram-show-in-folder"),

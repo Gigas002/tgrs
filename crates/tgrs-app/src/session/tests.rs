@@ -887,6 +887,32 @@ fn a_press_on_what_is_being_loaded_stops_that_where_a_ring_shows_it() {
     assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
 }
 
+/// Regression: what messages say of their files is as old as they are, so one that was downloaded
+/// still looked as if it had to be.
+#[test]
+fn a_file_is_shown_as_here_once_it_is_downloaded() {
+    let mut h = Harness::new();
+    let pdf = Media {
+        kind: MediaKind::Document,
+        file: MediaFile {
+            id: 40,
+            ..MediaFile::default()
+        },
+        ..Media::default()
+    };
+    let message = MessageEntry::with_media(91, TdMessageSender::User(CHAT_ALICE), pdf, 0);
+    h.session.config.files = Files::Circle;
+    let is_here = |h: &Harness| {
+        let media = h.session.message_vm(&message, false, true, false).media;
+        media.and_then(|media| media.file).unwrap().here
+    };
+    assert!(!is_here(&h));
+    h.session.store.set_files([40], true);
+    assert!(is_here(&h));
+    h.session.store.set_files([40], false);
+    assert!(!is_here(&h));
+}
+
 /// The files that are asked for.
 fn wanted(fx: &Effects) -> Vec<i32> {
     let commands = fx.commands.iter();

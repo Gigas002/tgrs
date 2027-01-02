@@ -95,8 +95,11 @@ async fn resumes_from_partial_file_and_cancel_deletes_partial_data() {
     std::fs::create_dir_all(dir.path().join("files")).unwrap();
     std::fs::write(dir.path().join("files/file_9.part"), &payload[..10]).unwrap();
 
+    let file = sample_media(9, payload.len() as i64).file;
+    assert!(!store.has_file(&file));
     let path = manager.download(9).await.unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), payload);
+    assert!(store.has_file(&file));
 
     // Storage usage & cache clear reclaim bytes.
     let usage = manager.storage_usage().await.unwrap();
@@ -106,6 +109,15 @@ async fn resumes_from_partial_file_and_cancel_deletes_partial_data() {
     let freed = manager.clear_cache(None).await.unwrap();
     assert_eq!(freed, payload.len() as i64);
     assert!(!Path::new(&path).exists());
+    assert!(!store.has_file(&file));
+
+    // So does a smaller cache, and a download that is cancelled
+    manager.download(9).await.unwrap();
+    manager.trim_cache(0, 0).await.unwrap();
+    assert!(!store.has_file(&file));
+    manager.download(9).await.unwrap();
+    manager.cancel(9).await.unwrap();
+    assert!(!store.has_file(&file));
 
     // Cancel removes partial file and DB record.
     std::fs::write(dir.path().join("files/file_12.part"), b"partial").unwrap();

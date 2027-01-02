@@ -143,6 +143,7 @@ impl FileManager {
         }
         let _ = fs::remove_file(self.final_path_with_ext(file_id, "bin"));
         self.db.delete_file(file_id).await?;
+        self.store.set_files([file_id], false);
         self.store
             .set_transfer_state(file_id, TransferState::Cancelled);
         if let Some(tx) = self.notify.lock().unwrap().as_ref() {
@@ -418,6 +419,7 @@ impl FileManager {
         let mut freed = 0i64;
         for rec in removed {
             freed += remove_file_and_size(&rec.local_path, rec.downloaded_size);
+            self.store.set_files([rec.file_id], false);
         }
         Ok(freed)
     }
@@ -447,6 +449,7 @@ impl FileManager {
             }
             let bytes = remove_file_and_size(&rec.local_path, rec.downloaded_size);
             self.db.delete_file(rec.file_id).await?;
+            self.store.set_files([rec.file_id], false);
             total = (total - bytes).max(0);
             freed += bytes;
         }

@@ -113,9 +113,9 @@ pub(super) fn is_row(kind: MediaKind, files: Files) -> bool {
 }
 
 impl FileVm {
-    /// The row for `media`, with a picture beside it or in place of the circle, or without.
-    pub(super) fn new(media: &Media, has_picture: bool, written: Amounts) -> Self {
-        let here = media.file.is_downloaded;
+    /// The row for `media` that is `here` or not, with a picture beside it or in place of the
+    /// circle, or without.
+    pub(super) fn new(media: &Media, [here, has_picture]: [bool; 2], written: Amounts) -> Self {
         let is_document = media.kind == MediaKind::Document;
         let size = (media.file.size > 0).then(|| amounts::size(media.file.size, written));
         let length = (!is_document).then(|| amounts::length(media.duration_secs, written));

@@ -509,7 +509,10 @@ impl Session {
         let is_shown = self.config.loading == Loading::Ring;
         let transfer = is_shown.then(|| self.store.transfer(media.file.id));
         let transfer = transfer.flatten();
-        transfer.filter(|transfer| transfer.state == TransferState::Downloading)
+        // It may be listed as one while it is only looked for on disk
+        transfer.filter(|transfer| {
+            transfer.state == TransferState::Downloading && !self.store.has_file(&media.file)
+        })
     }
 
     /// The file of the message `id` while it is loaded, where a press on it stops that.
@@ -535,6 +538,7 @@ impl Session {
             let is_bare = has_visual && look.is_bare(m.kind);
             let is_row = look.is_row(m.kind) && !is_bare;
             let is_round = is_bare && m.kind == MediaKind::VideoNote;
+            let is_here = self.store.has_file(&m.file);
             let loading = self.loading(m);
             let loaded = loading.as_ref();
             let loaded = loaded.map(|t| amounts::loaded(t.downloaded, t.size, written));
@@ -554,7 +558,7 @@ impl Session {
                     let length = amounts::length(m.duration_secs, written);
                     if let Some(loaded) = &loaded {
                         loaded.clone()
-                    } else if is_round || m.file.is_downloaded || m.file.size <= 0 {
+                    } else if is_round || is_here || m.file.size <= 0 {
                         length
                     } else {
                         format!("{length}, {}", amounts::size(m.file.size, written))
@@ -563,7 +567,7 @@ impl Session {
                 is_sticker,
                 is_bare,
                 file: is_row.then(|| {
-                    let file = FileVm::new(m, has_visual, written);
+                    let file = FileVm::new(m, [is_here, has_visual], written);
                     match &loaded {
                         Some(loaded) => file.while_loading(loaded.clone()),
                         None => file,

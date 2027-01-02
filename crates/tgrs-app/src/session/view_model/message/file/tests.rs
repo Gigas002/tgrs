@@ -2,11 +2,10 @@ use tgrs_core::model::{MediaFile, Sound};
 
 use super::*;
 
-fn media(kind: MediaKind, is_downloaded: bool) -> Media {
+fn media(kind: MediaKind) -> Media {
     Media {
         kind,
         file: MediaFile {
-            is_downloaded,
             size: 1_258_292,
             ..MediaFile::default()
         },
@@ -16,8 +15,8 @@ fn media(kind: MediaKind, is_downloaded: bool) -> Media {
     }
 }
 
-fn row(kind: MediaKind, is_downloaded: bool) -> FileVm {
-    FileVm::new(&media(kind, is_downloaded), false, Amounts::Long)
+fn row(kind: MediaKind, is_here: bool) -> FileVm {
+    FileVm::new(&media(kind), [is_here, false], Amounts::Long)
 }
 
 #[test]
@@ -35,14 +34,15 @@ fn a_document_tells_its_size_and_whether_it_is_here() {
 
 #[test]
 fn a_document_with_a_picture_tells_what_a_press_does() {
-    let press = |is_downloaded| {
-        let media = media(MediaKind::Document, is_downloaded);
-        FileVm::new(&media, true, Amounts::Long).press
+    let press = |is_here| {
+        let media = media(MediaKind::Document);
+        FileVm::new(&media, [is_here, true], Amounts::Long).press
     };
     assert_eq!(press(false), Some("Download"));
     assert_eq!(press(true), Some("Open With"));
-    let song = media(MediaKind::Audio, false);
-    assert_eq!(FileVm::new(&song, true, Amounts::Long).press, None);
+    let song = media(MediaKind::Audio);
+    let song = FileVm::new(&song, [false, true], Amounts::Long);
+    assert_eq!(song.press, None);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn a_song_can_be_played_and_has_a_size_until_it_is_here() {
 #[test]
 fn a_cross_is_on_a_file_while_it_is_loaded() {
     let loading = |kind, has_picture| {
-        let row = FileVm::new(&media(kind, false), has_picture, Amounts::Long);
+        let row = FileVm::new(&media(kind), [false, has_picture], Amounts::Long);
         let row = row.while_loading("0.5 / 1.2 MB".to_owned());
         assert_eq!((row.note.as_str(), row.here), ("0.5 / 1.2 MB", false));
         (row.icon, row.badge, row.press)
@@ -83,9 +83,9 @@ fn a_cross_is_on_a_file_while_it_is_loaded() {
 fn a_voice_message_has_a_waveform_and_no_name() {
     let voice = Media {
         sound: Sound::voice(&[0x1f, 0x7c]).known(),
-        ..media(MediaKind::Voice, true)
+        ..media(MediaKind::Voice)
     };
-    let row = FileVm::new(&voice, false, Amounts::Long);
+    let row = FileVm::new(&voice, [true, false], Amounts::Long);
     assert_eq!((row.name, row.waveform), (None, vec![31, 0, 31]));
     assert_eq!(row.badge, None);
 }

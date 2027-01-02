@@ -605,6 +605,43 @@ async fn messages_that_expired_while_tgrs_was_closed_are_gone_at_the_start() {
 }
 
 #[tokio::test]
+async fn files_from_before_are_known_at_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EngineDb::memory();
+    for (file_id, completed) in [(7, true), (8, false)] {
+        let record = crate::db::CachedFileRecord {
+            file_id,
+            chat_id: 10,
+            local_path: String::new(),
+            size: 18,
+            downloaded_size: 9,
+            completed,
+            last_accessed: 1_700_000_000,
+        };
+        db.upsert_file(&record).await.unwrap();
+    }
+    let store = Arc::new(Store::default());
+    let mut client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), ""),
+        db,
+        Arc::new(FakeTransport::new()),
+        RequestScheduler::new(),
+    );
+    client.hydrate_from_db().await.unwrap();
+    let has_file = |id| {
+        store.has_file(&MediaFile {
+            id,
+            ..MediaFile::default()
+        })
+    };
+    assert!(has_file(7));
+    assert!(!has_file(8), "a part of it is no file");
+    client.log_out().await;
+    assert!(!has_file(7));
+}
+
+#[tokio::test]
 async fn history_forgets_what_was_deleted_meanwhile() {
     // Regression: messages deleted while tgrs was closed stayed readable without a connection.
     let dir = tempfile::tempdir().unwrap();

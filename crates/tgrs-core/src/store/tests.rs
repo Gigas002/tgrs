@@ -116,6 +116,7 @@ fn topic_updates_and_file_progress_work_without_tdlib() {
         thumbnail: None,
         ..Media::default()
     };
+    assert!(!store.has_file(&media.file));
     store.start_transfer(&media, TransferPurpose::Save);
     assert!(store.apply_file_progress(&FileProgress {
         file_id: 7,
@@ -128,6 +129,9 @@ fn topic_updates_and_file_progress_work_without_tdlib() {
     let transfer = store.transfer(7).unwrap();
     assert_eq!(transfer.state, TransferState::Done);
     assert!(transfer.media.file.is_downloaded);
+    assert!(store.has_file(&media.file));
+    store.set_files([7], false);
+    assert!(!store.has_file(&media.file));
 }
 
 #[test]

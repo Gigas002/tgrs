@@ -422,6 +422,9 @@ impl Client {
         for chat in self.shared.db.load_chats().await? {
             self.shared.store.upsert_chat(chat);
         }
+        let files = self.shared.db.load_all_files().await?.into_iter();
+        let files = files.filter(|file| file.completed).map(|file| file.file_id);
+        self.shared.store.set_files(files, true);
         if self.shared.db.has_encrypted_auth_keys().await? {
             self.shared.encrypted.store(true, Ordering::Release);
         }

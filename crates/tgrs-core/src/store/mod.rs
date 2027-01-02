@@ -4,7 +4,7 @@
 //! Backend update loops (TDLib, `tgrs-engine`, or the offline demo) write here;
 //! `tgrs-app` and the frontends read through the accessors.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -36,6 +36,8 @@ const ARCHIVE_PREVIEW_CHATS: usize = 10;
 /// Backend-neutral in-memory Telegram state shared with the UI.
 #[derive(Debug)]
 pub struct Store {
+    /// The IDs of the files that are on disk, for messages that were read before they were.
+    files: Mutex<HashSet<i32>>,
     /// Downloads the user started, by file ID.
     transfers: Mutex<HashMap<i32, Transfer>>,
     /// Counts started downloads, to list newer first.
@@ -89,6 +91,7 @@ impl Store {
             .store(0, Ordering::Relaxed);
         self.from_message_id.store(0, Ordering::Relaxed);
         self.history_loading.store(false, Ordering::Relaxed);
+        self.files.lock().unwrap().clear();
         self.transfers.lock().unwrap().clear();
         self.activities.lock().unwrap().clear();
         self.users.lock().unwrap().clear();
@@ -853,6 +856,23 @@ impl Store {
         self.users().get(&user_id).cloned()
     }
 
+    /// Whether all of `file` is on disk.
+    pub fn has_file(&self, file: &MediaFile) -> bool {
+        file.is_downloaded || self.files.lock().unwrap().contains(&file.id)
+    }
+
+    /// Notes that all of these files are on disk, or that they are no more.
+    pub fn set_files(&self, file_ids: impl IntoIterator<Item = i32>, are_here: bool) {
+        let mut files = self.files.lock().unwrap();
+        for file_id in file_ids {
+            if are_here {
+                files.insert(file_id);
+            } else {
+                files.remove(&file_id);
+            }
+        }
+    }
+
     /// Starts following a download of `media` for `purpose`.
     pub fn start_transfer(&self, media: &Media, purpose: TransferPurpose) {
         let started = self.transfers_started.fetch_add(1, Ordering::Relaxed);
@@ -887,6 +907,7 @@ impl Store {
 
     /// Applies progress of a file; returns whether it's a followed download.
     pub fn apply_file_progress(&self, file: &FileProgress) -> bool {
+        self.set_files([file.file_id], file.is_downloading_completed);
         let mut transfers = self.transfers.lock().unwrap();
         let Some(transfer) = transfers.get_mut(&file.file_id) else {
             return false;
@@ -1295,6 +1316,7 @@ impl Store {
 impl Default for Store {
     fn default() -> Self {
         Self {
+            files: Mutex::default(),
             transfers: Mutex::default(),
             transfers_started: AtomicU64::new(0),
             activities: Mutex::default(),
