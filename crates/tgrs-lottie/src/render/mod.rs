@@ -3,10 +3,10 @@
 use std::cell::Cell;
 use std::ops::Range;
 
-use tiny_skia::{
-    Color, FillRule, GradientStop, LinearGradient, Path, PathBuilder, Pixmap, PixmapPaint, Point,
-    RadialGradient, Shader, SpreadMode, StrokeDash, Transform,
-};
+use vello_cpu::kurbo::{self, Affine, BezPath, Point, Rect, Shape as _, Vec2};
+use vello_cpu::peniko::color::{AlphaColor, DynamicColor, Srgb};
+use vello_cpu::peniko::{self, ColorStop, Fill, ImageAlphaType, InterpolationAlphaSpace};
+use vello_cpu::{Mask, PaintType, Pixmap, RenderContext, Resources};
 
 use crate::model::{
     Content, Gradient, Item, Layer, MaskMode, Matte, Model, Nested, Paint, PaintColor, PaintKind,
@@ -25,38 +25,49 @@ const MAX_DEPTH: u32 = 12;
 const MAX_STEPS: u32 = 20_000;
 const WHOLE: u32 = 100;
 
-/// So many curves of an outline are a step.
+/// So many curves of an outline, or dashes of a line, are a step.
 const CURVES: usize = 16;
 
-/// The most dashes of one line; with more it has no gaps.
-const MAX_DASHES: f32 = 10_000.0;
+/// How far from the picture's corner, in pixels, something may be that is drawn. It takes longer
+/// the larger it is, seen or not.
+const FAR: f64 = 100_000.0;
 
-/// Draws a frame, counted from 0. The result is empty if there is no room for anything.
+/// The most dashes of one line; with more it has no gaps.
+const MAX_DASHES: f64 = 10_000.0;
+
+/// Draws a frame, counted from 0. The result is empty if there is no room for anything, or too
+/// much of it.
 pub(crate) fn frame(model: &Model, frame: u32, width: u32, height: u32) -> Vec<u8> {
-    let Some(mut pixmap) = Pixmap::new(width, height) else {
+    let (Ok(w @ 1..), Ok(h @ 1..)) = (u16::try_from(width), u16::try_from(height)) else {
         return Vec::new();
     };
+    let mut picture = RenderContext::new(w, h);
     let frame = frame.min(model.frames - 1).cast_signed();
-    let (w, h) = (width as f32, height as f32);
-    let scale = (w / model.width).min(h / model.height);
-    let matrix = Transform::from_translate(
-        (w - model.width * scale) / 2.0,
-        (h - model.height * scale) / 2.0,
-    )
-    .pre_scale(scale, scale);
+    let (width, height) = (f64::from(model.width), f64::from(model.height));
+    let (w, h) = (f64::from(w), f64::from(h));
+    let scale = (w / width).min(h / height);
     let renderer = Renderer {
         model,
         steps: Cell::new(MAX_STEPS),
     };
     let scene = Scene {
         frame: model.first.saturating_add(frame),
-        matrix,
+        matrix: Affine::translate(((w - width * scale) / 2.0, (h - height * scale) / 2.0))
+            * Affine::scale(scale),
         opacity: 1.0,
         mask: None,
         depth: 0,
     };
-    renderer.composition(&model.compositions[0], &scene, &mut pixmap);
-    pixmap.take_demultiplied()
+    renderer.composition(&model.compositions[0], &scene, &mut picture);
+    pixels(picture).take_rgba8(ImageAlphaType::Alpha)
+}
+
+/// What was drawn, as pixels.
+fn pixels(mut picture: RenderContext) -> Pixmap {
+    let mut pixels = Pixmap::new(picture.width(), picture.height());
+    picture.flush();
+    picture.render(&mut pixels, &mut Resources::new());
+    pixels
 }
 
 struct Renderer<'a> {
@@ -69,9 +80,9 @@ struct Renderer<'a> {
 #[derive(Clone, Copy)]
 struct Scene<'a> {
     frame: i32,
-    matrix: Transform,
+    matrix: Affine,
     opacity: f32,
-    mask: Option<&'a tiny_skia::Mask>,
+    mask: Option<&'a Mask>,
     depth: u32,
 }
 
@@ -83,7 +94,7 @@ impl Renderer<'_> {
         left.is_some()
     }
 
-    fn composition(&self, layers: &[Layer], scene: &Scene<'_>, into: &mut Pixmap) {
+    fn composition(&self, layers: &[Layer], scene: &Scene<'_>, into: &mut RenderContext) {
         let mut cut_out: Option<(usize, Matte)> = None;
         for (i, layer) in layers.iter().enumerate().rev() {
             if let Some(matte) = layer.matte {
@@ -108,43 +119,30 @@ impl Renderer<'_> {
         (layer, by): (usize, usize),
         matte: Matte,
         scene: &Scene<'_>,
-        into: &mut Pixmap,
+        into: &mut RenderContext,
     ) {
-        let (Some(mut picture), Some(mut cutter)) = (self.aside(into), self.aside(into)) else {
+        if !self.step(2 * WHOLE) {
             return;
-        };
-        self.layer(layers, layer, scene, &mut picture);
+        }
+        let mut cutter = RenderContext::new(into.width(), into.height());
         self.layer(layers, by, scene, &mut cutter);
-        for (pixel, by) in picture
-            .data_mut()
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(cutter.pixels())
-        {
+        let cutter = pixels(cutter);
+        let there = cutter.data().iter().map(|by| {
             let there = if matte.by_light {
-                let light = 299 * u32::from(by.red())
-                    + 587 * u32::from(by.green())
-                    + 114 * u32::from(by.blue());
+                let light = 299 * u32::from(by.r) + 587 * u32::from(by.g) + 114 * u32::from(by.b);
                 (light / 1000) as u8
             } else {
-                by.alpha()
+                by.a
             };
-            let there = if matte.inverted { 255 - there } else { there };
-            for channel in pixel {
-                *channel = times(*channel, there);
-            }
-        }
-        draw(&picture, 1.0, into);
+            if matte.inverted { 255 - there } else { there }
+        });
+        let there = Mask::from_parts(there.collect(), into.width(), into.height());
+        into.push_mask_layer(there);
+        self.layer(layers, layer, scene, into);
+        into.pop_layer();
     }
 
-    /// A transparent picture of the same size.
-    fn aside(&self, like: &Pixmap) -> Option<Pixmap> {
-        self.step(WHOLE)
-            .then(|| Pixmap::new(like.width(), like.height()))?
-    }
-
-    fn layer(&self, layers: &[Layer], index: usize, scene: &Scene<'_>, into: &mut Pixmap) {
+    fn layer(&self, layers: &[Layer], index: usize, scene: &Scene<'_>, into: &mut RenderContext) {
         let layer = &layers[index];
         let frame = scene.frame as f32;
         let opacity = scene.opacity * layer.place.opacity(frame);
@@ -154,10 +152,10 @@ impl Renderer<'_> {
         let mut place = layer.place.matrix(frame);
         let mut parent = layer.parent;
         while let Some(index) = parent {
-            place = place.post_concat(layers[index].place.matrix(frame));
+            place = layers[index].place.matrix(frame) * place;
             parent = layers[index].parent;
         }
-        let matrix = scene.matrix.pre_concat(place);
+        let matrix = scene.matrix * place;
         let mask = if layer.masks.is_empty() {
             None
         } else {
@@ -179,7 +177,7 @@ impl Renderer<'_> {
         }
     }
 
-    fn nested(&self, nested: &Nested, scene: &Scene<'_>, into: &mut Pixmap) {
+    fn nested(&self, nested: &Nested, scene: &Scene<'_>, into: &mut RenderContext) {
         if scene.depth >= MAX_DEPTH {
             return;
         }
@@ -189,30 +187,30 @@ impl Renderer<'_> {
             Some(seconds) => (seconds.at(scene.frame as f32) * self.model.frame_rate)
                 .clamp(0.0, self.model.frames as f32 - 1.0),
         };
-        let clip = match nested.size.and_then(|size| corners(size, scene.matrix)) {
-            Some(path) if !covers(&path, into) => {
-                let Some(mask) = outside_hidden(&path, scene.mask, into) else {
-                    return;
-                };
-                Some(mask)
-            }
-            _ => None,
-        };
         let mut scene = Scene {
             frame: (frame.trunc() / nested.stretch) as i32,
-            mask: clip.as_ref().or(scene.mask),
             depth: scene.depth + 1,
             ..*scene
         };
-        if scene.opacity >= 1.0 || layers.len() < 2 {
-            self.composition(layers, &scene, into);
+        // Its layers become transparent together, not each through the others
+        let together = scene.opacity < 1.0 && layers.len() > 1;
+        if together && !self.step(WHOLE) {
             return;
         }
-        // Its layers become transparent together, not each through the others
-        if let Some(mut picture) = self.aside(into) {
-            let opacity = std::mem::replace(&mut scene.opacity, 1.0);
-            self.composition(layers, &scene, &mut picture);
-            draw(&picture, opacity, into);
+        let edges = nested.size.and_then(|size| edges(size, scene.matrix, into));
+        if let Some(edges) = &edges {
+            into.set_fill_rule(Fill::NonZero);
+            into.push_clip_path(edges);
+        }
+        if together {
+            into.push_opacity_layer(std::mem::replace(&mut scene.opacity, 1.0));
+        }
+        self.composition(layers, &scene, into);
+        if together {
+            into.pop_layer();
+        }
+        if edges.is_some() {
+            into.pop_clip();
         }
     }
 
@@ -220,29 +218,27 @@ impl Renderer<'_> {
     fn mask(
         &self,
         layer: &Layer,
-        matrix: Transform,
+        matrix: Affine,
         scene: &Scene<'_>,
-        like: &Pixmap,
-    ) -> Option<tiny_skia::Mask> {
-        let empty = || tiny_skia::Mask::new(like.width(), like.height());
-        let mut whole = empty()?;
+        like: &RenderContext,
+    ) -> Option<Mask> {
+        let (w, h) = (like.width(), like.height());
+        let mut whole = vec![0_u8; usize::from(w) * usize::from(h)];
         for (i, mask) in layer.masks.iter().enumerate() {
             if !self.step(WHOLE) {
                 return None;
             }
-            let mut one = empty()?;
-            let mut path = PathBuilder::new();
             let frame = scene.frame as f32;
+            let mut path = BezPath::new();
             mask.outline.at(frame).add_to(&mut path, matrix);
-            if let Some(path) = path.finish() {
-                one.fill_path(&path, FillRule::Winding, true, Transform::identity());
-            }
+            let mut one = RenderContext::new(w, h);
+            one.fill_path(&path);
             let opacity = (part(&mask.opacity, frame) * 255.0) as u8;
             if i == 0 && matches!(mask.mode, MaskMode::Subtract | MaskMode::Intersect) {
-                whole.invert();
+                whole.fill(255);
             }
-            for (whole, one) in whole.data_mut().iter_mut().zip(one.data()) {
-                let one = times(*one, opacity);
+            for (whole, one) in whole.iter_mut().zip(pixels(one).data()) {
+                let one = times(one.a, opacity);
                 let one = if mask.inverted { 255 - one } else { one };
                 *whole = match mask.mode {
                     MaskMode::Add => whole.saturating_add(times(one, 255 - *whole)),
@@ -253,14 +249,15 @@ impl Renderer<'_> {
             }
         }
         if let Some(around) = scene.mask {
-            for (whole, around) in whole.data_mut().iter_mut().zip(around.data()) {
-                *whole = times(*whole, *around);
+            let places = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
+            for (whole, (x, y)) in whole.iter_mut().zip(places) {
+                *whole = times(*whole, around.sample(x, y));
             }
         }
-        Some(whole)
+        Some(Mask::from_parts(whole, w, h))
     }
 
-    fn shapes(&self, items: &[Item], scene: &Scene<'_>, into: &mut Pixmap) {
+    fn shapes(&self, items: &[Item], scene: &Scene<'_>, into: &mut RenderContext) {
         let mut shapes = Shapes::default();
         self.collect(
             items,
@@ -278,53 +275,64 @@ impl Renderer<'_> {
     fn paint(
         &self,
         painted: &Painted<'_>,
-        outlines: &[(Vec<Outline>, Transform)],
+        outlines: &[(Vec<Outline>, Affine)],
         scene: &Scene<'_>,
-        into: &mut Pixmap,
+        into: &mut RenderContext,
     ) {
         if painted.opacity <= 0.0 {
             return;
         }
         let outlines = &outlines[painted.outlines.clone()];
-        let mut path = PathBuilder::new();
+        let mut path = BezPath::new();
         for (pieces, matrix) in outlines {
             for piece in pieces {
                 piece.add_to(&mut path, *matrix);
             }
         }
         let frame = scene.frame as f32;
-        let (Some(path), Some(shader)) = (path.finish(), shader(painted, frame)) else {
-            return;
-        };
-        let stroke = match &painted.paint.kind {
-            PaintKind::Fill(_) => None,
-            PaintKind::Stroke(stroke) => {
-                let pieces = outlines.iter().flat_map(|(pieces, _)| pieces);
-                Some(self::stroke(stroke, frame, painted.matrix, pieces))
-            }
-        };
-        let bounds = path.bounds();
-        let wider = stroke.as_ref().map_or(0.0, |stroke| stroke.width.max(0.0));
-        let part = |length: f32, whole: u32| ((length + wider) / whole as f32).min(1.0);
-        let part = part(bounds.width(), into.width()) * part(bounds.height(), into.height());
-        if !self.step((part * WHOLE as f32) as u32 + (path.len() / CURVES) as u32) {
+        if path.is_empty() {
             return;
         }
-        let paint = tiny_skia::Paint {
-            shader,
-            anti_alias: true,
-            ..tiny_skia::Paint::default()
+        let Some(color) = color(painted, frame) else {
+            return;
         };
-        let place = Transform::identity();
+        let (stroke, dashes) = match &painted.paint.kind {
+            PaintKind::Fill(_) => (None, 0),
+            PaintKind::Stroke(stroke) => {
+                let pieces = outlines.iter().flat_map(|(pieces, _)| pieces);
+                let (stroke, dashes) = self::stroke(stroke, frame, painted.matrix, pieces);
+                (Some(stroke), dashes)
+            }
+        };
+        let bounds = path.control_box();
+        let wider = stroke.as_ref().map_or(0.0, |stroke| stroke.width.max(0.0));
+        let places = [bounds.x0, bounds.y0, bounds.x1, bounds.y1, wider];
+        if !places.iter().all(|place| place.abs() <= FAR) {
+            return;
+        }
+        let part = |length: f64, whole: u16| ((length + wider) / f64::from(whole)).min(1.0);
+        let part = part(bounds.width(), into.width()) * part(bounds.height(), into.height());
+        let curves = (path.elements().len() + dashes) / CURVES;
+        if !self.step((part * f64::from(WHOLE)) as u32 + curves as u32) {
+            return;
+        }
+        into.set_paint(color);
+        into.set_paint_transform(painted.matrix);
+        if let Some(mask) = scene.mask {
+            into.set_mask(mask.clone());
+        }
         match (&painted.paint.kind, stroke) {
             (PaintKind::Fill(rule), _) => {
-                into.fill_path(&path, &paint, *rule, place, scene.mask);
+                into.set_fill_rule(*rule);
+                into.fill_path(&path);
             }
             (_, Some(stroke)) if stroke.width > 0.0 => {
-                into.stroke_path(&path, &paint, &stroke, place, scene.mask);
+                into.set_stroke(stroke);
+                into.stroke_path(&path);
             }
             _ => {}
         }
+        into.reset_mask();
     }
 
     /// Goes through shapes in the order of the file: a paint colors the outlines that came
@@ -333,7 +341,7 @@ impl Renderer<'_> {
         &self,
         items: &'a [Item],
         frame: f32,
-        matrix: Transform,
+        matrix: Affine,
         opacity: f32,
         shapes: &mut Shapes<'a>,
     ) {
@@ -344,7 +352,7 @@ impl Renderer<'_> {
             }
             let outline = match item {
                 Item::Group(items, place) => {
-                    let matrix = matrix.pre_concat(place.matrix(frame));
+                    let matrix = matrix * place.matrix(frame);
                     let opacity = opacity * place.opacity(frame);
                     self.collect(items, frame, matrix, opacity, shapes);
                     continue;
@@ -371,7 +379,7 @@ impl Renderer<'_> {
                 } => Outline::rectangle(
                     center.at(frame),
                     size.at(frame),
-                    radius.at(frame),
+                    radius.at(frame).into(),
                     *backwards,
                 ),
                 Item::Ellipse {
@@ -392,7 +400,7 @@ impl Renderer<'_> {
 #[derive(Default)]
 struct Shapes<'a> {
     /// Each with where it is, in as many pieces as it was cut into.
-    outlines: Vec<(Vec<Outline>, Transform)>,
+    outlines: Vec<(Vec<Outline>, Affine)>,
     painted: Vec<Painted<'a>>,
 }
 
@@ -400,18 +408,19 @@ struct Shapes<'a> {
 struct Painted<'a> {
     paint: &'a Paint,
     outlines: Range<usize>,
-    matrix: Transform,
+    matrix: Affine,
     opacity: f32,
 }
 
 /// Shortens outlines to what a trim leaves of them.
-fn trimmed(trim: &Trim, frame: f32, outlines: &mut [(Vec<Outline>, Transform)]) {
-    let (start, end) = (part(&trim.start, frame), part(&trim.end, frame));
+fn trimmed(trim: &Trim, frame: f32, outlines: &mut [(Vec<Outline>, Affine)]) {
+    let part = |percent| f64::from(part(percent, frame));
+    let (start, end) = (part(&trim.start), part(&trim.end));
     let (start, end) = (start.min(end), start.max(end));
     if end - start >= 1.0 {
         return;
     }
-    let turn = (trim.offset.at(frame) / 360.0).rem_euclid(1.0);
+    let turn = (f64::from(trim.offset.at(frame)) / 360.0).rem_euclid(1.0);
     let (start, end) = (start + turn, end + turn);
     // What is over the end goes on from the start
     let spans = if start >= 1.0 {
@@ -419,8 +428,8 @@ fn trimmed(trim: &Trim, frame: f32, outlines: &mut [(Vec<Outline>, Transform)]) 
     } else {
         [(start, end.min(1.0)), (0.0, end - 1.0)]
     };
-    let length = |pieces: &[Outline]| pieces.iter().map(Outline::length).sum::<f32>();
-    let whole: f32 = if trim.as_one {
+    let length = |pieces: &[Outline]| pieces.iter().map(Outline::length).sum::<f64>();
+    let whole = if trim.as_one {
         outlines.iter().map(|(pieces, _)| length(pieces)).sum()
     } else {
         0.0
@@ -440,7 +449,7 @@ fn trimmed(trim: &Trim, frame: f32, outlines: &mut [(Vec<Outline>, Transform)]) 
             let mut before = from;
             for piece in pieces.iter() {
                 let length = piece.length();
-                let part = |at: f32| ((at * span - before) / length).clamp(0.0, 1.0);
+                let part = |at: f64| ((at * span - before) / length).clamp(0.0, 1.0);
                 if length > 0.0 && part(end) > part(start) {
                     left.extend(piece.between(part(start), part(end)));
                 }
@@ -454,86 +463,87 @@ fn trimmed(trim: &Trim, frame: f32, outlines: &mut [(Vec<Outline>, Transform)]) 
     }
 }
 
+/// How a line is drawn, and how many dashes it has.
 fn stroke<'a>(
     stroke: &Stroke,
     frame: f32,
-    matrix: Transform,
+    matrix: Affine,
     outlines: impl Iterator<Item = &'a Outline>,
-) -> tiny_skia::Stroke {
+) -> (kurbo::Stroke, usize) {
     let scale = scale(matrix);
     let lengths = stroke.dashes.iter().map(|dash| dash.at(frame).max(0.0));
-    let mut dashes: Vec<f32> = lengths.collect();
+    let mut dashes: Vec<f64> = lengths.map(f64::from).collect();
     if dashes.len() % 2 == 1 {
         // A dash without a gap has one as long as itself
         dashes.extend(dashes.last().copied());
     }
-    let few = !dashes.is_empty() && {
-        let turn: f32 = dashes.iter().sum();
-        let length: f32 = outlines.map(Outline::length).sum();
-        length * dashes.len() as f32 <= turn * MAX_DASHES
-    };
-    let dash = few.then(|| {
-        let dashes = dashes.iter().map(|dash| dash * scale).collect();
-        StrokeDash::new(dashes, stroke.dash_offset.at(frame) * scale)
-    });
-    tiny_skia::Stroke {
-        width: stroke.width.at(frame) * scale,
-        miter_limit: stroke.miter_limit,
-        line_cap: stroke.cap,
-        line_join: stroke.join,
-        dash: dash.flatten(),
+    let turn: f64 = dashes.iter().sum();
+    let length: f64 = outlines.map(Outline::length).sum();
+    let line = kurbo::Stroke::new(f64::from(stroke.width.at(frame)) * scale)
+        .with_miter_limit(stroke.miter_limit.into())
+        .with_caps(stroke.cap)
+        .with_join(stroke.join);
+    let count = length * dashes.len() as f64 / turn;
+    if turn <= 0.0 || count > MAX_DASHES {
+        return (line, 0);
     }
+    let line = line.with_dashes(
+        f64::from(stroke.dash_offset.at(frame)) * scale,
+        dashes.iter().map(|dash| dash * scale),
+    );
+    (line, count as usize)
 }
 
 /// How much larger a transform makes things, on the diagonal.
-fn scale(matrix: Transform) -> f32 {
-    let x = matrix.sx + matrix.kx;
-    let y = matrix.ky + matrix.sy;
-    x.hypot(y) / std::f32::consts::SQRT_2
+fn scale(matrix: Affine) -> f64 {
+    let [a, b, c, d, ..] = matrix.as_coeffs();
+    (a + c).hypot(b + d) / std::f64::consts::SQRT_2
 }
 
-fn shader(painted: &Painted<'_>, frame: f32) -> Option<Shader<'static>> {
-    match &painted.paint.color {
+/// What a shape is painted with, by the coordinates of its group.
+fn color(painted: &Painted<'_>, frame: f32) -> Option<PaintType> {
+    let gradient = match &painted.paint.color {
         PaintColor::One(color) => {
             let [r, g, b] = color.at(frame);
-            Some(Shader::SolidColor(rgba(r, g, b, painted.opacity)))
+            return Some(rgba(r, g, b, painted.opacity).into());
         }
-        PaintColor::Gradient(gradient) => {
-            let stops = stops(gradient, frame, painted.opacity);
-            let (start, end) = (gradient.start.at(frame), gradient.end.at(frame));
-            if !gradient.radial {
-                return LinearGradient::new(start, end, stops, SpreadMode::Pad, painted.matrix);
-            }
-            let radius = start.distance(end);
-            let (length, angle) = &gradient.highlight;
-            let length = (length.at(frame) / 100.0).clamp(-0.99, 0.99) * radius;
-            let angle = (end.y - start.y).atan2(end.x - start.x) + angle.at(frame).to_radians();
-            let focus = start + Point::from_xy(angle.cos() * length, angle.sin() * length);
-            RadialGradient::new(
-                focus,
-                0.0,
-                start,
-                radius,
-                stops,
-                SpreadMode::Pad,
-                painted.matrix,
-            )
-        }
+        PaintColor::Gradient(gradient) => gradient,
+    };
+    let stops = stops(gradient, frame, painted.opacity);
+    if stops.is_empty() {
+        return None;
     }
+    let (start, end) = (gradient.start.at(frame), gradient.end.at(frame));
+    let shades = if gradient.radial {
+        let radius = start.distance(end);
+        let (length, angle) = &gradient.highlight;
+        let length = f64::from(length.at(frame) / 100.0).clamp(-0.99, 0.99) * radius;
+        let angle = (end - start).angle() + f64::from(angle.at(frame)).to_radians();
+        let focus = start + Vec2::from_angle(angle) * length;
+        peniko::Gradient::new_two_point_radial(focus, 0.0, start, radius as f32)
+    } else {
+        peniko::Gradient::new_linear(start, end)
+    };
+    let space = InterpolationAlphaSpace::Unpremultiplied;
+    Some(
+        shades
+            .with_stops(&*stops)
+            .with_interpolation_alpha_space(space)
+            .into(),
+    )
 }
 
-fn rgba(r: f32, g: f32, b: f32, a: f32) -> Color {
-    let [r, g, b, a] = [r, g, b, a].map(|c| c.clamp(0.0, 1.0));
-    Color::from_rgba(r, g, b, a).unwrap_or(Color::TRANSPARENT)
+fn rgba(r: f32, g: f32, b: f32, a: f32) -> AlphaColor<Srgb> {
+    AlphaColor::new([r, g, b, a].map(|c| c.clamp(0.0, 1.0)))
 }
 
-/// The colors of a gradient.
+/// The colors of a gradient, each at the last one's place or after it.
 ///
 /// Its steps of opacity are at places of their own. They are joined to the colors as in
 /// Telegram Desktop's engine, whose pictures people know, and not as exactly as could be: a
 /// step has the color that comes after it, and the first step at or after a color is only
 /// there for the opacity of that color.
-fn stops(gradient: &Gradient, frame: f32, opacity: f32) -> Vec<GradientStop> {
+fn stops(gradient: &Gradient, frame: f32, opacity: f32) -> Vec<ColorStop> {
     let numbers = gradient.stops.at(frame);
     let count = gradient.colors.min(numbers.len() / 4);
     let (colors, steps) = numbers.split_at(count * 4);
@@ -574,55 +584,29 @@ fn stops(gradient: &Gradient, frame: f32, opacity: f32) -> Vec<GradientStop> {
         stops.push((place, [r, g, b, a]));
         next = (next + 1).min(steps.len());
     }
-    stops
-        .into_iter()
-        .map(|(place, [r, g, b, a])| GradientStop::new(place, rgba(r, g, b, a * opacity)))
-        .collect()
-}
-
-/// The outline of a composition where it is drawn.
-fn corners(size: Point, matrix: Transform) -> Option<Path> {
-    let rect = tiny_skia::Rect::from_xywh(0.0, 0.0, size.x, size.y)?;
-    PathBuilder::from_rect(rect).transform(matrix)
-}
-
-/// Whether a rectangle that isn't turned has the whole picture in it.
-fn covers(path: &Path, picture: &Pixmap) -> bool {
-    let points = path.points();
-    let straight = points
-        .windows(2)
-        .all(|pair| pair[0].x == pair[1].x || pair[0].y == pair[1].y);
-    let bounds = path.bounds();
-    straight
-        && bounds.left() <= 0.0
-        && bounds.top() <= 0.0
-        && bounds.right() >= picture.width() as f32
-        && bounds.bottom() >= picture.height() as f32
-}
-
-fn outside_hidden(
-    path: &Path,
-    around: Option<&tiny_skia::Mask>,
-    like: &Pixmap,
-) -> Option<tiny_skia::Mask> {
-    let identity = Transform::identity();
-    if let Some(around) = around {
-        let mut mask = around.clone();
-        mask.intersect_path(path, FillRule::Winding, true, identity);
-        return Some(mask);
-    }
-    let mut mask = tiny_skia::Mask::new(like.width(), like.height())?;
-    mask.fill_path(path, FillRule::Winding, true, identity);
-    Some(mask)
-}
-
-/// Puts one picture over another of the same size.
-fn draw(picture: &Pixmap, opacity: f32, into: &mut Pixmap) {
-    let paint = PixmapPaint {
-        opacity,
-        ..PixmapPaint::default()
+    let mut last = 0.0;
+    let stop = |(place, [r, g, b, a]): (f32, [f32; 4])| {
+        last = place.clamp(last, 1.0);
+        ColorStop {
+            offset: last,
+            color: DynamicColor::from_alpha_color(rgba(r, g, b, a * opacity)),
+        }
     };
-    into.draw_pixmap(0, 0, picture.as_ref(), &paint, Transform::identity(), None);
+    stops.into_iter().map(stop).collect()
+}
+
+/// The outline of a composition where it is drawn, unless the whole picture is in it.
+fn edges(size: Point, matrix: Affine, picture: &RenderContext) -> Option<BezPath> {
+    let inner = Rect::from_origin_size(Point::ORIGIN, size.to_vec2().to_size());
+    let [a, b, c, d, ..] = matrix.as_coeffs();
+    let straight = (b == 0.0 && c == 0.0) || (a == 0.0 && d == 0.0);
+    let bounds = matrix.transform_rect_bbox(inner);
+    let covers = straight
+        && bounds.x0 <= 0.0
+        && bounds.y0 <= 0.0
+        && bounds.x1 >= picture.width().into()
+        && bounds.y1 >= picture.height().into();
+    (!covers).then(|| matrix * inner.to_path(0.1))
 }
 
 /// A part of a value, where 255 is all of it.

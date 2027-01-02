@@ -73,10 +73,10 @@ fn frames_are_shown_in_their_order_until_there_are_no_more() {
 #[test]
 fn a_file_is_played_until_nobody_looks_at_it() {
     let (_dir, path, player, made) = with_sticker();
-    let playing = player.play(&path, (4, 4), Spot::Chat);
+    let playing = player.play(&path, (40, 40), Spot::Chat);
     let shown = made.recv().unwrap();
     let first = shown.recv().unwrap();
-    assert_eq!((first.width, first.height), (4, 2));
+    assert_eq!((first.width, first.height), (40, 20));
     assert!(shown.recv().unwrap() != first, "it moves");
     drop(playing);
     // The thread is over when the screen is gone
@@ -86,17 +86,17 @@ fn a_file_is_played_until_nobody_looks_at_it() {
 #[test]
 fn what_is_shown_twice_alike_is_played_once() {
     let (_dir, path, player, _made) = with_sticker();
-    let one = player.play(&path, (4, 4), Spot::Chat);
-    assert!(Arc::ptr_eq(&one, &player.play(&path, (4, 4), Spot::Chat)));
+    let one = player.play(&path, (40, 40), Spot::Chat);
+    assert!(Arc::ptr_eq(&one, &player.play(&path, (40, 40), Spot::Chat)));
     let others = [
-        player.play(&path, (5, 4), Spot::Chat),
-        player.play(&path, (4, 4), Spot::Panel),
+        player.play(&path, (50, 40), Spot::Chat),
+        player.play(&path, (40, 40), Spot::Panel),
     ];
     assert!(others.iter().all(|other| !Arc::ptr_eq(&one, other)));
     drop(others);
     drop(one);
     // The one that is over makes room for the next
-    let again = player.play(&path, (4, 4), Spot::Chat);
+    let again = player.play(&path, (40, 40), Spot::Chat);
     assert_eq!(lock(&player.playing).len(), 1);
     drop(again);
 }
@@ -105,7 +105,7 @@ fn what_is_shown_twice_alike_is_played_once() {
 fn a_file_that_is_no_picture_has_no_frames() {
     let (_dir, path, player, made) = with_sticker();
     std::fs::write(&path, "<html>no sticker</html>").unwrap();
-    let playing = player.play(&path, (4, 4), Spot::Chat);
+    let playing = player.play(&path, (40, 40), Spot::Chat);
     // The thread leaves the screen to the one who has it
     let shown = made.recv().unwrap();
     drop(playing);
@@ -116,10 +116,10 @@ fn a_file_that_is_no_picture_has_no_frames() {
 fn what_is_paused_shows_its_first_frame_and_waits() {
     let (_dir, path, player, made) = with_sticker();
     player.pause(Spot::Chat, true);
-    let _still = player.play(&path, (4, 4), Spot::Chat);
+    let _still = player.play(&path, (40, 40), Spot::Chat);
     let still = made.recv().unwrap();
     let first = still.recv().unwrap();
-    let _moves = player.play(&path, (4, 4), Spot::Panel);
+    let _moves = player.play(&path, (40, 40), Spot::Panel);
     let moves = made.recv().unwrap();
     // The one beside it isn't paused
     for _ in 0..3 {

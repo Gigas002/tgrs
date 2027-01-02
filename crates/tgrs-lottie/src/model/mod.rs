@@ -1,6 +1,7 @@
 //! What an animation is made of, as it is drawn: numbers read, references resolved.
 
-use tiny_skia::{FillRule, LineCap, LineJoin, Point, Transform};
+use vello_cpu::kurbo::{Affine, Cap, Join, Point};
+use vello_cpu::peniko::Fill;
 
 use crate::outline::Outline;
 use crate::value::Animated;
@@ -77,16 +78,16 @@ pub(crate) enum Position {
 
 impl Place {
     /// From its own coordinates to those around it.
-    pub(crate) fn matrix(&self, frame: f32) -> Transform {
+    pub(crate) fn matrix(&self, frame: f32) -> Affine {
         let position = match &self.position {
             Position::Point(point) => point.at(frame),
-            Position::Axes(x, y) => Point::from_xy(x.at(frame), y.at(frame)),
+            Position::Axes(x, y) => Point::new(x.at(frame).into(), y.at(frame).into()),
         };
         let (anchor, scale) = (self.anchor.at(frame), self.scale.at(frame));
-        Transform::from_translate(position.x, position.y)
-            .pre_concat(Transform::from_rotate(self.rotation.at(frame)))
-            .pre_scale(scale.x / 100.0, scale.y / 100.0)
-            .pre_translate(-anchor.x, -anchor.y)
+        Affine::translate(position.to_vec2())
+            * Affine::rotate(f64::from(self.rotation.at(frame)).to_radians())
+            * Affine::scale_non_uniform(scale.x / 100.0, scale.y / 100.0)
+            * Affine::translate(-anchor.to_vec2())
     }
 
     /// How much of it is seen, 0 to 1.
@@ -177,15 +178,15 @@ pub(crate) enum PaintColor {
 
 #[derive(Debug)]
 pub(crate) enum PaintKind {
-    Fill(FillRule),
+    Fill(Fill),
     Stroke(Stroke),
 }
 
 #[derive(Debug)]
 pub(crate) struct Stroke {
     pub(crate) width: Animated<f32>,
-    pub(crate) cap: LineCap,
-    pub(crate) join: LineJoin,
+    pub(crate) cap: Cap,
+    pub(crate) join: Join,
     pub(crate) miter_limit: f32,
     /// How long a dash and a gap are, in turns; empty for a line without gaps.
     pub(crate) dashes: Vec<Animated<f32>>,

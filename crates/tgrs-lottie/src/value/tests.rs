@@ -11,8 +11,8 @@ fn key(start: f32, end: f32, from: f32, to: f32) -> Key<f32> {
     }
 }
 
-fn near(a: f32, b: f32) -> bool {
-    (a - b).abs() < 0.01
+fn near(a: impl Into<f64>, b: impl Into<f64>) -> bool {
+    (a.into() - b.into()).abs() < 0.01
 }
 
 #[test]
@@ -53,18 +53,21 @@ fn easing_starts_and_ends_slowly() {
 #[test]
 fn on_a_bent_way_the_speed_is_even() {
     // Its parameter alone would be at a third of the way at a half
-    let (from, to) = (Point::from_xy(0.0, 0.0), Point::from_xy(100.0, 0.0));
+    let (from, to) = (Point::ZERO, Point::new(100.0, 0.0));
     let bend = Bend {
-        out: Point::from_xy(0.0, 0.0),
-        into: Point::from_xy(-90.0, 0.0),
+        out: Vec2::ZERO,
+        into: Vec2::new(-90.0, 0.0),
     };
     for t in [0.0, 0.25, 0.5, 1.0] {
         let point = from.mix_along(&to, bend, t);
-        assert!((point.x - t * 100.0).abs() < 0.5, "{point:?} at {t}");
+        assert!(
+            (point.x - f64::from(t) * 100.0).abs() < 0.5,
+            "{point:?} at {t}"
+        );
     }
     let bend = Bend {
-        out: Point::from_xy(0.0, 50.0),
-        into: Point::from_xy(0.0, 50.0),
+        out: Vec2::new(0.0, 50.0),
+        into: Vec2::new(0.0, 50.0),
     };
     let middle = from.mix_along(&to, bend, 0.5);
     assert!(near(middle.x, 50.0) && near(middle.y, 37.5), "{middle:?}");

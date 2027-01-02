@@ -1,6 +1,6 @@
 //! Values that change with the frame: keys, what is between them, and their easing.
 
-use tiny_skia::Point;
+use vello_cpu::kurbo::{Point, Vec2};
 
 #[cfg(test)]
 mod tests;
@@ -24,7 +24,7 @@ impl Mix for f32 {
 
 impl Mix for Point {
     fn mix(&self, other: &Self, t: f32) -> Self {
-        Self::from_xy(self.x.mix(&other.x, t), self.y.mix(&other.y, t))
+        self.lerp(*other, f64::from(t))
     }
 
     fn mix_along(&self, other: &Self, bend: Bend, t: f32) -> Self {
@@ -34,7 +34,7 @@ impl Mix for Point {
             into: *other + bend.into,
             to: *other,
         }
-        .point_at(t)
+        .point_at(f64::from(t))
     }
 }
 
@@ -57,8 +57,8 @@ impl Mix for Vec<f32> {
 /// second, from each of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Bend {
-    pub(crate) out: Point,
-    pub(crate) into: Point,
+    pub(crate) out: Vec2,
+    pub(crate) into: Vec2,
 }
 
 /// A cubic Bézier curve.
@@ -75,10 +75,10 @@ const PIECES: usize = 24;
 
 impl Curve {
     /// The point at `t` of the curve's own parameter.
-    pub(crate) fn point(self, t: f32) -> Point {
+    pub(crate) fn point(self, t: f64) -> Point {
         let u = 1.0 - t;
         let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-        Point::from_xy(
+        Point::new(
             a * self.from.x + b * self.out.x + c * self.into.x + d * self.to.x,
             a * self.from.y + b * self.out.y + c * self.into.y + d * self.to.y,
         )
@@ -90,11 +90,11 @@ impl Curve {
     }
 
     /// How far each of its pieces ends from its start.
-    fn lengths(self) -> [f32; PIECES] {
+    fn lengths(self) -> [f64; PIECES] {
         let mut lengths = [0.0; PIECES];
         let (mut last, mut sum) = (self.from, 0.0);
         for (i, length) in lengths.iter_mut().enumerate() {
-            let next = self.point((i + 1) as f32 / PIECES as f32);
+            let next = self.point((i + 1) as f64 / PIECES as f64);
             sum += last.distance(next);
             (*length, last) = (sum, next);
         }
@@ -102,7 +102,7 @@ impl Curve {
     }
 
     /// How long it is.
-    pub(crate) fn length(self) -> f32 {
+    pub(crate) fn length(self) -> f64 {
         if self.is_line() {
             self.from.distance(self.to)
         } else {
@@ -111,15 +111,15 @@ impl Curve {
     }
 
     /// The point at a part of its length, 0 to 1.
-    pub(crate) fn point_at(self, part: f32) -> Point {
+    pub(crate) fn point_at(self, part: f64) -> Point {
         if self.is_line() {
-            return self.from.mix(&self.to, part.clamp(0.0, 1.0));
+            return self.from.lerp(self.to, part.clamp(0.0, 1.0));
         }
         self.point(self.parameter(part))
     }
 
     /// The part of it between two parts of its length, 0 to 1.
-    pub(crate) fn between(self, start: f32, end: f32) -> Self {
+    pub(crate) fn between(self, start: f64, end: f64) -> Self {
         if self.is_line() {
             let (from, to) = (self.point_at(start), self.point_at(end));
             return Self {
@@ -140,7 +140,7 @@ impl Curve {
     }
 
     /// Its own parameter at a part of its length.
-    fn parameter(self, part: f32) -> f32 {
+    fn parameter(self, part: f64) -> f64 {
         let lengths = self.lengths();
         let wanted = part * lengths[PIECES - 1];
         if wanted <= 0.0 {
@@ -156,17 +156,17 @@ impl Curve {
         } else {
             0.0
         };
-        (i as f32 + within) / PIECES as f32
+        (i as f64 + within) / PIECES as f64
     }
 
-    fn split(self, t: f32) -> (Self, Self) {
+    fn split(self, t: f64) -> (Self, Self) {
         let [a, b, c] = [
-            self.from.mix(&self.out, t),
-            self.out.mix(&self.into, t),
-            self.into.mix(&self.to, t),
+            self.from.lerp(self.out, t),
+            self.out.lerp(self.into, t),
+            self.into.lerp(self.to, t),
         ];
-        let [d, e] = [a.mix(&b, t), b.mix(&c, t)];
-        let middle = d.mix(&e, t);
+        let [d, e] = [a.lerp(b, t), b.lerp(c, t)];
+        let middle = d.lerp(e, t);
         (
             Self {
                 from: self.from,

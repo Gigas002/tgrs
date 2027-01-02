@@ -1,14 +1,14 @@
 use super::*;
 
-fn at(x: f32, y: f32) -> Point {
-    Point::from_xy(x, y)
+fn at(x: f64, y: f64) -> Point {
+    Point::new(x, y)
 }
 
 fn square(backwards: bool) -> Outline {
     Outline::rectangle(at(5.0, 5.0), at(10.0, 10.0), 0.0, backwards)
 }
 
-fn ends(outline: &Outline) -> Vec<(f32, f32)> {
+fn ends(outline: &Outline) -> Vec<(f64, f64)> {
     outline.curves.iter().map(|c| (c[2].x, c[2].y)).collect()
 }
 
@@ -29,7 +29,7 @@ fn a_rectangle_runs_down_from_its_upper_right_corner() {
 #[test]
 fn round_corners_are_no_larger_than_the_sides() {
     let circle = Outline::rectangle(at(0.0, 0.0), at(20.0, 20.0), 99.0, false);
-    let around = std::f32::consts::TAU * 10.0;
+    let around = std::f64::consts::TAU * 10.0;
     assert!(
         (circle.length() - around).abs() < 0.2,
         "{}",

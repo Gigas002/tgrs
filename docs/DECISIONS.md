@@ -1288,3 +1288,29 @@ over the pinned chats, and after a start the chats of the last time over those o
 **Decision** (the user's): `tgrs-xilem` has no `png` of its own any more; `image`, which reads all
 other pictures there, reads those in fonts too.
 **Price**: `image` is in a build without `media-preview` as well.
+
+## 2027-01-03 Animated stickers are drawn by `vello_cpu`
+
+**Decision** (the user's idea, after measuring): `tgrs-lottie` draws on `vello_cpu` 0.5, no longer
+on `tiny-skia`; its points and matrices are those of `kurbo`, which comes with it.
+
+**Measured** on the same 125 stickers as before, six frames of each (release, one core with AVX2):
+
+| | `tiny-skia` | `vello_cpu` |
+| --- | --- | --- |
+| a frame at 256 × 256, median, mean and worst | 0.70, 1.03, 5.9 ms | 0.17, 0.27, 1.7 ms |
+| a frame at 128 × 128, median, mean and worst | 0.30, 0.46, 2.6 ms | 0.09, 0.15, 1.3 ms |
+| difference from Telegram Desktop's engine, median and mean, of 255 | 0.22, 0.33 | 0.23, 0.31 |
+| files that differ by more than 1, by more than 3 | 6, 0 | 5, 0 |
+
+It is faster for each of them. `tiny-skia` uses only what every processor has; `vello_cpu` looks
+at what this one can do.
+
+**Files made to do harm**: a circle a million wide, a million percent large, stopped `tiny-skia`
+with a panic, and a line around it took 2 s. `vello_cpu` has a panic of its own for curves that
+large. So nothing farther than 100,000 pixels from the picture is drawn, and the dashes of a line
+count as work of the frame. 170,000 stickers with wrong numbers in them (500,000 frames) gave no
+panic and no frame over 100 ms; the worst that was put together by hand takes 190 ms at 512 × 512.
+
+**Price**: `tgrs-rune` has six more crates than before (ten come, four go), `tgrs-gpui` six;
+Xilem had them all.

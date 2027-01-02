@@ -1,6 +1,6 @@
 //! Outlines: what a shape is before it is filled or drawn around.
 
-use tiny_skia::{PathBuilder, Point, Transform};
+use vello_cpu::kurbo::{Affine, BezPath, Point};
 
 use crate::value::{Curve, Mix};
 
@@ -8,7 +8,7 @@ use crate::value::{Curve, Mix};
 mod tests;
 
 /// How far the control points of a quarter of a circle are from its ends, by its radius.
-const ROUND: f32 = 0.552_284_8;
+const ROUND: f64 = 0.552_284_8;
 
 /// One line without a break, of curves that each start where the last one ends.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,10 +39,10 @@ impl Mix for Outline {
 impl Outline {
     /// A rectangle around `center` with round corners; `backwards` is the direction in which
     /// a trimmed path runs.
-    pub(crate) fn rectangle(center: Point, size: Point, radius: f32, backwards: bool) -> Self {
-        let half = Point::from_xy(size.x / 2.0, size.y / 2.0);
+    pub(crate) fn rectangle(center: Point, size: Point, radius: f64, backwards: bool) -> Self {
+        let half = Point::new(size.x / 2.0, size.y / 2.0);
         let r = radius.clamp(0.0, half.x.abs().min(half.y.abs()));
-        let at = |x: f32, y: f32| Point::from_xy(center.x + x, center.y + y);
+        let at = |x: f64, y: f64| Point::new(center.x + x, center.y + y);
         let inner = r * (1.0 - ROUND);
         // From the right end of the top corner downwards, a side and a corner each
         let (w, h) = (half.x, half.y);
@@ -88,7 +88,7 @@ impl Outline {
     /// An ellipse around `center`, from its top.
     pub(crate) fn ellipse(center: Point, size: Point, backwards: bool) -> Self {
         let (w, h) = (size.x / 2.0, size.y / 2.0);
-        let at = |x: f32, y: f32| Point::from_xy(center.x + x * w, center.y + y * h);
+        let at = |x: f64, y: f64| Point::new(center.x + x * w, center.y + y * h);
         Self {
             start: at(0.0, -1.0),
             curves: vec![
@@ -136,12 +136,12 @@ impl Outline {
     }
 
     /// How long it is.
-    pub(crate) fn length(&self) -> f32 {
+    pub(crate) fn length(&self) -> f64 {
         self.parts().map(Curve::length).sum()
     }
 
     /// What of it lies between two parts of its length, 0 to 1.
-    pub(crate) fn between(&self, start: f32, end: f32) -> Option<Self> {
+    pub(crate) fn between(&self, start: f64, end: f64) -> Option<Self> {
         if start <= 0.0 && end >= 1.0 {
             return Some(self.clone());
         }
@@ -171,29 +171,21 @@ impl Outline {
         cut
     }
 
-    /// Adds it to a path of `tiny-skia`, moved by `matrix`.
-    pub(crate) fn add_to(&self, path: &mut PathBuilder, matrix: Transform) {
-        let map = |point: Point| {
-            let mut point = [point];
-            matrix.map_points(&mut point);
-            point[0]
-        };
+    /// Adds it to a path, moved by `matrix`.
+    pub(crate) fn add_to(&self, path: &mut BezPath, matrix: Affine) {
         if self.curves.is_empty() {
             return;
         }
-        let start = map(self.start);
-        path.move_to(start.x, start.y);
+        path.move_to(matrix * self.start);
         for curve in self.parts() {
-            let to = map(curve.to);
             if curve.is_line() {
-                path.line_to(to.x, to.y);
+                path.line_to(matrix * curve.to);
             } else {
-                let (out, into) = (map(curve.out), map(curve.into));
-                path.cubic_to(out.x, out.y, into.x, into.y, to.x, to.y);
+                path.curve_to(matrix * curve.out, matrix * curve.into, matrix * curve.to);
             }
         }
         if self.closed {
-            path.close();
+            path.close_path();
         }
     }
 }

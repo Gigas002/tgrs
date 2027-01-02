@@ -6,7 +6,8 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
-use tiny_skia::{FillRule, LineCap, LineJoin, Point};
+use vello_cpu::kurbo::{Cap, Join, Point, Vec2};
+use vello_cpu::peniko::Fill;
 
 use crate::Error;
 use crate::model::{
@@ -140,7 +141,7 @@ fn nested(layer: &Value, names: &HashMap<&str, usize>) -> Option<Nested> {
     Some(Nested {
         index: *names.get(layer.get("refId")?.as_str()?)?,
         size: match size {
-            (Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(Point::from_xy(w, h)),
+            (Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some(Point::new(w.into(), h.into())),
             _ => None,
         },
         start: number(layer.get("st")).unwrap_or_default() as i32,
@@ -169,8 +170,7 @@ fn mask(mask: &Value) -> Option<Mask> {
 }
 
 fn place(place: &Value) -> Place {
-    let point =
-        |key: &str, default: f32| animated(place.get(key), Point::from_xy(default, default));
+    let point = |key: &str, default: f64| animated(place.get(key), Point::new(default, default));
     let position = match place.get("p") {
         Some(axes) if flag(axes.get("s")) => {
             Position::Axes(animated(axes.get("x"), 0.0), animated(axes.get("y"), 0.0))
@@ -197,7 +197,7 @@ fn items(items: Option<&Value>) -> Vec<Item> {
 }
 
 fn item(item: &Value) -> Option<Item> {
-    let origin = Point::zero();
+    let origin = Point::ZERO;
     // 3 runs against the clock
     let backwards = whole(item.get("d")) == Some(3);
     Some(match item.get("ty")?.as_str()? {
@@ -252,7 +252,7 @@ fn one_color(item: &Value) -> PaintColor {
 }
 
 fn gradient(item: &Value) -> Option<PaintColor> {
-    let origin = Point::zero();
+    let origin = Point::ZERO;
     let stops = item.get("g")?;
     Some(PaintColor::Gradient(Gradient {
         radial: whole(item.get("t")) == Some(2),
@@ -268,8 +268,8 @@ fn gradient(item: &Value) -> Option<PaintColor> {
 
 fn fill(item: &Value) -> PaintKind {
     PaintKind::Fill(match whole(item.get("r")) {
-        Some(2) => FillRule::EvenOdd,
-        _ => FillRule::Winding,
+        Some(2) => Fill::EvenOdd,
+        _ => Fill::NonZero,
     })
 }
 
@@ -287,14 +287,14 @@ fn stroke(item: &Value) -> PaintKind {
     PaintKind::Stroke(Stroke {
         width: animated(item.get("w"), 0.0),
         cap: match whole(item.get("lc")) {
-            Some(2) => LineCap::Round,
-            Some(3) => LineCap::Square,
-            _ => LineCap::Butt,
+            Some(2) => Cap::Round,
+            Some(3) => Cap::Square,
+            _ => Cap::Butt,
         },
         join: match whole(item.get("lj")) {
-            Some(2) => LineJoin::Round,
-            Some(3) => LineJoin::Bevel,
-            _ => LineJoin::Miter,
+            Some(2) => Join::Round,
+            Some(3) => Join::Bevel,
+            _ => Join::Miter,
         },
         miter_limit: number(item.get("ml")).unwrap_or(4.0),
         dashes,
@@ -316,7 +316,8 @@ impl Read for f32 {
 
 impl Read for Point {
     fn read(value: &Value) -> Option<Self> {
-        Some(Self::from_xy(number(value.get(0))?, number(value.get(1))?))
+        let [x, y] = [0, 1].map(|i| number(value.get(i)));
+        Some(Self::new(x?.into(), y?.into()))
     }
 }
 
@@ -353,8 +354,8 @@ impl Read for Outline {
         let closed = flag(value.get("c"));
         let curve = |from: usize, to: usize| {
             [
-                corners[from] + out[from],
-                corners[to] + into[to],
+                corners[from] + out[from].to_vec2(),
+                corners[to] + into[to].to_vec2(),
                 corners[to],
             ]
         };
@@ -422,7 +423,10 @@ fn ease(key: &Value) -> Ease {
 }
 
 fn bend(key: &Value) -> Option<Bend> {
-    let point = |name| key.get(name).and_then(Point::read).unwrap_or_default();
+    let point = |name| {
+        let point = key.get(name).and_then(Point::read);
+        point.map_or(Vec2::ZERO, Point::to_vec2)
+    };
     let bend = Bend {
         out: point("to"),
         into: point("ti"),

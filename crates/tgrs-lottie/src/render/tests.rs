@@ -258,6 +258,39 @@ fn a_line_has_dashes_of_its_own_length_or_of_two() {
 }
 
 #[test]
+fn what_is_far_larger_than_the_picture_is_left_out() {
+    let circle = json!({
+        "ty": "el", "p": fixed(vec![50, 50]), "s": fixed(vec![1_000_000, 1_000_000]),
+    });
+    for paint in [fill(RED), stroke(RED, 1_000_000.0)] {
+        let animation = with(
+            one_layer(&[circle.clone(), paint]),
+            "/layers/0/ks/s",
+            fixed(vec![1_000_000, 1_000_000]),
+        );
+        assert_eq!(pixels(&animation, 0, [(50, 50)]), [NONE]);
+    }
+}
+
+#[test]
+fn the_dashes_of_one_frame_have_an_end() {
+    let dashed = with(
+        stroke(RED, 2.0),
+        "/d",
+        json!([{ "n": "d", "v": fixed(0.01) }]),
+    );
+    let lines = |count: usize| {
+        let mut shapes = vec![box_of(ALL, GREEN)];
+        let line = line(&[[0.0, 50.0], [90.0, 50.0]], false);
+        shapes.extend((0..count).map(|_| group(vec![line.clone(), dashed.clone()])));
+        pixels(&one_layer(&shapes), 0, [(50, 50)])
+    };
+    // The green box in front of them comes last
+    assert_eq!(lines(10), [G]);
+    assert_ne!(lines(100), [G]);
+}
+
+#[test]
 fn a_line_is_wider_when_it_is_larger() {
     let place = json!({ "ty": "tr", "s": fixed(vec![200, 200]) });
     let line = line(&[[0.0, 25.0], [50.0, 25.0]], false);

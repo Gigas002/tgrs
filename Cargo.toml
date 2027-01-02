@@ -140,10 +140,6 @@ skrifa = { version = "0.50", default-features = false, features = ["std"] }
 tdlib-rs = { git = "https://github.com/Gigas002/tdlib-rs" }
 tempfile = "3"
 thiserror = "2"
-tiny-skia = { version = "0.12", default-features = false, features = [
-    "simd",
-    "std",
-] }
 tokio = { version = "1", features = [
     "macros",
     "rt-multi-thread",
@@ -162,6 +158,10 @@ turso = { version = "0.8", default-features = false }
 unicode-width = "0.2"
 # The version Xilem's `view::svg` expects.
 usvg = "0.47"
+vello_cpu = { version = "0.5", default-features = false, features = [
+    "std",
+    "u8_pipeline",
+] }
 # Only for the test of `patches/zbus`: the version GPUI and Xilem have, on their async runtime
 zbus5 = { package = "zbus", version = "5", default-features = false, features = [
     "async-io",
@@ -220,9 +220,9 @@ zbus = { path = "patches/zbus" }
 opt-level = 3
 
 # Animated stickers are drawn while they are looked at.
-[profile.dev.package.tiny-skia]
+[profile.dev.package.vello_cpu]
 opt-level = 3
-[profile.dev.package.tiny-skia-path]
+[profile.dev.package.fearless_simd]
 opt-level = 3
 
 # Keep Xilem/Masonry/Vello/Parley rendering and text shaping snappy in dev builds.

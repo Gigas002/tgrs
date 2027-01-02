@@ -29,7 +29,7 @@ fn a_value_that_makes_no_sense_is_what_it_is_by_default() {
     let mut animation = animation(&[layer(&[])], &[]);
     animation["layers"][0]["ks"] = json!({ "s": { "k": "large" }, "o": 5, "r": { "k": [] } });
     let place = &read(&animation).compositions[0][0].place;
-    assert_eq!(place.scale.at(0.0), Point::from_xy(100.0, 100.0));
+    assert_eq!(place.scale.at(0.0), Point::new(100.0, 100.0));
     assert_eq!((place.opacity(0.0), place.rotation.at(0.0)), (1.0, 0.0));
 }
 
@@ -63,7 +63,7 @@ fn a_closed_outline_goes_back_to_its_start() {
     let corners =
         json!({ "v": [[0, 0], [9, 0]], "o": [[1, 1], [2, 2]], "i": [[3, 3], [4, 4]], "c": true });
     let outline = Outline::read(&corners).unwrap();
-    let point = Point::from_xy;
+    let point = Point::new;
     assert_eq!(
         outline.curves,
         [
