@@ -4,7 +4,9 @@ use rune::El;
 
 /// `area`, in which the pointer shows what is [`hidden`].
 pub fn reveals(area: El) -> El {
-    area.hover_group_pointer()
+    // Somebody listens: else Rune may keep the group lit after the pointer has left it, once
+    // something else of the window was replaced
+    area.hover_group_pointer().on_hover_change_any(|_, _| {})
 }
 
 /// `inside` that takes its room, and is seen while the pointer is over the nearest area around it

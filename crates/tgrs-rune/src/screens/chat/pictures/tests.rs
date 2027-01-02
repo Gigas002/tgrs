@@ -212,13 +212,15 @@ fn a_dot_is_after_the_length_of_a_round_video_nobody_has_played() {
     assert!(dot[1] > y + height - 22.0, "{dot:?}");
 }
 
+/// How much of the last message's time is seen.
+fn time(app: &DemoApp) -> f32 {
+    let elements = app.runtime.elements().into_iter();
+    let mut metas = elements.filter(|e| e.key.as_deref() == Some("meta"));
+    metas.next_back().unwrap().opacity
+}
+
 #[test]
 fn the_time_on_a_picture_is_seen_under_the_pointer() {
-    let time = |app: &DemoApp| {
-        let elements = app.runtime.elements().into_iter();
-        let mut metas = elements.filter(|e| e.key.as_deref() == Some("meta"));
-        metas.next_back().unwrap().opacity
-    };
     for kind in [MediaKind::Photo, MediaKind::Video, MediaKind::Sticker] {
         let shown = |theme| DemoApp::showing(theme, vec![picture(90, kind, ALICE, "")]);
         let mut app = shown(EDGES);
@@ -233,6 +235,21 @@ fn the_time_on_a_picture_is_seen_under_the_pointer() {
         let app = shown("base = 'tdesktop'\n[chat]\npicture_time = 'always'");
         assert_eq!(time(&app), 1.0, "{kind:?}");
     }
+}
+
+/// Another bar was over the chat in between, and Rune kept what the pointer was over after that.
+#[test]
+fn the_time_of_a_sticker_goes_with_the_pointer_after_a_selection() {
+    let sticker = picture(90, MediaKind::Sticker, ALICE, "");
+    let mut app = DemoApp::showing(EDGES, vec![sticker]);
+    app.right_click("Notice how short");
+    app.click("Select");
+    app.press("escape");
+    let [x, y, width, height] = app.rect_of("picture-90");
+    app.point_at((x + width / 2.0, y + height / 2.0));
+    assert_eq!(time(&app), 1.0);
+    app.point_at((x + 700.0, y + height / 2.0));
+    assert_eq!(time(&app), 0.0);
 }
 
 /// The numbers are those of `maxAnimatedEmojiSize`, `largeEmojiSize`, its outline and its skip.
