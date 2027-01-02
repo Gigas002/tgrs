@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, MessageEntry, TdChatList, TdMessageSender, TopicEntry,
-    UserKind, UserRecord, UserStatusKind,
+    ChatPeerKind, ChatPosition, ChatRecord, Media, MediaKind, MessageEntry, TdChatList,
+    TdMessageSender, TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
 
 use super::*;
@@ -226,6 +226,15 @@ async fn run_shared_storage_suite(db: EngineDb) {
     assert_eq!(db.expired_messages(2000).await.unwrap(), [(101, 40)]);
     db.delete_messages(101, &[40]).await.unwrap();
     assert_eq!(db.expired_messages(2000).await.unwrap(), []);
+    let voice = Media {
+        kind: MediaKind::Voice,
+        ..Media::default()
+    };
+    let voice = MessageEntry::with_media(41, TdMessageSender::User(101), voice, 1030);
+    let voices = [voice.clone().with_unheard(true)];
+    db.upsert_messages(101, None, &voices).await.unwrap();
+    assert_eq!(db.load_messages_by_id(101, &[41]).await.unwrap(), voices);
+    db.delete_messages(101, &[41]).await.unwrap();
 
     // 8. Delete messages & chat & auth keys
     let channel_id = MAX_CHANNEL_CHAT_ID - 5;

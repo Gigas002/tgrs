@@ -108,6 +108,11 @@ pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry
     .with_media_album_id((message.media_album_id != 0).then_some(message.media_album_id))
     .with_contact(contact)
     .with_reply_markup(message.reply_markup.as_ref().and_then(reply_markup_from_td))
+    .with_unheard(match &message.content {
+        MessageContent::MessageVoiceNote(voice) => !voice.is_listened,
+        MessageContent::MessageVideoNote(note) => !note.is_viewed,
+        _ => false,
+    })
 }
 
 fn reply_markup_from_td(

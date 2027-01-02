@@ -177,6 +177,18 @@ impl GrammersTransport {
                     pts_count: 0,
                 }];
             }
+            Update::ReadMessagesContents(u) => {
+                return vec![EngineUpdate::MessagesHeard {
+                    chat_id: None,
+                    message_ids: u.messages.iter().copied().map(i64::from).collect(),
+                }];
+            }
+            Update::ChannelReadMessagesContents(u) => {
+                return vec![EngineUpdate::MessagesHeard {
+                    chat_id: Some(channel_to_bot_api_id(u.channel_id)),
+                    message_ids: u.messages.iter().copied().map(i64::from).collect(),
+                }];
+            }
             Update::DialogUnreadMark(u) if u.saved_peer_id.is_some() => return Vec::new(),
             _ => {}
         }

@@ -485,6 +485,22 @@ impl Store {
         last.is_some_and(|last| last.id() == message_id)
     }
 
+    /// Someone played a voice or round video message of the chat. Says whether that changes it where
+    /// the chat is open, and in the chat list.
+    pub fn hear(&self, chat_id: i64, message_id: i64) -> [bool; 2] {
+        let shown = self.open_chat_id_i64() == chat_id && {
+            let mut messages = self.open_chat_messages();
+            let message = messages.get_message_mut(message_id);
+            message.is_some_and(MessageEntry::hear)
+        };
+        let mut chats = self.chats();
+        let last = chats
+            .get_mut(&chat_id)
+            .and_then(|chat| chat.last_message.as_mut())
+            .filter(|last| last.id() == message_id);
+        [shown, last.is_some_and(MessageEntry::hear)]
+    }
+
     /// What kind the open chat is, for its icon.
     pub fn open_chat_kind(&self) -> Option<ChatKind> {
         let chats = self.chats();

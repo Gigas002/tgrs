@@ -6411,6 +6411,7 @@ fn message_from_tl(
                 entry.set_reactions(reactions_from_tl(reactions));
             }
             let expires_at = m.ttl_period.map(|period| m.date.saturating_add(period));
+            let entry = entry.with_unheard(m.media_unread);
             Some((chat_id, entry.with_expires_at(expires_at)))
         }
         tl::enums::Message::Service(s) => {

@@ -316,3 +316,36 @@ async fn advance_pts_handles_i32_max_without_overflow_panic() {
         .unwrap();
     assert!(outcome.gap_detected);
 }
+
+#[tokio::test]
+async fn a_message_that_was_played_is_heard_everywhere() {
+    let unheard = |id| media_message(id, 10, MediaKind::Voice, 700).with_unheard(true);
+    let (store, db, applier) = with_open_chat(vec![unheard(50), unheard(51)]).await;
+    let states = async || {
+        let stored = db.load_messages(10, None, 0, 9).await.unwrap();
+        let shown = store.open_chat_messages().ordered_messages();
+        let listed = store.chat_list().remove(0).last_message;
+        [stored, shown, Vec::from_iter(listed)]
+            .map(|messages| messages.iter().map(MessageEntry::is_unheard).collect())
+    };
+    let all: [Vec<bool>; 3] = states().await;
+    assert_eq!(all, [vec![true; 2], vec![true; 2], vec![true]]);
+
+    // Telegram doesn't say which chat it is in
+    let heard = |chat_id| EngineUpdate::MessagesHeard {
+        chat_id,
+        message_ids: vec![51, 9999],
+    };
+    let outcome = applier.apply(heard(None)).await.unwrap();
+    assert_eq!(
+        states().await,
+        [vec![true, false], vec![true, false], vec![false]]
+    );
+    let changed = [
+        Notification::OpenChatMessageChanged(51),
+        Notification::ChatListChanged,
+    ];
+    assert_eq!(outcome.notifications, changed);
+    let again = applier.apply(heard(Some(10))).await.unwrap();
+    assert_eq!(again.notifications, []);
+}

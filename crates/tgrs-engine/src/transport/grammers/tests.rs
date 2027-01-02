@@ -1454,3 +1454,41 @@ fn counts_of_shared_media_are_told_apart_by_what_was_counted() {
     ];
     assert_eq!(media_counts(counters), expected);
 }
+
+/// It also marks messages that mention the user, whatever is in them.
+#[test]
+fn a_voice_message_nobody_has_played_is_unheard() {
+    let mut message = tl_message(7, tl::types::PeerUser { user_id: 9 }.into());
+    message.media_unread = true;
+    let is_unheard = |message: &tl::types::Message| {
+        let message = message.clone().into();
+        let (_, entry) = message_from_tl(&message, None, None).unwrap();
+        entry.is_unheard()
+    };
+    assert!(!is_unheard(&message), "it is a text");
+    let voice = sound(tl::types::DocumentAttributeAudio {
+        voice: true,
+        duration: 12,
+        title: None,
+        performer: None,
+        waveform: None,
+    });
+    message.media = Some(
+        tl::types::MessageMediaDocument {
+            nopremium: false,
+            spoiler: false,
+            video: false,
+            round: false,
+            voice: true,
+            document: Some(voice.into()),
+            alt_documents: None,
+            video_cover: None,
+            video_timestamp: None,
+            ttl_seconds: None,
+        }
+        .into(),
+    );
+    assert!(is_unheard(&message));
+    message.media_unread = false;
+    assert!(!is_unheard(&message));
+}

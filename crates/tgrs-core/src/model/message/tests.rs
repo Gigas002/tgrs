@@ -80,3 +80,21 @@ fn downloaded_path_is_pure_metadata_without_filesystem_io() {
     };
     assert_eq!(incomplete.downloaded_path(), None);
 }
+
+#[test]
+fn only_what_is_played_can_be_unheard() {
+    let message = |kind| {
+        let media = Media {
+            kind,
+            ..Media::default()
+        };
+        MessageEntry::with_media(1, TdMessageSender::User(1), media, 0).with_unheard(true)
+    };
+    let mut voice = message(MediaKind::Voice);
+    assert!(voice.is_unheard());
+    assert!(message(MediaKind::VideoNote).is_unheard());
+    assert!(!message(MediaKind::Photo).is_unheard());
+    assert!(voice.hear(), "it wasn't known that it is heard");
+    assert!(!voice.is_unheard());
+    assert!(!voice.hear());
+}

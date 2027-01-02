@@ -838,6 +838,8 @@ pub struct MessageEntry {
     timestamp: i32,
     is_edited: bool,
     is_pinned: bool,
+    /// A voice or round video message that nobody it was sent to has played.
+    is_unheard: bool,
     reactions: Vec<Reaction>,
     /// False for protected content, which can't be forwarded or saved.
     can_be_forwarded: bool,
@@ -865,6 +867,7 @@ impl MessageEntry {
             timestamp,
             is_edited: false,
             is_pinned: false,
+            is_unheard: false,
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
@@ -900,6 +903,7 @@ impl MessageEntry {
             timestamp,
             is_edited: false,
             is_pinned: false,
+            is_unheard: false,
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
@@ -1048,6 +1052,11 @@ impl MessageEntry {
     /// Whether it is pinned.
     pub fn is_pinned(&self) -> bool {
         self.is_pinned
+    }
+
+    /// Whether it is a voice or round video message that nobody it was sent to has played.
+    pub fn is_unheard(&self) -> bool {
+        self.is_unheard
     }
 
     /// Its reactions.
@@ -1209,6 +1218,7 @@ impl MessageEntry {
             timestamp,
             is_edited,
             is_pinned,
+            is_unheard: false,
             reactions,
             can_be_forwarded,
             expires_at: None,
@@ -1231,6 +1241,20 @@ impl MessageEntry {
     /// Marks it pinned or not.
     pub fn set_is_pinned(&mut self, is_pinned: bool) {
         self.is_pinned = is_pinned;
+    }
+
+    /// Marks a voice or round video message as one that nobody it was sent to has played, or not.
+    /// Other messages stay as they are.
+    pub fn with_unheard(mut self, is_unheard: bool) -> Self {
+        let kind = self.media().map(|media| media.kind);
+        let is_heard = matches!(kind, Some(MediaKind::Voice | MediaKind::VideoNote));
+        self.is_unheard = is_unheard && is_heard;
+        self
+    }
+
+    /// Someone it was sent to has played it. Says whether that wasn't known.
+    pub fn hear(&mut self) -> bool {
+        std::mem::take(&mut self.is_unheard)
     }
 
     /// Replaces the message's reactions.
