@@ -16,3 +16,44 @@ fn a_ring_is_after_a_turn_where_it_was() {
         assert_eq!(length, other);
     }
 }
+
+#[test]
+fn a_ring_grows_by_and_by_from_where_it_is() {
+    let look = |part, still| Look {
+        size: 44.0,
+        radius: 20.0,
+        line: 3.0,
+        color: Color::WHITE,
+        turning: Turning::Loaded(part),
+        still,
+    };
+    let mut ring = RingWidget {
+        look: look(0.2, false),
+        turned: 0.0,
+        growth: None,
+    };
+    let shows = |ring: &RingWidget, part: f32| {
+        let Turning::Loaded(shown) = ring.turning() else {
+            panic!("{:?}", ring.turning());
+        };
+        assert!((shown - part).abs() < 1e-3, "{shown} {part}");
+    };
+    shows(&ring, 0.2);
+    ring.becomes(look(0.6, false));
+    shows(&ring, 0.2);
+    // Half of the way
+    ring.passes(0.35);
+    shows(&ring, 0.4);
+    // There is more before it has come so far; another color is nothing new
+    ring.becomes(look(0.8, false));
+    let mut red = look(0.8, false);
+    red.color = Color::from_rgb8(255, 0, 0);
+    ring.passes(0.35);
+    ring.becomes(red);
+    shows(&ring, 0.6);
+    ring.passes(1.4);
+    shows(&ring, 0.8);
+
+    ring.becomes(look(1.0, true));
+    shows(&ring, 1.0);
+}

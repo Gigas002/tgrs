@@ -8,7 +8,7 @@ pub mod file;
 pub mod picture;
 mod time;
 
-use std::{ops::Range, path::PathBuf};
+use std::{collections::HashMap, ops::Range, path::PathBuf};
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
 
@@ -526,6 +526,19 @@ impl Session {
         transfer.filter(|transfer| {
             transfer.state == TransferState::Downloading && !self.store.has_file(&media.file)
         })
+    }
+
+    /// How much is there of the files that are loaded in the open chat, from 0 to 1, by their
+    /// messages, where the theme shows that in them.
+    pub fn loaded(&self) -> HashMap<i64, f32> {
+        if self.store.transfers().is_empty() {
+            return HashMap::new();
+        }
+        let parts = self.timeline.messages.iter().filter_map(|message| {
+            let transfer = self.loading(message.media()?)?;
+            Some((message.id(), transfer.part()))
+        });
+        parts.collect()
     }
 
     /// The file of the message `id` while it is loaded, where a press on it stops that.

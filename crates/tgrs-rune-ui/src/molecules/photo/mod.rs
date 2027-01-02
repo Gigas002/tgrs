@@ -1,6 +1,6 @@
 //! Pictures and videos from one edge of a bubble to the other, with the time on them.
 
-use rune::{Color, El, Pixels, el};
+use rune::{Color, El, Live, Pixels, el};
 
 use crate::{
     atoms::{
@@ -34,7 +34,7 @@ pub struct Photo<'a> {
     /// Parts of it can be transparent: the color of a selected message is only over the others.
     pub is_sticker: bool,
     /// The button on it, if it has one.
-    pub button: Option<Button>,
+    pub button: Option<Button<'a>>,
     /// How long that is.
     pub length: Option<&'a str>,
     /// The time of the message.
@@ -43,14 +43,14 @@ pub struct Photo<'a> {
 
 /// A button on a picture, which is pressed with it: it plays a video, or stops to load it.
 #[derive(Debug, Clone, Copy)]
-pub struct Button {
+pub struct Button<'a> {
     /// Its SVG.
     pub icon: &'static str,
     /// How much of the picture is there, from 0 to 1, while it is loaded.
-    pub loaded: Option<f32>,
+    pub loaded: Option<&'a Live<f32>>,
 }
 
-impl Button {
+impl Button<'_> {
     /// It in the middle of a picture that is as large as `picture`.
     pub fn on(self, picture: (f32, f32)) -> El {
         let [size, glyph] = BUTTON;

@@ -40,7 +40,7 @@ pub fn spinner<State: 'static>(
 
 /// As much of a ring as is there of something that is loaded, a `part` from 0 to 1, to put on a
 /// circle that is `size` wide; its line is `line` wide and as far from the edge as half of that.
-/// It turns, slower than a [`spinner`].
+/// It turns, slower than a [`spinner`], and grows by and by when there is more.
 pub fn loaded<State: 'static>(
     size: f64,
     line: f64,

@@ -96,7 +96,7 @@ impl TelegramApp {
             icon: shown.icon.path(),
             badge: shown.badge.map(Icon::path),
             picture: picture.as_ref().map(Image::pixels),
-            loaded: media.loading,
+            loaded: self.loaded(m.id, media),
             name: name.as_deref().map_or(Name::Bars(&bars), Name::Called),
             note: &shown.note,
             is_unheard: media.is_unheard,

@@ -606,7 +606,10 @@ impl TelegramApp {
                 cover(&picture.pixels, w, h, 6.0)
                     .children(picture.coming)
                     .children(selected_over(w, h, [6.0; 4]))
-                    .children(pictures::stop_button(&tile.media).map(|button| button.on((w, h))))
+                    .children(
+                        self.stop_button(tile.message_id, &tile.media)
+                            .map(|button| button.on((w, h))),
+                    )
             } else {
                 el().w(w)
                     .h(h)
@@ -643,7 +646,8 @@ impl TelegramApp {
             let (width, height) = (media.size.0 * scale, media.size.1 * scale);
             let shown = contain(&picture.pixels, width, height, radius).children(picture.coming);
             let over = (!media.is_sticker).then(|| selected_over(width, height, [radius; 4]));
-            let button = pictures::stop_button(media).map(|button| button.on((width, height)));
+            let button = self.stop_button(message_id, media);
+            let button = button.map(|button| button.on((width, height)));
             let shown = shown.children(over.flatten()).children(button);
             parts.push(if media.opens_externally {
                 pressable(shown)

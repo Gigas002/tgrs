@@ -34,18 +34,6 @@ use crate::app::{TelegramApp, run};
 /// How large the picture is that is seen behind one that doesn't cover its place.
 const BEHIND: f32 = 20.0;
 
-/// The button on the picture of `media` that stops to load it, if it is being loaded.
-pub(super) fn stop_button(media: &MediaVm) -> Option<Button> {
-    media.loading.and_then(|_| button_of(media))
-}
-
-/// The button on the picture of `media`.
-fn button_of(media: &MediaVm) -> Option<Button> {
-    let icon = media.button()?.path();
-    let loaded = media.loading;
-    Some(Button { icon, loaded })
-}
-
 /// One picture, and what to do where it is.
 struct Shown<'a> {
     message_id: i64,
@@ -56,6 +44,19 @@ struct Shown<'a> {
 }
 
 impl TelegramApp {
+    /// The button on the picture of `media` in the message `id` that stops to load it, if it is
+    /// being loaded.
+    pub(super) fn stop_button(&self, id: i64, media: &MediaVm) -> Option<Button<'_>> {
+        media.loading.and_then(|_| self.button_of(id, media))
+    }
+
+    /// The button on the picture of `media` in the message `id`.
+    fn button_of(&self, id: i64, media: &MediaVm) -> Option<Button<'_>> {
+        let icon = media.button()?.path();
+        let loaded = self.loaded(id, media);
+        Some(Button { icon, loaded })
+    }
+
     /// Where the pictures of `m` are in a bubble with this `look`, which is as wide as they
     /// are; `None` if it has none, or the theme leaves them inside.
     pub(super) fn picture_place(&self, m: &MessageVm, look: &Bubble) -> Option<Place> {
@@ -236,7 +237,7 @@ impl TelegramApp {
             size: tile.place.size,
             corners: tile.corners,
             is_sticker: media.is_sticker,
-            button: button_of(media),
+            button: self.button_of(message_id, media),
             length: media.length.as_deref().filter(|_| !round),
             time: tile.time,
         });

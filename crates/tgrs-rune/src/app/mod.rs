@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-use rune::{Cx, El, Image, ImageCache, Pixels, TextEdit, Tx, WakeKey, Waker, col, el, row};
+use rune::{Cx, El, Image, ImageCache, Live, Pixels, TextEdit, Tx, WakeKey, Waker, col, el, row};
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     player::{Spot, frame_size},
@@ -27,7 +27,7 @@ use tgrs_app::{
         Action, Clock, Effects, Input, Menu, Part, Session, SessionConfig,
         auth::{caret_after, turn},
         timeline::{TimelineRow, TimelineScroll},
-        view_model::{decode_base64, layout::ToastAt},
+        view_model::{decode_base64, layout::ToastAt, message::MediaVm},
     },
     settings::SharedSettings,
     theme::{
@@ -114,6 +114,8 @@ pub struct TelegramApp {
     images: Option<ImageCache>,
     /// The stickers and GIFs that move.
     moving: Option<Pictures>,
+    /// How much is there of the files that are loaded in the open chat, by their messages.
+    pub(crate) loaded: HashMap<i64, Live<f32>>,
     /// How many pixels of the display one of the window is.
     scale: f32,
     /// It is the window that somebody works in.
@@ -221,6 +223,7 @@ impl TelegramApp {
             waker: None,
             images: None,
             moving: None,
+            loaded: HashMap::new(),
             scale: 1.0,
             active: true,
             still: Cell::new(false),
@@ -464,6 +467,21 @@ impl TelegramApp {
             tx.wake_after_key(TIDY, TIDY_EVERY);
         }
         moving.began() || scaled
+    }
+
+    /// Tells the rings of files that are loaded how much of them is there now.
+    fn see_what_loads(&mut self) {
+        let loaded = self.session.loaded();
+        self.loaded.retain(|id, _| loaded.contains_key(id));
+        for (id, part) in loaded {
+            let ring = self.loaded.entry(id);
+            ring.or_insert_with(|| Live::new(part)).set(part);
+        }
+    }
+
+    /// How much of `media` in the message `id` is there, while it is loaded.
+    pub(crate) fn loaded(&self, id: i64, media: &MediaVm) -> Option<&Live<f32>> {
+        media.loading.and_then(|_| self.loaded.get(&id))
     }
 
     /// The picture in these bytes.
@@ -917,6 +935,7 @@ pub(crate) fn poll(app: &mut TelegramApp, _: f64, tx: &mut Tx) -> bool {
     }
 
     changed |= app.see_what_moves(tx);
+    app.see_what_loads();
 
     let asked = std::mem::take(&mut app.asked);
     if asked.quit {

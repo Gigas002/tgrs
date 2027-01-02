@@ -194,6 +194,18 @@ fn a_dot_is_after_the_length_of_a_voice_message_nobody_has_played() {
 /// The numbers are those of `msgFileRadialLine` and `historyAudioRadialLine` in `chat.style`.
 #[test]
 fn a_ring_shows_how_much_of_a_file_is_loaded_and_a_press_stops_that() {
+    let progress = |downloaded_size: i64| FileProgress {
+        file_id: 90,
+        downloaded_size,
+        size: 1_300_000,
+        expected_size: 1_300_000,
+        local_path: String::new(),
+        is_downloading_completed: false,
+    };
+    let changed = || BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    };
     let loading = |theme: &str, kind: MediaKind| {
         let media = Media {
             kind,
@@ -205,18 +217,8 @@ fn a_ring_shows_how_much_of_a_file_is_loaded_and_a_press_stops_that() {
         let mut app = DemoApp::showing(theme, messages);
         let store = &app.runtime.state.session.store;
         store.start_transfer(&media, TransferPurpose::Open);
-        store.apply_file_progress(&FileProgress {
-            file_id: 90,
-            downloaded_size: 650_000,
-            size: 1_300_000,
-            expected_size: 1_300_000,
-            local_path: String::new(),
-            is_downloading_completed: false,
-        });
-        app.backend_says(BackendEvent::StoreUpdated {
-            sidebar: false,
-            timeline: true,
-        });
+        store.apply_file_progress(&progress(650_000));
+        app.backend_says(changed());
         app
     };
     // The middle of each and how wide it is: as it turns, its box is up to half as large again
@@ -237,6 +239,13 @@ fn a_ring_shows_how_much_of_a_file_is_loaded_and_a_press_stops_that() {
     let [x, y, ..] = app.rect_of("file-90");
     is_at(rings(&app), [x + 22.0, y + 22.0], 41.0);
     app.shows(&["0.6 / 1.2 MB"]);
+    // The same ring goes on when there is more, for it to grow from where it was
+    let ring = app.runtime.state.loaded[&90].clone();
+    assert_eq!(ring.get(), 0.5);
+    let store = &app.runtime.state.session.store;
+    store.apply_file_progress(&progress(975_000));
+    app.backend_says(changed());
+    assert_eq!(ring.get(), 0.75);
     app.sent();
     app.click("report.pdf");
     assert_eq!(app.sent(), [BackendCommand::CancelTransfer(90)]);

@@ -1,12 +1,11 @@
 //! Something is being waited for, and nobody knows how long; or how much of it is there.
 
-use std::{
-    cell::RefCell,
-    f32::consts::{FRAC_PI_2, TAU},
-    f64::consts::PI,
-};
+use std::{cell::RefCell, f32::consts::TAU, f64::consts::PI};
 
-use rune::{Color, El, LineCap, LoopSpec, OwnedIcon, Path, Shape, canvas, el, icon, row};
+use rune::{
+    Color, Curve, Easing, El, LineCap, Live, LoopSpec, OwnedIcon, Path, Shape, canvas, el, icon,
+    row,
+};
 
 use super::label::line as text_line;
 use crate::tokens::{Motion, NightPalette as P, Size};
@@ -47,22 +46,37 @@ const ARCS: [f64; 2] = [0.0625, 0.75];
 /// One that grows at its front and then shrinks at its end while it turns once a second, as
 /// Telegram Desktop's (`InfiniteRadialAnimation`).
 fn breathing(size: f32, line: f32, color: Color) -> El {
-    icon(ring(size, line), size).color(color).icon_anim_fps(0.0)
+    let ring = ring(Ring::Breathing, size, line);
+    icon(ring, size).color(color).icon_anim_fps(0.0)
 }
 
-/// The picture of a [`breathing`] ring, the same one each time it is asked for.
-fn ring(size: f32, line: f32) -> OwnedIcon {
+/// What happens to a ring from the beginning of its picture to the end.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Ring {
+    /// That of [`breathing`].
+    Breathing,
+    /// That of [`loaded`].
+    Filling,
+}
+
+/// The picture of such a ring, the same one each time it is asked for.
+fn ring(ring: Ring, size: f32, line: f32) -> OwnedIcon {
+    type Known = (Ring, [f32; 2], OwnedIcon);
     thread_local! {
-        static RINGS: RefCell<Vec<([f32; 2], OwnedIcon)>> = const { RefCell::new(Vec::new()) };
+        static RINGS: RefCell<Vec<Known>> = const { RefCell::new(Vec::new()) };
     }
     RINGS.with_borrow_mut(|rings| {
-        let of = [size, line];
-        if let Some((_, ring)) = rings.iter().find(|(known, _)| *known == of) {
-            return ring.clone();
+        let of = (ring, [size, line]);
+        if let Some((.., known)) = rings.iter().find(|(kind, sizes, _)| (*kind, *sizes) == of) {
+            return known.clone();
         }
-        let ring = OwnedIcon::from_parts(format!("ring {size} {line}"), size, ring_svg(size, line));
-        rings.push((of, ring.clone()));
-        ring
+        let svg = match ring {
+            Ring::Breathing => ring_svg(size, line),
+            Ring::Filling => filling_svg(size, line),
+        };
+        let picture = OwnedIcon::from_parts(format!("{ring:?} {size} {line}"), size, svg);
+        rings.push((ring, [size, line], picture.clone()));
+        picture
     })
 }
 
@@ -113,27 +127,38 @@ fn ring_svg(size: f32, line: f32) -> String {
     )
 }
 
-/// How much of a [`loaded`] ring there is for a `part` from 0 to 1, in radians: something for
+/// A ring that is the longer the more of its picture has passed. There is something of it for
 /// nothing, too, as in Telegram Desktop (`RadialAnimation`).
-fn length(part: f32) -> f32 {
-    const LEAST: f32 = TAU / 360.0;
-    LEAST + (TAU - LEAST) * part.clamp(0.0, 1.0)
+fn filling_svg(size: f32, line: f32) -> String {
+    /// Seconds it takes: Rune draws 30 pictures of each, so there is one for each degree.
+    const TAKES: u32 = 12;
+
+    let (middle, radius) = (f64::from(size) / 2.0, f64::from(size - line) / 2.0);
+    let round = 2.0 * PI * radius;
+    let least = round / 360.0;
+    let first = format!("{least:.3} {:.3}", round - least);
+    format!(
+        "<circle cx='{middle}' cy='{middle}' r='{radius}' fill='none' stroke='currentColor' \
+         stroke-width='{line}' stroke-linecap='round' \
+         transform='rotate(-90 {middle} {middle})' stroke-dasharray='{first}'>\
+         <animate attributeName='stroke-dasharray' dur='{TAKES}s' fill='freeze' \
+         values='{first};{round:.3} 0'/></circle>"
+    )
 }
 
 /// As much of a ring as is there of something that is loaded, a `part` from 0 to 1, to put on a
 /// circle that is `size` wide; its line is `line` wide and as far from the edge as half of that.
-/// It turns, slower than a [`spinner`].
-pub fn loaded(size: f32, line: f32, part: f32, color: Color) -> El {
+/// It turns, slower than a [`spinner`], and grows by and by when there is more.
+pub fn loaded(size: f32, line: f32, part: &Live<f32>, color: Color) -> El {
     /// Seconds a turn takes.
     const PERIOD: f64 = 3.0;
+    /// How it grows: half of the way in 350 ms, as in Telegram Desktop, and ever slower.
+    const GROWS: Curve = Curve::tween(1.7, Easing::cubic(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0));
 
     let (outer, edge) = (size - line, line / 2.0);
-    let (middle, radius) = (outer / 2.0, outer / 2.0 - edge);
-    let end = length(part) - FRAC_PI_2;
-    let arc = Path::arc([middle, middle], radius, -FRAC_PI_2, end);
-    let arc = Shape::new().stroke_path(&arc, line, LineCap::Round, color);
-    canvas(arc)
-        .size(outer, outer)
+    icon(ring(Ring::Filling, outer, line), outer)
+        .color(color)
+        .live_icon_progress(part.smooth_with(GROWS))
         .looping(LoopSpec::rotation(PERIOD))
         .absolute(edge, edge)
         .role("progressbar")

@@ -199,8 +199,7 @@ fn sign(file: &mut File) -> Div {
         let loading = in_badge.map(|(part, line)| {
             // What is in it begins inside the line around it
             let edge = px(line / 2.0 - 1.0);
-            let ring = loaded(size.into(), line, part, P::file_icon());
-            ring.left(edge).top(edge)
+            loaded(size.into(), line, part, P::file_icon()).at(edge)
         });
         let badge = circle(size, (path, glyph), None, behind)
             .absolute()

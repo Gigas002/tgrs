@@ -1,15 +1,20 @@
 //! Something is being waited for, and nobody knows how long; or how much of it is there.
 
-use std::{f32::consts::PI, time::Duration};
-
-use gpui::{
-    AnyElement, Div, Rgba, Role, Svg, TimedTransformation, Transformation, div, prelude::*, px, svg,
+use std::{
+    f32::consts::PI,
+    time::{Duration, Instant},
 };
 
-use self::breathing::breathing;
+use gpui::{
+    AnyElement, App, Div, Pixels, Rgba, Role, Svg, TimedTransformation, Transformation, Window,
+    div, prelude::*, px, svg,
+};
+
+use self::{breathing::breathing, growth::Growth};
 use crate::tokens::{Motion, NightPalette as P, Size};
 
 mod breathing;
+mod growth;
 
 #[cfg(test)]
 mod tests;
@@ -33,11 +38,54 @@ pub fn spinner(size: f32, line: f32, color: Rgba) -> AnyElement {
 
 /// As much of a ring as is there of something that is loaded, a `part` from 0 to 1, to put on a
 /// circle that is `size` wide; its line is `line` wide and as far from the edge as half of that.
-/// It turns, slower than a [`spinner`].
-pub fn loaded(size: f32, line: f32, part: f32, color: Rgba) -> Svg {
-    let (outer, edge) = (size - line, px(line / 2.0));
-    let ring = turning(ring(outer, line, length(part)), outer, LOADED_PERIOD);
-    ring.text_color(color).absolute().left(edge).top(edge)
+/// It turns, slower than a [`spinner`], and grows by and by when there is more. There is one of it
+/// in an element with an id.
+pub fn loaded(size: f32, line: f32, part: f32, color: Rgba) -> Loaded {
+    Loaded {
+        size: size - line,
+        line,
+        part,
+        color,
+        edge: px(line / 2.0),
+    }
+}
+
+/// What [`loaded`] gives.
+#[derive(IntoElement)]
+pub struct Loaded {
+    size: f32,
+    line: f32,
+    part: f32,
+    color: Rgba,
+    edge: Pixels,
+}
+
+impl Loaded {
+    /// It is so far from the left and the top of the circle.
+    pub fn at(mut self, edge: Pixels) -> Self {
+        self.edge = edge;
+        self
+    }
+}
+
+impl RenderOnce for Loaded {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (now, part, still) = (Instant::now(), self.part, cx.reduce_motion());
+        let growth = window.use_keyed_state("loaded", cx, |_, _| Growth::new(part, now));
+        // Nobody has to be told: it is drawn right now
+        let mut growth = growth.as_mut(cx);
+        growth.follow(part, now);
+        let shown = if still { part } else { growth.shown(now) };
+        if !still && growth.is_growing(now) {
+            window.request_animation_frame();
+        }
+        let ring = ring(self.size, self.line, length(shown));
+        let ring = turning(ring, self.size, LOADED_PERIOD);
+        ring.text_color(self.color)
+            .absolute()
+            .left(self.edge)
+            .top(self.edge)
+    }
 }
 
 /// How much of a [`loaded`] ring there is for a `part` from 0 to 1: something for nothing, too, as

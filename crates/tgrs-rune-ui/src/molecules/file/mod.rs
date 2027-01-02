@@ -1,6 +1,6 @@
 //! A file, a song or a voice message: a circle, and beside it what it is called.
 
-use rune::{Color, El, Pixels, Shape, canvas, col, el, row, text::measure, tok::TextStyle};
+use rune::{Color, El, Live, Pixels, Shape, canvas, col, el, row, text::measure, tok::TextStyle};
 
 use crate::{
     atoms::{
@@ -64,7 +64,7 @@ pub struct File<'a> {
     pub picture: Option<&'a Pixels>,
     /// How much of it is there, from 0 to 1, while it is loaded: a ring in the smaller circle
     /// shows it, or in the other if there is none.
-    pub loaded: Option<f32>,
+    pub loaded: Option<&'a Live<f32>>,
     /// What it is.
     pub name: Name<'a>,
     /// How long and how large it is.
@@ -136,7 +136,7 @@ fn bars(heights: &[f32], outgoing: bool) -> El {
 fn circle(
     size: f32,
     (path, glyph): (&'static str, f32),
-    loading: Option<(f32, f32)>,
+    loading: Option<(&Live<f32>, f32)>,
     fill: Color,
 ) -> El {
     let ring = loading.map(|(part, line)| loaded(size, line, part, P::file_icon()));

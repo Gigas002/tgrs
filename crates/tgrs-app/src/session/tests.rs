@@ -871,6 +871,7 @@ fn a_press_on_what_is_being_loaded_stops_that_where_a_ring_shows_it() {
         is_downloading_completed: false,
     });
     assert_eq!(seen(&h), Some((Some(0.5), note("0.7 / 1.5 MB"))));
+    assert_eq!(h.session.loaded(), [(91, 0.5)].into());
     let stopped = press(&mut h);
     assert!(
         matches!(stopped[..], [BackendCommand::CancelTransfer(40)]),
@@ -880,6 +881,7 @@ fn a_press_on_what_is_being_loaded_stops_that_where_a_ring_shows_it() {
     // Where only the list of downloads shows it, a press is no surprise
     h.session.config.loading = Loading::List;
     assert_eq!(seen(&h), Some((None, note("1.5 MB"))));
+    assert!(h.session.loaded().is_empty());
     assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
     // One that has stopped goes on
     h.session.config.loading = Loading::Ring;

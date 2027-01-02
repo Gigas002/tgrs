@@ -3,8 +3,10 @@ use super::*;
 #[test]
 fn a_ring_goes_on_when_the_window_is_drawn_again() {
     // Rune would begin anew with another picture
-    assert_eq!(ring(20.0, 2.0), ring(20.0, 2.0));
-    assert_ne!(ring(20.0, 2.0), ring(53.0, 3.0));
+    let small = || ring(Ring::Breathing, 20.0, 2.0);
+    assert_eq!(small(), small());
+    assert_ne!(small(), ring(Ring::Breathing, 53.0, 3.0));
+    assert_ne!(small(), ring(Ring::Filling, 20.0, 2.0));
 }
 
 #[test]
@@ -33,13 +35,18 @@ fn a_breathing_ring_ends_as_it_began() {
 
 #[test]
 fn a_ring_is_as_long_as_there_is_something_of_what_it_shows() {
-    assert_eq!(length(0.5), TAU * 361.0 / 720.0);
-    assert_eq!((length(1.0), length(7.0)), (TAU, TAU));
-    assert!(length(0.0) > 0.0);
+    // A degree of a circle of 50 for nothing, and all of it for all
+    let svg = filling_svg(53.0, 3.0);
+    assert!(svg.contains("values='0.436 156.643;157.080 0'"), "{svg}");
 }
 
 #[test]
 fn rune_takes_the_ring() {
-    let svg = format!("<svg viewBox='0 0 53 53'>{}</svg>", ring_svg(53.0, 3.0));
-    assert!(OwnedIcon::from_restricted_svg("ring", &svg).is_ok());
+    for ring in [ring_svg(53.0, 3.0), filling_svg(53.0, 3.0)] {
+        let svg = format!("<svg viewBox='0 0 53 53'>{ring}</svg>");
+        assert!(
+            OwnedIcon::from_restricted_svg("ring", &svg).is_ok(),
+            "{svg}"
+        );
+    }
 }

@@ -67,6 +67,25 @@ fn length(part: f32) -> f64 {
     LEAST + (TAU - LEAST) * f64::from(part.clamp(0.0, 1.0))
 }
 
+/// How much of something was there, and for how many seconds there is more.
+#[derive(Debug, Clone, Copy)]
+struct Growth {
+    from: f32,
+    since: f64,
+}
+
+impl Growth {
+    /// Seconds it takes: half of the way in 350 ms, as in Telegram Desktop (`RadialAnimation`),
+    /// and ever slower.
+    const TAKES: f64 = 1.7;
+
+    /// How much is to be seen of a ring that is to be as long as `part`.
+    fn shown(self, part: f32) -> f32 {
+        let left = 1.0 - (self.since / Self::TAKES).min(1.0);
+        part + (self.from - part) * left.powi(3) as f32
+    }
+}
+
 /// What is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
@@ -89,6 +108,38 @@ pub struct RingWidget {
     look: Look,
     /// For how many seconds it has turned.
     turned: f64,
+    /// How it came to be as long as that says.
+    growth: Option<Growth>,
+}
+
+impl RingWidget {
+    /// How long it is now, and how it turns.
+    fn turning(&self) -> Turning {
+        match (self.look.turning, self.growth) {
+            (Turning::Loaded(part), Some(growth)) => Turning::Loaded(growth.shown(part)),
+            (turning, _) => turning,
+        }
+    }
+
+    /// So many seconds have passed.
+    fn passes(&mut self, seconds: f64) {
+        self.turned = (self.turned + seconds) % self.look.turning.period();
+        if let Some(growth) = &mut self.growth {
+            growth.since += seconds;
+        }
+    }
+
+    /// It looks like that from now on, and grows if it is the same one of which there is more.
+    fn becomes(&mut self, look: Look) {
+        let now = match (self.turning(), look.turning) {
+            (Turning::Loaded(from), Turning::Loaded(_)) if !look.still => Some(from),
+            _ => None,
+        };
+        if self.look.turning != look.turning {
+            self.growth = now.map(|from| Growth { from, since: 0.0 });
+        }
+        self.look = look;
+    }
 }
 
 impl Widget for RingWidget {
@@ -107,8 +158,7 @@ impl Widget for RingWidget {
         if self.look.still {
             return;
         }
-        let passed = interval as f64 * 1e-9;
-        self.turned = (self.turned + passed) % self.look.turning.period();
+        self.passes(interval as f64 * 1e-9);
         ctx.request_anim_frame();
         ctx.request_paint_only();
     }
@@ -146,10 +196,9 @@ impl Widget for RingWidget {
             radius,
             line,
             color,
-            turning,
             ..
         } = self.look;
-        let [start, length] = turning.arc(self.turned);
+        let [start, length] = self.turning().arc(self.turned);
         let middle = ctx.content_box().center();
         let arc = Arc::new(middle, (radius, radius), start, length, 0.0);
         let line = Stroke::new(line).with_caps(Cap::Round);
@@ -201,6 +250,7 @@ impl<State: 'static> View<State, (), ViewCtx> for Ring<State> {
         let widget = RingWidget {
             look: self.look,
             turned: 0.0,
+            growth: None,
         };
         (ctx.create_pod(widget), ())
     }
@@ -216,7 +266,7 @@ impl<State: 'static> View<State, (), ViewCtx> for Ring<State> {
         if self.look == prev.look {
             return;
         }
-        element.widget.look = self.look;
+        element.widget.becomes(self.look);
         if prev.look.still {
             element.ctx.request_anim_frame();
         }
