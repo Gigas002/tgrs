@@ -409,13 +409,19 @@ impl Window {
 
     /// Whether something is there for every icon that is shown, and at least one is.
     pub(crate) fn has_its_icons(&self) -> bool {
+        let shapes = self.shapes();
+        !shapes.is_empty() && !shapes.contains(&0)
+    }
+
+    /// Of how many shapes each drawing is.
+    pub(crate) fn shapes(&self) -> Vec<usize> {
         let mut shapes = Vec::new();
         self.each(&mut |widget| {
             if let Some(icon) = widget.downcast::<DrawingWidget>() {
                 shapes.push(icon.inner().drawing().shapes());
             }
         });
-        !shapes.is_empty() && !shapes.contains(&0)
+        shapes
     }
 
     /// Where the buttons are.

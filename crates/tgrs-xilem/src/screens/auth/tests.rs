@@ -261,6 +261,16 @@ fn a_theme_slides_from_page_to_page() {
     assert_eq!(at(&window, number), None);
 }
 
+/// Regression: there were only the clouds.
+#[test]
+fn icons_are_over_the_clouds_of_the_cover() {
+    let mut window = Window::signing_in(AuthPrompt::Login);
+    window.theme_is(SLIDES);
+    // At each side are four of them, and a cloud of at most five circles
+    let sides = window.shapes().into_iter().filter(|&shapes| shapes >= 8);
+    assert_eq!(sides.count(), 2, "{:?}", window.shapes());
+}
+
 #[test]
 fn pages_change_at_once_when_the_desktop_asks_for_less_motion() {
     let mut window = Window::signing_in(AuthPrompt::Login);

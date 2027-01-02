@@ -50,6 +50,11 @@ pub struct Icons {
     pub check: &'static str,
 }
 
+/// The SVG of the icon at `path`; nothing when there is none.
+pub(crate) fn svg_of(path: &str) -> String {
+    ICONS.with_borrow(|installed| installed.svgs.get(path).cloned().unwrap_or_default())
+}
+
 /// The icon at `path`, read once per color; nothing when there is none.
 pub fn colored(path: &'static str, color: Color) -> Arc<Drawing> {
     let rgba = color.to_rgba8();

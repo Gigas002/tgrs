@@ -13,7 +13,7 @@ use xilem::{
 };
 
 use crate::{
-    icons::{Drawing, drawing},
+    icons::{Drawing, drawing, svg_of},
     tokens::{Theme, properties::down},
 };
 
@@ -66,7 +66,7 @@ const PLACES: [&[[f64; 3]]; 2] = [
 /// Width of an icon over a cloud.
 const ICON: f64 = 34.0;
 
-/// The cloud and the `icons`, which are SVGs, at the left or right (`mirrored`) side of the
+/// The cloud and the icons at the paths `icons` at the left or right (`mirrored`) side of the
 /// cover in `color`, as an SVG `width` wide. What is further from the window's side stays.
 fn art(mirrored: bool, icons: [&str; 4], color: Color, width: f64) -> String {
     let rgba = color.to_rgba8();
@@ -86,7 +86,7 @@ fn art(mirrored: bool, icons: [&str; 4], color: Color, width: f64) -> String {
         let (x, degrees) = (at(*x), turn.to_degrees());
         let (left, top) = (x - ICON / 2.0, y - ICON / 2.0);
         let placed = format!(r#"<svg x="{left}" y="{top}" width="{ICON}" height="{ICON}" "#);
-        let icon = icon.replacen("<svg ", &placed, 1);
+        let icon = svg_of(icon).replacen("<svg ", &placed, 1);
         let icon = icon.replace("currentColor", &hex);
         let _ = write!(
             svg,
@@ -97,8 +97,8 @@ fn art(mirrored: bool, icons: [&str; 4], color: Color, width: f64) -> String {
     svg
 }
 
-/// A cover for a window `width` wide with `picture` in its middle, and the SVGs `icons` over
-/// the clouds at its left and right.
+/// A cover for a window `width` wide with `picture` in its middle, and the icons at the paths
+/// `icons` over the clouds at its left and right.
 pub fn cover<State: 'static>(
     width: f64,
     picture: Box<AnyWidgetView<State>>,
