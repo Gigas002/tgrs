@@ -15,6 +15,7 @@ pub mod menu;
 pub mod modal_box;
 pub mod modal_shell;
 pub mod option_row;
+pub mod pages;
 pub mod photo;
 pub mod popup;
 pub mod profile;

@@ -327,8 +327,8 @@ style = "toast"    # or "bar" for a full-width status bar
 In the graphical frontends, signing in walks through Welcome, QR code or phone number (with a
 searchable country picker and formatting), verification code (with SMS resend), and two-step
 password; without a network it goes on as soon as there is one. `[sign_in]`, `[forms]` and
-`[qr]` of `theme.toml` say how these screens look, part by part, and `[motion]` how they move (not its `pages`
-in `tgrs-gpui` and `tgrs-xilem`); Settings is grouped into categories with back navigation; and right-clicking the Send
+`[qr]` of `theme.toml` say how these screens look, part by part, and `[motion]` how they
+move; Settings is grouped into categories with back navigation; and right-clicking the Send
 button offers **Send without sound**.
 
 `Ctrl` and a click on a message select it, as **Select** in its menu does. While messages are

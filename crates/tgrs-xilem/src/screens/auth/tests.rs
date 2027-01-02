@@ -6,7 +6,7 @@ use tgrs_client::{ConnectionState, LoginDetails};
 
 use xilem::masonry::kurbo::Point;
 
-use crate::test_support::Window;
+use crate::{state::XEvent, test_support::Window};
 
 #[test]
 fn a_name_is_typed_and_sent() {
@@ -216,4 +216,56 @@ fn only_who_points_at_the_corner_reads_that_it_connects() {
     assert!(window.place(words).is_some());
     window.points_at(Point::new(600.0, 600.0));
     assert!(window.place(words).is_none());
+}
+
+/// A theme in which the pages of signing in slide.
+const SLIDES: &str = "[sign_in]\nlayout = 'page'\ncover = true\n[motion]\npages = 'slide'";
+
+#[test]
+fn a_theme_slides_from_page_to_page() {
+    let mut window = Window::signing_in(AuthPrompt::Login);
+    window.theme_is(SLIDES);
+    let at = |window: &Window, text| window.place(text).map(|place| place.origin());
+    let start = at(&window, "tgrs").unwrap();
+    window.act(Action::Backend(BackendEvent::AuthPrompt(code())));
+    let title = "Scan From Mobile Telegram";
+    window.waits(60);
+    let coming = at(&window, title).unwrap();
+    let going = at(&window, "tgrs").unwrap();
+    assert!(
+        going.x == start.x && going.y > start.y,
+        "{going:?} {start:?}"
+    );
+    window.waits(300);
+    assert_eq!(at(&window, "tgrs"), None);
+    let there = at(&window, title).unwrap();
+    assert!(
+        coming.x == there.x && coming.y > there.y,
+        "{coming:?} {there:?}"
+    );
+
+    // To a side the other goes at once
+    window.act(Action::AuthUsePhone);
+    window.waits(60);
+    assert_eq!(at(&window, title), None);
+    let number = "Your Phone Number";
+    let coming = at(&window, number).unwrap();
+    window.waits(300);
+    let there = at(&window, number).unwrap();
+    assert!(
+        coming.x > there.x && coming.y == there.y,
+        "{coming:?} {there:?}"
+    );
+    window.act(Action::AuthBack);
+    window.waits(60);
+    assert_eq!(at(&window, number), None);
+}
+
+#[test]
+fn pages_change_at_once_when_the_desktop_asks_for_less_motion() {
+    let mut window = Window::signing_in(AuthPrompt::Login);
+    window.theme_is(SLIDES);
+    window.hears(XEvent::LessMotion(true));
+    window.act(Action::Backend(BackendEvent::AuthPrompt(code())));
+    assert!(window.place("tgrs").is_none());
 }

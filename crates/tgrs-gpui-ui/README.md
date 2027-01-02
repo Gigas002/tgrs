@@ -13,5 +13,5 @@ popovers, tabs and scrollbars.
   - `atoms/`: `avatar/`, `button/`, `dust/`, `frame/`, `label/`, `message_time/`, `notice/`,
     `picture/`, `qr_code/`, `reaction/`, `selectable_text/`, `spinner/`, `switch/`, `tag/`, `text_box/`
   - `molecules/`: `bot_buttons/`, `bubble/`, `cells/`, `corner_button/`, `cover/`, `dialog/`,
-    `file/`, `floating/`, `menu/`, `option_row/`, `photo/`, `profile/`, `reaction_strip/`,
+    `file/`, `floating/`, `menu/`, `option_row/`, `pages/`, `photo/`, `profile/`, `reaction_strip/`,
     `row/`, `selection/`, `steps/`, `strip/`

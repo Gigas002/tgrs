@@ -21,7 +21,7 @@ use crate::{
 mod tests;
 
 /// Height of the cover.
-const HEIGHT: f64 = 208.0;
+pub const HEIGHT: f64 = 208.0;
 /// Where the middle of the picture on it is.
 const PICTURE: f64 = 100.0;
 /// Windows that are narrower than this have less of the clouds.

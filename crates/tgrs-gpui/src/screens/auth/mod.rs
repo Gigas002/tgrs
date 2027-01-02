@@ -6,6 +6,7 @@ mod card;
 mod cells;
 mod countries;
 mod page;
+pub(crate) mod turning;
 
 use gpui::{AnyElement, Context, Div, Pixels, Stateful, Window, div, prelude::*, px};
 use gpui_component::button::Button;
@@ -40,11 +41,14 @@ impl TelegramApp {
         let vm = self.session.auth_vm();
         self.set_auth_secret(vm.secret, window, cx);
         let size = window.viewport_size();
-        let cover = self.cover(&vm, size.width);
+        let turned = self.turned(window);
         let settings = self.settings_button(&vm, cx);
         let screen = match self.settings.theme.sign_in.layout {
-            Layout::Card => self.sign_in_card(vm, cover, window, cx),
-            Layout::Page => self.sign_in_page(vm, cover, size.height, window, cx),
+            Layout::Card => {
+                let cover = self.cover(&vm, size.width);
+                self.sign_in_card(vm, cover, window, cx)
+            }
+            Layout::Page => self.sign_in_page(vm, turned, size, window, cx),
         };
         screen.relative().flex_1().min_h_0().children(settings)
     }

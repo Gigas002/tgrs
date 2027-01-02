@@ -45,14 +45,16 @@ use crate::state::AppState;
 /// What is shown until somebody is signed in.
 pub fn auth_screen(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     let vm = state.session.auth_vm();
-    let cover = start_cover(state, &vm);
     let settings = settings_button(state, &vm);
     let settings = settings.map(|button| button.alignment(UnitPoint::TOP_RIGHT));
     let corner = connection_corner(state);
     let corner = corner.map(|corner| corner.alignment(UnitPoint::BOTTOM_LEFT));
     let screen = match state.settings.theme.sign_in.layout {
-        Layout::Card => card::card(state, vm, cover),
-        Layout::Page => page::page(state, vm, cover),
+        Layout::Card => {
+            let cover = start_cover(state, &vm);
+            card::card(state, vm, cover)
+        }
+        Layout::Page => page::page(state, vm),
     };
     zstack((screen, settings, corner))
 }

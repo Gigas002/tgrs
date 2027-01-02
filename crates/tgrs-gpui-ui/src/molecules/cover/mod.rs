@@ -8,7 +8,7 @@ use gpui::{
 use crate::{atoms::button::icon, tokens::NightPalette as P};
 
 /// Height of the cover.
-const HEIGHT: f32 = 208.0;
+pub const HEIGHT: f32 = 208.0;
 /// Where the middle of the picture on it is.
 const PICTURE: f32 = 100.0;
 /// Windows that are narrower than this have less of the clouds.

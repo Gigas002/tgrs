@@ -8,7 +8,10 @@ use tgrs_xilem_ui::{
         message_text::partly_strong,
         scrolled::scrolled,
     },
-    molecules::steps::numbered_steps,
+    molecules::{
+        pages::{Part, turning},
+        steps::numbered_steps,
+    },
     tokens::Theme,
 };
 use xilem::{
@@ -40,6 +43,19 @@ const BUTTON: f64 = 266.0;
 const TEXT_INDENT: f64 = 4.0;
 /// Width of what tells what to do with a QR code.
 const STEPS_WIDTH: f64 = 292.0;
+/// Which part of a step its main button is, if it has one.
+const MAIN: usize = 3;
+
+/// The main button of a step while pages turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Main {
+    /// It turns with the rest of the page.
+    Turns,
+    /// It is at its place: the other page has one, too.
+    Stays,
+    /// That of the other page is at its place.
+    Gone,
+}
 
 /// Where a step begins in a window `height` high; further down where it is `covered` and
 /// there is space.
@@ -78,23 +94,64 @@ fn band(from: f64, to: f64, parts: Vec<Any>, bottom: Option<Any>) -> Any {
         .boxed()
 }
 
-pub(super) fn page(state: &mut AppState, vm: AuthVm, cover: Option<Any>) -> Any {
-    let theme = state.theme;
+/// `child` is a `part` of the page that there is or was, as far as that has turned unless it
+/// `stays`.
+fn turned(state: &AppState, child: Any, part: Part, stays: bool) -> Any {
+    let now = state.turned.now.filter(|_| !stays);
+    let behind = state.theme.palette.surface;
+    let over = |state: &mut AppState, times| state.turned.end(times);
+    turning(child, part, now, behind, over).boxed()
+}
+
+/// The step of `vm` at the top of the window; its main button if it has one is as `main` says.
+fn step(state: &mut AppState, vm: &AuthVm, covered: bool, (part, main): (Part, Main)) -> Any {
     let (above, step) = match vm.step {
-        AuthStep::Qr => (-18.0, code_step(state, &vm)),
-        AuthStep::Welcome | AuthStep::Connecting | AuthStep::Ready => (0.0, start_step(state, &vm)),
-        _ => (1.0, form_step(state, &vm)),
+        AuthStep::Qr => (-18.0, code_step(state, vm)),
+        AuthStep::Welcome | AuthStep::Connecting | AuthStep::Ready => (0.0, start_step(state, vm)),
+        _ => (1.0, form_step(state, vm)),
     };
+    let step = step.into_iter().enumerate();
+    let step = step.filter(|(at, _)| main != Main::Gone || *at != MAIN);
+    let step = step.map(|(at, view)| {
+        let stays = main == Main::Stays && at == MAIN;
+        turned(state, view, part, stays)
+    });
+    let step = column(step.collect());
     let width = f64::from(state.settings.theme.sign_in.width());
-    let over = top(state.size.height, cover.is_some()) + above;
-    let step = padded(column(step), [over, 0.0, 0.0]);
+    let over = top(state.size.height, covered) + above;
+    let step = padded(step, [over, 0.0, 0.0]);
     let step = sized_box(step).dims((Length::px(width), Dim::MaxContent));
-    let step = flex_row((step,))
+    flex_row((step,))
         .main_axis_alignment(MainAxisAlignment::Center)
         .cross_axis_alignment(CrossAxisAlignment::Start)
-        .width(Dim::Stretch);
-    let cover = cover.map(|cover| cover.alignment(UnitPoint::TOP));
-    let step = zstack((step.alignment(UnitPoint::TOP), cover));
+        .width(Dim::Stretch)
+        .boxed()
+}
+
+pub(super) fn page(state: &mut AppState, vm: AuthVm) -> Any {
+    let theme = state.theme;
+    let before = state.turned.before.clone();
+    let has_main = |vm: &AuthVm| vm.welcome || vm.show_input;
+    let stays = has_main(&vm) && before.as_ref().is_some_and(has_main);
+    let [main, other_main] = if stays {
+        [Main::Stays, Main::Gone]
+    } else {
+        [Main::Turns; 2]
+    };
+    let cover = super::start_cover(state, &vm);
+    let now = step(state, &vm, cover.is_some(), (Part::Comes, main));
+    let (before, other_cover) = before.map_or((None, None), |before| {
+        let cover = super::start_cover(state, &before);
+        let step = step(state, &before, cover.is_some(), (Part::Goes, other_main));
+        (Some(step), cover)
+    });
+    let cover = cover.or(other_cover);
+    let cover = cover.map(|cover| {
+        let cover = sized_box(turned(state, cover, Part::Cover, false));
+        cover.width(Dim::Stretch).alignment(UnitPoint::TOP)
+    });
+    let before = before.map(|before| before.alignment(UnitPoint::TOP));
+    let step = zstack((before, now.alignment(UnitPoint::TOP), cover));
     let small = theme.typography.small;
     let face = theme.scaled(13.0, 13.0).sized(small).in_lines(small * 1.25);
     let color = theme.palette.sign_in_text;

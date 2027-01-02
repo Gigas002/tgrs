@@ -64,7 +64,7 @@ use tokio::sync::{
 use self::moving::Moving;
 use crate::{
     design,
-    screens::{across, context_menu::OpenMenu, question::Asked},
+    screens::{across, auth::turning::Turning, context_menu::OpenMenu, question::Asked},
 };
 
 /// The shortcut at this place in the session's list was pressed.
@@ -250,6 +250,8 @@ pub struct TelegramApp {
     window_title: String,
     /// The floating notice, and where it is.
     notice: Presence<(ToastAt, Status)>,
+    /// The pages of signing in that turn.
+    pub(crate) turning: Option<Turning>,
 }
 
 impl Focusable for TelegramApp {
@@ -424,6 +426,7 @@ impl TelegramApp {
             minithumbnails: HashMap::new(),
             window_title: String::new(),
             notice: Presence::default(),
+            turning: None,
         }
     }
 
@@ -459,7 +462,9 @@ impl TelegramApp {
 
     /// Runs `action` through the session and applies what it asks for.
     pub(crate) fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
+        let page = self.page_before(&action);
         let fx = self.session.update(action);
+        self.turn_page(page, cx);
         let quit = fx.quit;
         self.apply(fx);
         if quit {

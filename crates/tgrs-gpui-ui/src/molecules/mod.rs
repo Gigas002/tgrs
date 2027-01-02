@@ -10,6 +10,7 @@ pub mod file;
 pub mod floating;
 pub mod menu;
 pub mod option_row;
+pub mod pages;
 pub mod photo;
 pub mod profile;
 pub mod reaction_strip;

@@ -7,10 +7,11 @@ use gpui::{
 };
 use tgrs_app::session::{auth::AuthStep, view_model::auth::AuthVm};
 use tgrs_gpui_ui::{
-    molecules::steps::numbered_steps,
+    molecules::{cover, pages::Place, steps::numbered_steps},
     tokens::{Face, Lettered, NightPalette as P, Size, Typeface},
 };
 
+use super::turning::Turned;
 use crate::app::TelegramApp;
 
 #[cfg(test)]
@@ -26,6 +27,19 @@ const BUTTON: f32 = 266.0;
 const TEXT_INDENT: f32 = 4.0;
 /// Width of what tells what to do with a QR code.
 const STEPS_WIDTH: f32 = 292.0;
+/// Which part of a step its main button is, if it has one.
+const MAIN: usize = 3;
+
+/// The main button of a step while pages turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Main {
+    /// It turns with the rest of the page.
+    Turns,
+    /// It is at its place: the other page has one, too.
+    Stays,
+    /// That of the other page is at its place.
+    Gone,
+}
 
 /// Where a step begins in a window `height` high; further down where it is `covered` and
 /// there is space.
@@ -79,27 +93,39 @@ impl TelegramApp {
     pub(super) fn sign_in_page(
         &mut self,
         vm: AuthVm,
-        cover: Option<Div>,
-        height: Pixels,
+        turned: Option<Turned>,
+        size: gpui::Size<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let (above, step) = match vm.step {
-            AuthStep::Qr => (-18.0, self.code_step(&vm, cx)),
-            AuthStep::Welcome | AuthStep::Connecting | AuthStep::Ready => {
-                (0.0, self.start_step(&vm, cx))
-            }
-            _ => (1.0, self.form_step(&vm, window, cx)),
+        let (width, height) = (size.width, f32::from(size.height));
+        let cover = self.cover(&vm, width);
+        let (place, went, uncovered, before) = match turned {
+            Some(Turned { turn, part, before }) => (
+                turn.page(part),
+                turn.before(part),
+                turn.uncovered(part),
+                before,
+            ),
+            None => (Place::OWN, Place::OWN, 0.0, None),
         };
-        let step = div()
-            .w(px(self.settings.theme.sign_in.width()))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .pt(px(top(height.into(), cover.is_some()) + above))
-            .children(step);
+        let has_main = |vm: &AuthVm| vm.welcome || vm.show_input;
+        let stays = has_main(&vm) && before.as_ref().is_some_and(has_main);
+        let main = if stays { Main::Stays } else { Main::Turns };
+        let step = self.step(&vm, (place, main), (height, cover.is_some()), window, cx);
         let pages = div().w_full().flex().justify_center().child(step);
-        let cover = cover.map(|cover| cover.absolute().top_0().left_0().right_0());
+        let mut cover = cover;
+        let before = before.map(|before| {
+            let covers = self.cover(&before, width);
+            let main = if stays { Main::Gone } else { Main::Turns };
+            let covered = (height, covers.is_some());
+            let step = self.step(&before, (went, main), covered, window, cx);
+            cover = cover.take().or(covers);
+            let place = div().id("auth-page-before").absolute().top_0().left_0();
+            place.w_full().flex().justify_center().child(step)
+        });
+        let over = px(-uncovered * cover::HEIGHT);
+        let cover = cover.map(|cover| cover.absolute().top(over).left_0().right_0());
         let notice = div()
             .w_full()
             .px(px(16.0))
@@ -126,10 +152,47 @@ impl TelegramApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(div().relative().w_full().child(pages).children(cover)),
+                    .child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .children(before)
+                            .child(pages)
+                            .children(cover),
+                    ),
             )
             .child(notice)
             .children(back)
+    }
+
+    /// The step of `vm` at the `place` it has come to, in a window `height` high.
+    fn step(
+        &mut self,
+        vm: &AuthVm,
+        (place, main): (Place, Main),
+        (height, covered): (f32, bool),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let (above, parts) = match vm.step {
+            AuthStep::Qr => (-18.0, self.code_step(vm, cx)),
+            AuthStep::Welcome | AuthStep::Connecting | AuthStep::Ready => {
+                (0.0, self.start_step(vm, cx))
+            }
+            _ => (1.0, self.form_step(vm, window, cx)),
+        };
+        let parts = parts.into_iter().enumerate().map(|(at, part)| match main {
+            Main::Stays if at == MAIN => part,
+            Main::Gone if at == MAIN => part.invisible(),
+            _ => place.of(part),
+        });
+        div()
+            .w(px(self.settings.theme.sign_in.width()))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .pt(px(top(height, covered) + above))
+            .children(parts)
     }
 
     /// The start page, with everything in the middle.

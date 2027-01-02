@@ -2,6 +2,7 @@
 //! decoded pictures, what moves, where the timeline should jump, the QR tree).
 
 mod moving;
+mod turning;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -46,6 +47,7 @@ use xilem::{
 
 use self::moving::Moving;
 pub use self::moving::Seen;
+use self::turning::Turned;
 use crate::theme::{Look, look};
 
 /// Decoded pictures kept (normal, low memory).
@@ -226,6 +228,8 @@ pub struct AppState {
     pub code_at: usize,
     /// The pointer is over what tells of the connection while somebody signs in.
     pub connection_pointed: bool,
+    /// The pages of signing in that turn.
+    pub turned: Turned,
     /// The message under the pointer, if something of that is seen only then.
     pub pointed: Option<i64>,
     /// Where the fonts of a theme go.
@@ -304,6 +308,7 @@ impl AppState {
             show_secret: false,
             code_at: 0,
             connection_pointed: false,
+            turned: Turned::default(),
             pointed: None,
             fonts,
             tx,
@@ -346,7 +351,9 @@ impl AppState {
     pub fn dispatch(&mut self, action: Action) {
         self.caret = None;
         let had_menu = self.session.menu.is_some();
+        let page = self.page_before(&action);
         let fx = self.session.update(action);
+        self.turn_page(page);
         if fx.quit {
             self.running = false;
         }
