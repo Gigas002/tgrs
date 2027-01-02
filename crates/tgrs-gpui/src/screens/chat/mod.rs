@@ -48,9 +48,6 @@ mod message;
 use super::{bar, chat_bar, on_click, outer_line};
 use crate::app::TelegramApp;
 
-/// How far from its end the timeline still counts as being there.
-const NEAR_BOTTOM: Pixels = px(24.0);
-
 /// How far `timeline` is from its end. That it has rows which were never seen, and aren't measured
 /// yet, doesn't matter: they are over what is seen.
 fn away(timeline: &ListState) -> Pixels {
@@ -176,7 +173,8 @@ impl TelegramApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let scale = window.scale_factor();
-        let at_bottom = away(&self.timeline_list) <= NEAR_BOTTOM;
+        let within = self.session.end_within(Size::corner_after().into());
+        let at_bottom = away(&self.timeline_list) <= px(within);
         let vm = self.session.chat_vm(at_bottom);
         let corner_buttons = self.settings.theme.chat.corner_buttons;
         let slides = self.settings.theme.motion.chat == Chat::Slide && !cx.reduce_motion();

@@ -40,7 +40,7 @@ use xilem::{
             PointerButton, TextEvent, Widget, WidgetRef,
             keyboard::{Key, NamedKey},
         },
-        kurbo::{Point, Rect},
+        kurbo::{Point, Rect, Vec2},
         testing::{TestHarness, TestHarnessParams},
         widgets::{Button, Label, Passthrough, TextArea},
     },
@@ -367,6 +367,13 @@ impl Window {
         self.settle();
         self.harness
             .mouse_button_release(Some(PointerButton::Primary));
+        self.settle();
+    }
+
+    /// Turns the mouse's wheel at `place` by so many pixels: up, if that is less than none.
+    pub(crate) fn scrolls(&mut self, place: Point, by: f64) {
+        self.harness.mouse_move(place);
+        self.harness.mouse_wheel(Vec2::new(0.0, -by));
         self.settle();
     }
 

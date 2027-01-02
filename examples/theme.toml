@@ -310,6 +310,7 @@
 # "cornerButton.iconSize" = 20    # the icon on it
 # "cornerButton.marginRight" = 16 # between it and the edge of the messages
 # "cornerButton.marginBottom" = 12 # under the lowest
+# "cornerButton.after" = 24       # the one to the end is there once the messages are scrolled this far up
 # "cornerButton.countUp" = 5      # how far how many are unread stands out over it
 # "cornerButton.countHeight" = 22 # how high that is with [chat] corner_buttons = "icons"
 # "cornerButton.countTextSize" = 13 # its text there

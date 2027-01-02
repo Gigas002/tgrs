@@ -308,6 +308,8 @@ spacing! {
     corner_right = "cornerButton.marginRight",
     /// Under the lowest.
     corner_bottom = "cornerButton.marginBottom",
+    /// How far up the messages are scrolled until the lowest is there.
+    corner_after = "cornerButton.after",
     /// How far how many are unread stands out over it.
     corner_count_up = "cornerButton.countUp",
     /// How high that is at the middle of its top.

@@ -24,6 +24,18 @@ fn header_names_the_open_chat() {
 }
 
 #[test]
+fn unread_messages_bring_the_button_to_the_end_sooner() {
+    let h = Harness::new();
+    for (unread, within) in [(0, [480.0, 10.0]), (1, [24.0, 10.0])] {
+        let mut chats = h.session.store.chats();
+        chats.get_mut(&CHAT_ALICE).unwrap().unread_count = unread;
+        drop(chats);
+        let is = [480.0, 10.0].map(|after| h.session.end_within(after));
+        assert_eq!(is, within, "{unread} unread");
+    }
+}
+
+#[test]
 fn the_buttons_in_the_corner_are_as_the_theme_says() {
     let corner = CornerVm {
         mentions: 2,

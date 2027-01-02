@@ -159,7 +159,7 @@ fn a_notice_fades_if_the_theme_says_so() {
 fn what_is_unread_is_told_in_the_corner() {
     let mut window = themed("");
     window.has_no_backend();
-    window.state.at_bottom = false;
+    window.state.seen_from = 1;
     if let Some(chat) = window.state.session.store.chats().get_mut(&101) {
         chat.unread_reaction_count = 3;
     }
@@ -379,6 +379,37 @@ fn a_theme_slides_what_is_only_there_at_times() {
     assert_eq!(sliding(&window), [None, header, None, own]);
 }
 
+/// 480 is Telegram Desktop's `historyToDownShownAfter`.
+#[test]
+fn a_theme_says_when_the_button_to_the_end_comes() {
+    let line = |id| MessageEntry::plain(id, TdMessageSender::User(2), "A line", 1_797_314_300);
+    let is_there = |window: &Window, size: f64| {
+        let corner = Rect::new(1200.0, 650.0, 1280.0, 750.0);
+        let mut buttons = window.buttons().into_iter();
+        buttons.any(|at| at.size() == (size, size).into() && corner.contains(at.center()))
+    };
+    for (theme, size, near, away) in [("", 38.0, 10.0, 70.0), (THEME, 42.0, 440.0, 90.0)] {
+        let mut window = Window::showing_all(theme, (90..140).map(line).collect());
+        let chats = window.state.session.store.clone();
+        let unread = |window: &mut Window, count| {
+            chats.chats().get_mut(&101).unwrap().unread_count = count;
+            window.act(Action::SetComposerText(String::new()));
+        };
+        unread(&mut window, 0);
+        window.scrolls((700.0, 400.0).into(), -near);
+        window.waits(SLID);
+        assert!(!is_there(&window, size), "{theme}");
+        // At once while there is something to read under what is seen
+        unread(&mut window, i32::from(near > 24.0));
+        window.waits(SLID);
+        assert_eq!(is_there(&window, size), near > 24.0, "{theme}");
+        unread(&mut window, 0);
+        window.scrolls((700.0, 400.0).into(), -away);
+        window.waits(SLID);
+        assert!(is_there(&window, size), "{theme}");
+    }
+}
+
 #[test]
 fn a_theme_slides_the_buttons_over_the_corner() {
     let buttons = |window: &Window| {
@@ -394,7 +425,10 @@ fn a_theme_slides_the_buttons_over_the_corner() {
     let [mention, reaction] = buttons(&window)[..] else {
         panic!("{:?}", buttons(&window))
     };
-    window.state.at_bottom = false;
+    window.state.seen_from = 1;
+    let mut chats = window.state.session.store.chats();
+    chats.get_mut(&101).unwrap().unread_count = 1;
+    drop(chats);
     window.act(Action::SetComposerText(String::new()));
     // It comes from below, out of sight, and they make way for it
     let began = [(mention.0, mention.1 + 42.0 + 15.0), mention, reaction];

@@ -25,11 +25,11 @@ use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
         button::{svg_icon_button, text_button},
-        clipped::clipped,
         date_pill::date_pill,
         divider::{h_divider, separator},
         frames::frames,
         label::{heading_label, label, muted_label},
+        laid_out::{clipped, measured},
         picture::{self, Fit},
         scrolled::scrolled,
         text_box::text_box,
@@ -72,7 +72,7 @@ mod message;
 use message::message_row;
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
-    let vm = state.session.chat_vm(state.at_bottom);
+    let vm = state.session.chat_vm(state.is_at_bottom());
     state.follow_chat(vm.as_ref());
     let Some(vm) = vm else {
         let hint = flex_col((
@@ -165,19 +165,24 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         };
         let under = if idx == 0 { sizes.list_bottom } else { 0.0 };
         let shown = sized_box(shown).padding(Padding::bottom(Length::px(under)));
-        shown.width(Dim::Stretch)
+        measured(shown.width(Dim::Stretch), idx, &s.heights)
     })
     .direction(ScrollDirection::BottomToTop)
     .jump_to(jump_to)
     .on_scroll(move |s: &mut AppState, range: std::ops::Range<usize>| {
-        s.at_bottom = range.start == 0;
+        let before = s.is_at_bottom();
+        s.seen_from = range.start;
         // Counted from the bottom here, from the top in the session
         for row in [range.end, range.start + 1] {
             if let Some(action) = s.session.row_shown(row_count.saturating_sub(row)) {
                 s.dispatch(action);
             }
         }
-        xilem::core::MessageResult::Nop
+        if s.is_at_bottom() == before {
+            xilem::core::MessageResult::Nop
+        } else {
+            xilem::core::MessageResult::Action(())
+        }
     });
 
     let (mut header, mut pinned) = (Some(header), pinned_strip);

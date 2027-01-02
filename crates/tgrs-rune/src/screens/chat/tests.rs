@@ -357,6 +357,43 @@ fn a_theme_slides_what_is_only_there_at_times() {
     assert!(0.0 < x && x < 42.0 + 17.0 && other == (x, 0.0), "{ways:?}");
 }
 
+/// 480 is Telegram Desktop's `historyToDownShownAfter`.
+#[test]
+fn a_theme_says_when_the_button_to_the_end_comes() {
+    let line = |id| MessageEntry::plain(id, TdMessageSender::User(2), "A line", 1_797_314_300);
+    let of = |theme: &str| DemoApp::showing(theme, (90..140).map(line).collect());
+    let is_there = |app: &DemoApp| {
+        let mut elements = app.runtime.elements().into_iter();
+        elements.any(|e| e.key.as_deref() == Some("down"))
+    };
+    let unread = |app: &mut DemoApp, count| {
+        let store = &app.runtime.state.session.store;
+        store.chats().get_mut(&101).unwrap().unread_count = count;
+        app.backend_says(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        });
+        app.settle();
+    };
+    let scrolled = |theme: &str, by: f32| {
+        let mut app = of(theme);
+        unread(&mut app, 0);
+        app.wheel((700.0, 400.0), by);
+        app.settle();
+        app
+    };
+    assert!(!is_there(&scrolled("", 20.0)));
+    assert!(is_there(&scrolled("", 30.0)));
+    assert!(is_there(&scrolled("base = 'tdesktop'", 490.0)));
+    let mut app = scrolled("base = 'tdesktop'", 470.0);
+    assert!(!is_there(&app));
+    // At once while there is something to read under what is seen
+    unread(&mut app, 1);
+    assert!(is_there(&app));
+    unread(&mut app, 0);
+    assert!(!is_there(&app));
+}
+
 /// As `CornerButtons` of Telegram Desktop: that to the bottom comes from there, and the others
 /// make room for it.
 #[test]

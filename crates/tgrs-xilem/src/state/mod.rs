@@ -33,7 +33,7 @@ use tgrs_app::{
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::{
-    atoms::{moving::Shown, picture::Logo},
+    atoms::{laid_out::Heights, moving::Shown, picture::Logo},
     icons::Drawing,
     molecules::popup::Corner,
     tokens::Theme,
@@ -209,8 +209,10 @@ pub struct AppState {
     pub seen: Arc<Seen>,
     /// The text box that got the focus last, and how often one was given it.
     focus: (Option<Input>, u64),
-    /// The newest row is in view.
-    pub at_bottom: bool,
+    /// The lowest row of the messages that is in view, where the newest is 0.
+    pub seen_from: usize,
+    /// How high those rows are.
+    pub heights: Heights,
     /// The text box that is typed in.
     pub focused: Option<Input>,
     /// The last one that was.
@@ -304,7 +306,8 @@ impl AppState {
             moving: moving::stage(),
             seen: Arc::default(),
             focus: (None, 0),
-            at_bottom: true,
+            seen_from: 0,
+            heights: Heights::default(),
             focused: None,
             typed: None,
             keys: Arc::default(),
@@ -580,6 +583,13 @@ impl AppState {
         let still = !self.seen.is_active() || self.theme.motion.still;
         self.moving
             .pause(still || self.session.is_chat_covered(), still);
+    }
+
+    /// The end of the messages is in view, or near enough.
+    pub fn is_at_bottom(&self) -> bool {
+        let after = self.theme.spacing.corner_after as f32;
+        let within = self.session.end_within(after);
+        self.heights.of_first(self.seen_from) <= within.into()
     }
 
     /// The open chat is about to be drawn as `vm` says: what has come or gone in it may slide.

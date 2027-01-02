@@ -1,6 +1,10 @@
-//! Something of which nothing is seen beyond its place.
+//! What happens once a view has its size: nothing of it is seen beyond that, or it is noted.
 
-use std::{any::TypeId, marker::PhantomData};
+use std::{
+    any::TypeId,
+    marker::PhantomData,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use xilem::{
     Pod, ViewCtx, WidgetView,
@@ -13,22 +17,28 @@ use xilem::{
         },
         imaging::Painter,
         kurbo::{Axis, Point, Size},
-        layout::{LayoutSize, LenReq, Length, SizeDef},
+        layout::{Dim, LayoutSize, LenReq, Length, SizeDef},
     },
+    style::Style,
+    view::sized_box,
 };
 
-/// Widget of [`clipped`].
-pub struct ClippedWidget {
+/// What happens with a size.
+type Then = Arc<dyn Fn(&mut LayoutCtx<'_>, Size) + Send + Sync>;
+
+/// Widget of [`clipped`] and [`measured`].
+pub struct LaidOutWidget {
     child: WidgetPod<dyn Widget>,
+    then: Then,
 }
 
-impl ClippedWidget {
+impl LaidOutWidget {
     fn child_mut<'t>(this: &'t mut WidgetMut<'_, Self>) -> WidgetMut<'t, dyn Widget> {
         this.ctx.get_mut(&mut this.widget.child)
     }
 }
 
-impl Widget for ClippedWidget {
+impl Widget for LaidOutWidget {
     type Action = NoAction;
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
@@ -54,7 +64,7 @@ impl Widget for ClippedWidget {
         ctx.run_layout(&mut self.child, child_size);
         ctx.place_child(&mut self.child, Point::ZERO);
         ctx.derive_baselines(&self.child);
-        ctx.set_clip_path(size.to_rect());
+        (self.then)(ctx, size);
     }
 
     fn paint(
@@ -82,8 +92,9 @@ impl Widget for ClippedWidget {
     }
 }
 
-struct Clipped<V, State> {
+struct LaidOut<V, State> {
     child: V,
+    then: Then,
     phantom: PhantomData<fn() -> State>,
 }
 
@@ -91,26 +102,63 @@ struct Clipped<V, State> {
 pub fn clipped<State: 'static, V: WidgetView<State>>(
     child: V,
 ) -> impl WidgetView<State> + use<State, V> {
-    Clipped {
+    LaidOut {
         child,
+        then: Arc::new(|ctx: &mut LayoutCtx<'_>, size: Size| ctx.set_clip_path(size.to_rect())),
         phantom: PhantomData,
     }
+}
+
+/// How high the rows of a list are that were laid out.
+#[derive(Debug, Clone, Default)]
+pub struct Heights(Arc<Mutex<Vec<f64>>>);
+
+impl Heights {
+    fn note(&self, row: usize, high: f64) {
+        let mut rows = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if rows.len() <= row {
+            rows.resize(row + 1, 0.0);
+        }
+        rows[row] = high;
+    }
+
+    /// How high the first `count` rows are together.
+    pub fn of_first(&self, count: usize) -> f64 {
+        let rows = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        rows.iter().take(count).sum()
+    }
+}
+
+/// The row `row` of a list, as wide as that: its height is noted in `heights`.
+pub fn measured<State: 'static, V: WidgetView<State>>(
+    child: V,
+    row: usize,
+    heights: &Heights,
+) -> impl WidgetView<State> + use<State, V> {
+    let heights = heights.clone();
+    let row = LaidOut {
+        child,
+        then: Arc::new(move |_: &mut LayoutCtx<'_>, size: Size| heights.note(row, size.height)),
+        phantom: PhantomData,
+    };
+    sized_box(row).width(Dim::Stretch)
 }
 
 /// The child, in the path of a message to it.
 const CHILD: ViewId = ViewId::new(0);
 
-impl<V, State: 'static> ViewMarker for Clipped<V, State> {}
+impl<V, State: 'static> ViewMarker for LaidOut<V, State> {}
 
-impl<V: WidgetView<State>, State: 'static> View<State, (), ViewCtx> for Clipped<V, State> {
-    type Element = Pod<ClippedWidget>;
+impl<V: WidgetView<State>, State: 'static> View<State, (), ViewCtx> for LaidOut<V, State> {
+    type Element = Pod<LaidOutWidget>;
     type ViewState = V::ViewState;
 
     fn build(&self, ctx: &mut ViewCtx, app_state: &mut State) -> (Self::Element, Self::ViewState) {
         let (child, state) = ctx.with_id(CHILD, |ctx| self.child.build(ctx, app_state));
         let child: NewWidget<V::Widget> = child.new_widget;
         let child = child.erased().to_pod();
-        (ctx.create_pod(ClippedWidget { child }), state)
+        let then = Arc::clone(&self.then);
+        (ctx.create_pod(LaidOutWidget { child, then }), state)
     }
 
     fn rebuild(
@@ -121,7 +169,8 @@ impl<V: WidgetView<State>, State: 'static> View<State, (), ViewCtx> for Clipped<
         mut element: Mut<'_, Self::Element>,
         app_state: &mut State,
     ) {
-        let mut child = ClippedWidget::child_mut(&mut element);
+        element.widget.then = Arc::clone(&self.then);
+        let mut child = LaidOutWidget::child_mut(&mut element);
         ctx.with_id(CHILD, |ctx| {
             let child = child.downcast::<V::Widget>();
             self.child
@@ -135,7 +184,7 @@ impl<V: WidgetView<State>, State: 'static> View<State, (), ViewCtx> for Clipped<
         ctx: &mut ViewCtx,
         mut element: Mut<'_, Self::Element>,
     ) {
-        let mut child = ClippedWidget::child_mut(&mut element);
+        let mut child = LaidOutWidget::child_mut(&mut element);
         ctx.with_id(CHILD, |ctx| {
             self.child.teardown(view_state, ctx, child.downcast());
         });
@@ -151,7 +200,7 @@ impl<V: WidgetView<State>, State: 'static> View<State, (), ViewCtx> for Clipped<
         if message.take_first() != Some(CHILD) {
             return MessageResult::Stale;
         }
-        let mut child = ClippedWidget::child_mut(&mut element);
+        let mut child = LaidOutWidget::child_mut(&mut element);
         self.child
             .message(view_state, message, child.downcast(), app_state)
     }

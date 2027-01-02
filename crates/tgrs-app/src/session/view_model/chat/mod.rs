@@ -392,6 +392,15 @@ impl Session {
         })
     }
 
+    /// How far over their end the open chat's messages still count as being there, where the
+    /// button that brings them down comes `after` so much: sooner while some are unread.
+    pub fn end_within(&self, after: f32) -> f32 {
+        /// How far that is while some are.
+        const UNREAD: f32 = 24.0;
+        let (unread, _) = self.store.open_chat_unread_counts();
+        if unread > 0 { after.min(UNREAD) } else { after }
+    }
+
     /// The buttons over the corner of the open chat's messages; see [`Self::chat_vm`].
     pub fn corner_vm(&self, at_bottom: bool) -> CornerVm {
         let (unread, mentions) = self.store.open_chat_unread_counts();

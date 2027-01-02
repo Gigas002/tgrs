@@ -607,6 +607,8 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.13 `[motion] chat`: the bar for selected messages, their marks and the buttons over the
   corner slide in Rune and GPUI.
 - [x] 35.14 The same in Xilem.
+- [x] 35.15 `[sizes] "cornerButton.after"`: how far up the messages are scrolled until the button to
+  the end is there; GPUI showed it only after every loaded message was seen.
 
 ### M36. Theme extras: `[[decorations]]`, `[icons] dir`, and opt-in `[sounds]` (`feat/m9-ui-parity`)
 

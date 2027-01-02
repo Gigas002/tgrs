@@ -148,6 +148,7 @@
 "composer.paddingX" = 2               # historySendRight
 "composer.paddingY" = 1               # historySendSize
 "composer.textPadding" = 0            # historyComposeField
+"cornerButton.after" = 480            # historyToDownShownAfter
 "cornerButton.countUp" = 15           # historyToDownPaddingTop, and the 5 around the circle
 "cornerButton.gap" = 24               # historyToDown and historyUnreadThingsSkip
 "cornerButton.iconSize" = 24

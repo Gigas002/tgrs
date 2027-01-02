@@ -401,6 +401,7 @@
       "iconSize": { "$type": "dimension", "$value": "20px", "$description": "the icon on it" },
       "marginRight": { "$type": "dimension", "$value": "16px", "$description": "between it and the edge of the messages" },
       "marginBottom": { "$type": "dimension", "$value": "12px", "$description": "under the lowest" },
+      "after": { "$type": "dimension", "$value": "24px", "$description": "the one to the end is there once the messages are scrolled this far up" },
       "countUp": { "$type": "dimension", "$value": "5px", "$description": "how far how many are unread stands out over it" },
       "countHeight": { "$type": "dimension", "$value": "22px", "$description": "how high that is with [chat] corner_buttons = \"icons\"" },
       "countTextSize": { "$type": "dimension", "$value": "13px", "$description": "its text there" }

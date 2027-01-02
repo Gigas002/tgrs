@@ -64,8 +64,6 @@ use crate::app::{Picture, TIMELINE, TelegramApp, run};
 const LARGE_THUMBNAIL: f32 = 190.0;
 /// Width of the square one.
 const SMALL_THUMBNAIL: f32 = 54.0;
-/// How far from its end the timeline still counts as being there.
-const NEAR_BOTTOM: f32 = 24.0;
 
 /// The message a row of the timeline shows, to be found where the pointer is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,12 +170,13 @@ impl TelegramApp {
                 app.see_rows(rows);
                 false
             });
+        let within = self.session.end_within(Size::corner_after());
         let list = col()
             .key(TIMELINE)
             .w_full()
             .h_full()
             .scroll(ScrollSpec::stick_bottom())
-            .on_scroll_tail_gap_if(NEAR_BOTTOM, |app: &mut Self, away| {
+            .on_scroll_tail_gap_if(within, |app: &mut Self, away| {
                 app.is_at_bottom_later(!away);
                 false
             })
