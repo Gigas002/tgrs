@@ -623,7 +623,8 @@
 # Who wrote the last message of a group.
 # authors = false
 # What stands for a photo, a video and the like: emoji (📷 Photo), colored (Photo, in the
-# color chatList.author) or pictures (that with a small picture or an icon before it).
+# color chatList.author) or pictures (that with a small picture or an icon before it, and an album
+# as a whole: up to three pictures and 4 photos, or its words).
 # media = "emoji"
 # The most letters of a last message, from 8 to 400; it is cut where the row ends as well.
 # snippet = 32

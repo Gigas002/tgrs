@@ -38,23 +38,29 @@ pub fn chat_row_height(theme: &Theme) -> f64 {
 const SIGN_ICON: f64 = 2.0;
 /// Before and after a small picture, and an icon.
 const SIGN_GAPS: [[f64; 2]; 2] = [[5.0; 2], [3.0; 2]];
+/// Between small pictures.
+const SIGN_GAP: f64 = 2.0;
 /// How round the corners of a small picture are.
 const SIGN_RADIUS: f64 = 2.0;
 
 /// What stands for a picture or a file before the last message.
 #[derive(Debug, Clone)]
 pub enum Sign {
-    /// A small picture.
-    Picture {
-        /// It.
-        image: ImageBrush,
-        /// It is round.
-        is_round: bool,
-        /// The SVG on it, if it is of a video.
-        play: Option<&'static str>,
-    },
+    /// Small pictures, one after another.
+    Pictures(Vec<SmallPicture>),
     /// The SVG of an icon.
     Icon(&'static str),
+}
+
+/// A small picture.
+#[derive(Debug, Clone)]
+pub struct SmallPicture {
+    /// It.
+    pub image: ImageBrush,
+    /// It is round.
+    pub is_round: bool,
+    /// The SVG on it, if it is of a video.
+    pub play: Option<&'static str>,
 }
 
 /// A chat or a forum's topic in a list.
@@ -140,24 +146,27 @@ fn sign<State: 'static>(
 ) -> impl WidgetView<State> + use<State> {
     let size = theme.spacing.chat_sign;
     let [picture, file] = SIGN_GAPS;
-    let (shown, wide, [before, after]) = match sign {
-        Sign::Picture {
-            image,
-            is_round,
-            play,
-        } => {
-            let radius = if is_round { size / 2.0 } else { SIGN_RADIUS };
-            let color = theme.palette.picture_time;
-            let play = play.map(|path| svg_icon(path, color, size / 2.0));
-            let shown = zstack((photo(image, [radius; 4]), play)).alignment(UnitPoint::CENTER);
-            (shown.boxed(), size, picture)
+    let (shown, [wide, high], [before, after]) = match sign {
+        Sign::Pictures(pictures) => {
+            let count = pictures.len() as f64;
+            let shown = pictures.into_iter().map(|it| {
+                let radius = if it.is_round { size / 2.0 } else { SIGN_RADIUS };
+                let color = theme.palette.picture_time;
+                let play = it.play.map(|path| svg_icon(path, color, size / 2.0));
+                let shown = zstack((photo(it.image, [radius; 4]), play));
+                let shown = sized_box(shown.alignment(UnitPoint::CENTER));
+                shown.dims((Length::px(size), Length::px(size)))
+            });
+            let shown = flex_row(shown.collect::<Vec<_>>()).gap(Length::px(SIGN_GAP));
+            let wide = count * (size + SIGN_GAP) - SIGN_GAP;
+            (shown.boxed(), [wide, size], picture)
         }
         Sign::Icon(path) => {
             let size = size + SIGN_ICON;
-            (svg_icon(path, colors.lead, size).boxed(), size, file)
+            (svg_icon(path, colors.lead, size).boxed(), [size; 2], file)
         }
     };
-    let shown = sized_box(shown).dims((Length::px(wide), Length::px(wide)));
+    let shown = sized_box(shown).dims((Length::px(wide), Length::px(high)));
     let shown = sized_box(shown).padding(Padding {
         right: Length::px(after),
         ..Padding::ZERO

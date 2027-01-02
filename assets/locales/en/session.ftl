@@ -157,6 +157,7 @@ drawer-sponsored-explain = Official sponsored messages are provided by Telegram 
 ## chat-list
 
 chat-list-archive = Archived chats
+chat-list-album = { $count } media
 chat-list-forum = Forum { $id }
 chat-list-loading-topics = Loading topics…
 chat-list-topics =

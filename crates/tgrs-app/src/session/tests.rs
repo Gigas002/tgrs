@@ -487,13 +487,15 @@ fn unread_messages_are_told_in_the_title() {
 #[test]
 fn more_chats_are_asked_for_once_per_page() {
     let mut h = Harness::new();
-    let action = h.session.chat_shown(0).expect("the list is short");
+    let mut actions = h.session.chats_shown(0..1);
+    let action = actions.next().expect("the list is short");
     let fx = h.act(action);
     assert!(matches!(
         fx.commands.as_slice(),
         [BackendCommand::LoadMoreChats(false)]
     ));
-    assert!(h.session.chat_shown(0).is_none());
+    let mut actions = h.session.chats_shown(0..1);
+    assert!(!actions.any(|action| matches!(action, Action::LoadMoreChats)));
 }
 
 /// The status bar reports a failure.

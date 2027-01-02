@@ -11,6 +11,7 @@
 
 use tgrs_i18n::t;
 
+mod albums;
 pub mod auth;
 pub mod composer;
 pub mod media;
@@ -42,6 +43,7 @@ use tgrs_core::model::{
 };
 
 use self::{
+    albums::LastAlbums,
     auth::AuthState,
     composer::{ComposerState, PickerTab},
     media::MediaState,
@@ -67,7 +69,7 @@ use crate::{
             Amounts, Bare, BotButtons, Dates, Files, Initials, Loading, MediaPlace, PictureTime,
             PinnedStrip, SenderNames, Statuses,
         },
-        chat_list::ChatList,
+        chat_list::{self, ChatList},
         menus::{Albums, Confirm, Menus},
         panels::{InfoProfile, Panel as ThemePanel},
         sign_in::SignIn,
@@ -683,6 +685,8 @@ pub enum Action {
 
     /// Load more chats (the view reached the end of the chat list).
     LoadMoreChats,
+    /// These rows of the chat list are in view.
+    ChatsShown(Range<usize>),
     /// Load older history (the view reached the top).
     LoadMoreHistory,
     /// Load newer history (the view reached the bottom of what's loaded).
@@ -977,6 +981,8 @@ pub struct Session {
     pub auth: AuthState,
     /// The chat list.
     pub sidebar: SidebarState,
+    /// The albums at the end of its chats.
+    albums: LastAlbums,
     /// The open chat's messages.
     pub timeline: TimelineState,
     /// The composer.
@@ -1067,6 +1073,7 @@ impl Session {
             config,
             clock,
             sidebar: SidebarState::default(),
+            albums: LastAlbums::default(),
             timeline: TimelineState::default(),
             composer: ComposerState::default(),
             overlay: Overlay::None,
@@ -1119,11 +1126,15 @@ impl Session {
         }
     }
 
-    /// What to do with the chat at `index` of the chat list in view, as
-    /// [`Self::row_shown`]: load more chats near the end of the loaded ones.
-    pub fn chat_shown(&self, index: usize) -> Option<Action> {
-        let near_end = index + LOAD_MORE_ROWS >= self.sidebar.chats.len();
-        (near_end && self.sidebar.has_more()).then_some(Action::LoadMoreChats)
+    /// What to do with the chats at `rows` of the chat list in view, as [`Self::row_shown`]:
+    /// load more chats near the end of the loaded ones, and what the last messages of other
+    /// chats than before belong to.
+    pub fn chats_shown(&self, rows: Range<usize>) -> impl Iterator<Item = Action> + use<> {
+        let near_end = rows.end + LOAD_MORE_ROWS >= self.sidebar.chats.len();
+        let more = (near_end && self.sidebar.has_more()).then_some(Action::LoadMoreChats);
+        let others = self.albums.rows != rows;
+        let shown = others.then_some(Action::ChatsShown(rows));
+        more.into_iter().chain(shown)
     }
 
     /// What to do with row `index` in view: load more messages when it's near an end of the
@@ -1268,6 +1279,12 @@ impl Session {
                 let now = self.clock.now_instant();
                 if self.auth.count_down(now) {
                     fx.send(BackendCommand::Auth(AuthAnswer::ResendCode));
+                }
+                for (chat_id, message_id) in self.albums.ask(now) {
+                    fx.send(BackendCommand::LoadAlbum {
+                        chat_id,
+                        message_id,
+                    });
                 }
             }
             // Taken above
@@ -1526,6 +1543,10 @@ impl Session {
                     let archived = self.sidebar.folder == ChatFolderFilter::Archived;
                     fx.send(BackendCommand::LoadMoreChats(archived));
                 }
+            }
+            Action::ChatsShown(rows) => {
+                self.albums.rows = rows;
+                self.follow_albums();
             }
             Action::LoadNewerHistory => {
                 let now = self.clock.now_instant();
@@ -2228,6 +2249,7 @@ impl Session {
                 self.auth = AuthState::new(self.config.sign_in);
                 self.timeline.clear_for_chat_switch();
                 self.sidebar = SidebarState::default();
+                self.albums = LastAlbums::default();
                 self.composer = ComposerState::default();
                 self.media = MediaState::default();
                 self.pending_replace_media = None;
@@ -2494,6 +2516,9 @@ impl Session {
                     self.set_status(format!("{what}: {e}"), true);
                 }
             }
+            BackendEvent::AlbumLoaded { chat_id, messages } => {
+                self.albums.loaded(chat_id, &messages);
+            }
             BackendEvent::ProfileSaved => {
                 if matches!(self.overlay, Overlay::EditProfile { .. }) {
                     self.overlay = Overlay::None;
@@ -2657,7 +2682,9 @@ impl Session {
             .auth
             .shown_call()
             .and_then(|call| call.next_change(now));
-        status.into_iter().chain(call).min()
+        let album = self.albums.next_change();
+        let album = album.map(|at| at.saturating_duration_since(now));
+        status.into_iter().chain(call).chain(album).min()
     }
 
     fn set_folder(&mut self, folder: ChatFolderFilter, fx: &mut Effects) {
@@ -2670,6 +2697,19 @@ impl Session {
         self.refresh_sidebar(fx);
     }
 
+    /// The chats in view may end with other messages than before.
+    fn follow_albums(&mut self) {
+        if self.config.chat_list.media != chat_list::Media::Pictures {
+            return;
+        }
+        let chats = self.sidebar.chats.iter();
+        let chats = chats
+            .skip(self.albums.rows.start)
+            .take(self.albums.rows.len());
+        let ends = chats.filter_map(|chat| Some((chat.chat_id, chat.last_message.as_ref()?)));
+        self.albums.follow(ends, self.clock.now_instant());
+    }
+
     /// Re-reads the chat list from the store and fetches the top chats' avatars.
     fn refresh_sidebar(&mut self, fx: &mut Effects) {
         let all = if self.sidebar.folder == ChatFolderFilter::Archived {
@@ -2678,6 +2718,7 @@ impl Session {
             self.store.chat_list()
         };
         self.sidebar.refresh(all);
+        self.follow_albums();
         let limit = if self.config.low_memory {
             AVATARS_LOW_MEMORY
         } else {

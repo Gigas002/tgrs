@@ -22,7 +22,7 @@ use tgrs_rune_ui::{
         text_box::Look,
     },
     icons::icon,
-    molecules::row::{ChatRow, Sign, chat_row, chat_row_height},
+    molecules::row::{ChatRow, Sign, SmallPicture, chat_row, chat_row_height},
     tokens::{NightPalette as P, Size, Typeface},
 };
 
@@ -514,7 +514,7 @@ impl TelegramApp {
             dot: dot(chat.online),
         });
         let chat_id = chat.chat_id;
-        let small = self.sign_picture(chat.sign.as_ref());
+        let small = self.sign_pictures(chat.sign.as_ref());
         chat_row(&ChatRow {
             avatar,
             title: &chat.name,
@@ -522,7 +522,7 @@ impl TelegramApp {
             marks: marks(chat.read),
             time: &chat.time,
             author: &chat.author,
-            sign: sign(chat.sign.as_ref(), small.as_ref()),
+            sign: sign(chat.sign.as_ref(), &small),
             lead: &chat.lead,
             snippet: &chat.snippet,
             bright: &[],
@@ -540,17 +540,21 @@ impl TelegramApp {
     }
 }
 
-/// What stands for the media of a last message, with the picture it is.
-fn sign<'a>(of: Option<&SignVm>, small: Option<&'a Image>) -> Option<Sign<'a>> {
+/// What stands for the media of a last message, with the pictures it has.
+fn sign<'a>(of: Option<&SignVm>, small: &'a [Option<Image>]) -> Option<Sign<'a>> {
     Some(match of? {
         SignVm::Icon(icon) => Sign::Icon(icon.path()),
-        SignVm::Picture {
-            is_round, is_video, ..
-        } => Sign::Picture {
-            pixels: small?.pixels(),
-            is_round: *is_round,
-            play: is_video.then(|| Icon::Play.path()),
-        },
+        SignVm::Pictures(pictures) => {
+            let pictures = pictures.iter().zip(small).filter_map(|(it, small)| {
+                Some(SmallPicture {
+                    pixels: small.as_ref()?.pixels(),
+                    is_round: it.is_round,
+                    play: it.is_video.then(|| Icon::Play.path()),
+                })
+            });
+            let pictures: Vec<_> = pictures.collect();
+            Sign::Pictures(Some(pictures).filter(|all| !all.is_empty())?)
+        }
     })
 }
 
@@ -592,8 +596,8 @@ fn chats(archive: Option<ArchiveVm>, chats: Vec<ChatRowVm>) -> El {
             },
         )
         .on_visible_rows(move |app: &mut TelegramApp, rows| {
-            let more = app.session.chat_shown(rows.end.saturating_sub(over));
-            app.dispatch_later(more);
+            let rows = rows.start.saturating_sub(over)..rows.end.saturating_sub(over);
+            app.dispatch_later(app.session.chats_shown(rows));
             false
         });
     list("chats").child(rows)
@@ -613,11 +617,14 @@ fn head(title: El, height: f32, leave: Action) -> El {
 }
 
 impl TelegramApp {
-    /// The picture that `sign` is, if it is one.
-    fn sign_picture(&self, sign: Option<&SignVm>) -> Option<Image> {
-        match sign? {
-            SignVm::Picture { base64, .. } => self.minithumbnail(base64),
-            SignVm::Icon(_) => None,
+    /// The pictures of `sign`, if it has some.
+    fn sign_pictures(&self, sign: Option<&SignVm>) -> Vec<Option<Image>> {
+        match sign {
+            Some(SignVm::Pictures(pictures)) => {
+                let pictures = pictures.iter();
+                pictures.map(|it| self.minithumbnail(&it.base64)).collect()
+            }
+            _ => Vec::new(),
         }
     }
 }
@@ -637,7 +644,7 @@ fn topics_pane(app: &TelegramApp, vm: TopicListVm, height: f32) -> [El; 2] {
         ..ChatRow::default()
     });
     let topics = vm.topics.iter().map(|topic| {
-        let small = app.sign_picture(topic.sign.as_ref());
+        let small = app.sign_pictures(topic.sign.as_ref());
         let shown = chat_row(&ChatRow {
             avatar: Some(Avatar {
                 face: Face::Text("#"),
@@ -647,7 +654,7 @@ fn topics_pane(app: &TelegramApp, vm: TopicListVm, height: f32) -> [El; 2] {
             title: &topic.name,
             time: &topic.time,
             author: &topic.author,
-            sign: sign(topic.sign.as_ref(), small.as_ref()),
+            sign: sign(topic.sign.as_ref(), &small),
             lead: &topic.lead,
             snippet: &topic.snippet,
             unread: topic.unread,

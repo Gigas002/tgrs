@@ -790,6 +790,10 @@ pub async fn run_demo_backend_with_sounds(
                     timeline: true,
                 });
             }
+            BackendCommand::LoadAlbum { chat_id, .. } => {
+                let messages = history.get(&chat_id).cloned().unwrap_or_default();
+                let _ = ev_tx.send(BackendEvent::AlbumLoaded { chat_id, messages });
+            }
             BackendCommand::SetThemeSounds(sounds) => sound.set_sounds(sounds),
             BackendCommand::PlaySound(event) => sound.play(event),
             BackendCommand::LoadNewerHistory

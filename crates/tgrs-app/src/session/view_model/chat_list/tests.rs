@@ -120,10 +120,12 @@ fn a_small_picture_or_an_icon_stands_for_media() {
         let row = h.session.chat_row_vm(&chat, 0, 1);
         (row.author, row.sign, row.lead, row.snippet)
     };
-    let picture = |is_round, is_video| SignVm::Picture {
-        base64: "aGk=".to_owned(),
-        is_round,
-        is_video,
+    let picture = |is_round, is_video| {
+        SignVm::Pictures(vec![SmallPictureVm {
+            base64: "aGk=".to_owned(),
+            is_round,
+            is_video,
+        }])
     };
     let row = |author: &str, sign, lead: &str, snippet: &str| {
         let [author, lead, snippet] = [author, lead, snippet].map(str::to_owned);
@@ -153,6 +155,64 @@ fn a_small_picture_or_an_icon_stands_for_media() {
     assert_eq!(
         told(MediaKind::Voice, false, ""),
         row("", None, "You: Voice message", "")
+    );
+}
+
+/// As `Media::toGroupPreview` does in Telegram Desktop.
+#[test]
+fn an_album_is_told_as_a_whole() {
+    let mut h = Harness::new();
+    let chat_list = &mut h.session.config.chat_list;
+    (chat_list.media, chat_list.authors) = (Media::Pictures, true);
+    let told = |kinds: &[MediaKind], words: &[(usize, &str)]| {
+        let part = |(at, kind): (usize, &MediaKind)| {
+            let media = tgrs_core::model::Media {
+                kind: *kind,
+                minithumbnail: (*kind != MediaKind::Document).then(|| at.to_string()),
+                ..photo()
+            };
+            let mut message =
+                MessageEntry::with_media(at as i64 + 1, TdMessageSender::User(1), media, 0);
+            if let Some((_, words)) = words.iter().find(|(of, _)| *of == at) {
+                let kind = message.content_type().clone();
+                let mut lines = message.content().to_vec();
+                lines.push(vec![TextSpan::plain(*words)]);
+                message.set_parsed_content(lines, kind, None);
+            }
+            message
+        };
+        let album: Vec<_> = kinds.iter().enumerate().map(part).collect();
+        let told = Session::told_of(&album, "You:".to_owned(), 100);
+        let pictures = match told.sign {
+            Some(SignVm::Pictures(pictures)) => pictures.len(),
+            _ => 0,
+        };
+        (told.author, pictures, told.lead, told.snippet)
+    };
+    let row = |author: &str, pictures, lead: &str, snippet: &str| {
+        (
+            author.to_owned(),
+            pictures,
+            lead.to_owned(),
+            snippet.to_owned(),
+        )
+    };
+    use MediaKind::{Document, Photo, Video};
+    assert_eq!(told(&[Photo; 2], &[]), row("You:", 2, "2 photos", ""));
+    assert_eq!(told(&[Photo; 5], &[]), row("You:", 3, "5 photos", ""));
+    assert_eq!(
+        told(&[Photo, Video, Photo], &[]),
+        row("You:", 3, "3 media", "")
+    );
+    assert_eq!(told(&[Document; 2], &[]), row("", 0, "You: 2 files", ""));
+    // The words of the only one that has some are those of all
+    assert_eq!(
+        told(&[Photo; 3], &[(1, "the sea")]),
+        row("You:", 3, "", "the sea")
+    );
+    assert_eq!(
+        told(&[Photo; 3], &[(0, "the sea"), (1, "the shore")]),
+        row("You:", 3, "3 photos", "")
     );
 }
 

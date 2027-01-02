@@ -593,7 +593,7 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.2 Reactions to choose from are in a strip over the message's menu.
 - [x] 35.3 A ring shows how much of a file or a picture is loaded.
 - [x] 35.4 The time on a picture, a sticker or a large emoji is seen under the pointer only.
-- [ ] 35.5 The chat list shows up to three pictures of an album.
+- [x] 35.5 The chat list shows up to three pictures of an album, and what all of it is.
 - [x] 35.6 `[motion]` in GPUI and Xilem: the pages of signing in, the ring, and notices, which fade.
 - [x] 35.7 Selected stickers are colored, and large emoji in Xilem: Rune and GPUI have no way to color
   the letters of a font that has its own colors.

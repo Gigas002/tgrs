@@ -27,23 +27,29 @@ pub fn chat_row_height() -> f32 {
 const SIGN_ICON: f32 = 2.0;
 /// Before and after a small picture, and an icon.
 const SIGN_GAPS: [[f32; 2]; 2] = [[5.0, 5.0], [3.0, 3.0]];
+/// Between small pictures.
+const SIGN_GAP: f32 = 2.0;
 /// How round the corners of a small picture are.
 const SIGN_RADIUS: f32 = 2.0;
 
 /// What stands for a picture or a file before the last message.
 #[derive(Clone)]
 pub enum Sign<'a> {
-    /// A small picture.
-    Picture {
-        /// It.
-        pixels: &'a Pixels,
-        /// It is round.
-        is_round: bool,
-        /// The SVG on it, if it is of a video.
-        play: Option<&'static str>,
-    },
+    /// Small pictures, one after another.
+    Pictures(Vec<SmallPicture<'a>>),
     /// The SVG of an icon.
     Icon(&'static str),
+}
+
+/// A small picture.
+#[derive(Clone)]
+pub struct SmallPicture<'a> {
+    /// It.
+    pub pixels: &'a Pixels,
+    /// It is round.
+    pub is_round: bool,
+    /// The SVG on it, if it is of a video.
+    pub play: Option<&'static str>,
 }
 
 /// A chat or a forum's topic in a list.
@@ -120,15 +126,14 @@ fn sign(author: &str, sign: &Sign<'_>, colors: &Colors) -> El {
     let size = Size::chat_sign();
     let [picture, file] = SIGN_GAPS;
     let (shown, [before, after]) = match sign {
-        Sign::Picture {
-            pixels,
-            is_round,
-            play,
-        } => {
-            let radius = if *is_round { size / 2.0 } else { SIGN_RADIUS };
-            let play = play.map(|path| icon(path, size / 2.0, P::picture_time()));
-            let shown = cover(pixels, size, size, radius).center().children(play);
-            (shown, picture)
+        Sign::Pictures(pictures) => {
+            let shown = pictures.iter().map(|it| {
+                let radius = if it.is_round { size / 2.0 } else { SIGN_RADIUS };
+                let play = it.play;
+                let play = play.map(|path| icon(path, size / 2.0, P::picture_time()));
+                cover(it.pixels, size, size, radius).center().children(play)
+            });
+            (row().gap(SIGN_GAP).children(shown), picture)
         }
         Sign::Icon(path) => (icon(path, size + SIGN_ICON, (colors.lead)()), file),
     };

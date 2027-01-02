@@ -102,6 +102,14 @@ pub enum BackendCommand {
     OpenChat(i64),
     /// Load more chats of the main list, or of the archive (`true`).
     LoadMoreChats(bool),
+    /// Load the album that the last message of a chat is in, then
+    /// [`BackendEvent::AlbumLoaded`].
+    LoadAlbum {
+        /// The chat.
+        chat_id: i64,
+        /// That message.
+        message_id: i64,
+    },
     /// Load older history for the open chat.
     LoadMoreHistory,
     /// Load history newer than what's loaded, after a jump back.
@@ -664,6 +672,13 @@ pub enum BackendEvent {
         chat_id: i64,
         /// Why it couldn't be loaded.
         error: Option<String>,
+    },
+    /// The messages around the end of a chat, for the album there.
+    AlbumLoaded {
+        /// The chat.
+        chat_id: i64,
+        /// The messages.
+        messages: Vec<MessageEntry>,
     },
     /// Every profile edit was saved.
     ProfileSaved,

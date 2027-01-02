@@ -28,23 +28,29 @@ pub fn chat_row_height() -> Pixels {
 const SIGN_ICON: Pixels = px(2.0);
 /// Before and after a small picture, and an icon.
 const SIGN_GAPS: [[Pixels; 2]; 2] = [[px(5.0); 2], [px(3.0); 2]];
+/// Between small pictures.
+const SIGN_GAP: Pixels = px(2.0);
 /// How round the corners of a small picture are.
 const SIGN_RADIUS: Pixels = px(2.0);
 
 /// What stands for a picture or a file before the last message.
 #[derive(Debug, Clone)]
 pub enum Sign {
-    /// A small picture.
-    Picture {
-        /// It.
-        image: Arc<Image>,
-        /// It is round.
-        is_round: bool,
-        /// The SVG on it, if it is of a video.
-        play: Option<&'static str>,
-    },
+    /// Small pictures, one after another.
+    Pictures(Vec<SmallPicture>),
     /// The SVG of an icon.
     Icon(&'static str),
+}
+
+/// A small picture.
+#[derive(Debug, Clone)]
+pub struct SmallPicture {
+    /// It.
+    pub image: Arc<Image>,
+    /// It is round.
+    pub is_round: bool,
+    /// The SVG on it, if it is of a video.
+    pub play: Option<&'static str>,
 }
 
 /// A chat or a forum's topic in a list.
@@ -121,19 +127,17 @@ fn sign(author: SharedString, sign: &Sign, colors: &Colors) -> Div {
     let size = Size::chat_sign();
     let [picture, file] = SIGN_GAPS;
     let (shown, [before, after]) = match sign {
-        Sign::Picture {
-            image,
-            is_round,
-            play,
-        } => {
-            let radius = if *is_round { size / 2.0 } else { SIGN_RADIUS };
-            let play = play.map(|path| {
-                let middle = div().absolute().inset_0().flex();
-                let middle = middle.items_center().justify_center();
-                middle.child(icon(path, (size / 2.0).into(), P::picture_time()))
+        Sign::Pictures(pictures) => {
+            let shown = pictures.iter().map(|it| {
+                let radius = if it.is_round { size / 2.0 } else { SIGN_RADIUS };
+                let play = it.play.map(|path| {
+                    let middle = div().absolute().inset_0().flex();
+                    let middle = middle.items_center().justify_center();
+                    middle.child(icon(path, (size / 2.0).into(), P::picture_time()))
+                });
+                cover(img(it.image.clone()), size, size, radius).children(play)
             });
-            let shown = cover(img(image.clone()), size, size, radius).children(play);
-            (shown, picture)
+            (div().flex().gap(SIGN_GAP).children(shown), picture)
         }
         Sign::Icon(path) => {
             let shown = icon(path, (size + SIGN_ICON).into(), (colors.lead)());

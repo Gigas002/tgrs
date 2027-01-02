@@ -25,7 +25,7 @@ use tgrs_xilem_ui::{
     classes::ClassExt,
     focus::focus_on,
     icons::svg_icon,
-    molecules::chat_row::{ChatRow, Sign, chat_row, chat_row_height},
+    molecules::chat_row::{ChatRow, Sign, SmallPicture, chat_row, chat_row_height},
     pointer_area::{AreaEvent, pointer_area},
     tokens::Theme,
 };
@@ -176,7 +176,8 @@ pub fn sidebar_view(state: &mut AppState, theme: Theme) -> Any {
     })
     .direction(ScrollDirection::TopToBottom)
     .on_scroll(move |state: &mut AppState, range: std::ops::Range<usize>| {
-        if let Some(action) = state.session.chat_shown(range.end.saturating_sub(over)) {
+        let rows = range.start.saturating_sub(over)..range.end.saturating_sub(over);
+        for action in state.session.chats_shown(rows) {
             state.dispatch(action);
         }
         xilem::core::MessageResult::Nop
@@ -372,15 +373,17 @@ fn picture_of(state: &mut AppState, chat: &ChatRowVm, theme: Theme) -> Avatar {
 fn sign(state: &mut AppState, of: Option<&SignVm>) -> Option<Sign> {
     Some(match of? {
         SignVm::Icon(icon) => Sign::Icon(icon.path()),
-        SignVm::Picture {
-            base64,
-            is_round,
-            is_video,
-        } => Sign::Picture {
-            image: state.minithumbnail(base64)?,
-            is_round: *is_round,
-            play: is_video.then(|| Icon::Play.path()),
-        },
+        SignVm::Pictures(pictures) => {
+            let pictures = pictures.iter().filter_map(|it| {
+                Some(SmallPicture {
+                    image: state.minithumbnail(&it.base64)?,
+                    is_round: it.is_round,
+                    play: it.is_video.then(|| Icon::Play.path()),
+                })
+            });
+            let pictures: Vec<_> = pictures.collect();
+            Sign::Pictures(Some(pictures).filter(|all| !all.is_empty())?)
+        }
     })
 }
 

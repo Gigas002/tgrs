@@ -53,6 +53,17 @@ impl Backend {
                     all_loaded.store(!more, Ordering::Relaxed);
                 }
             }
+            BackendCommand::LoadAlbum {
+                chat_id,
+                message_id,
+            } => {
+                /// As many messages as an album can have, and the one after the last.
+                const AROUND: i32 = 11;
+                let (messages, _) = requests
+                    .get_chat_history_batch(chat_id, None, message_id, -1, AROUND)
+                    .await;
+                self.emit(BackendEvent::AlbumLoaded { chat_id, messages });
+            }
             BackendCommand::MovePinnedChat { chat_id, up } => {
                 let archived = self.store.is_archived(chat_id);
                 match move_pinned(&self.store.pinned_chat_ids(archived), chat_id, up) {

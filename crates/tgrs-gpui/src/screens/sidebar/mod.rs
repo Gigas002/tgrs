@@ -24,7 +24,7 @@ use tgrs_gpui_ui::{
         tag::{badge, unread_colors},
         text_box::search_box,
     },
-    molecules::row::{ChatRow, Sign, chat_row},
+    molecules::row::{ChatRow, Sign, SmallPicture, chat_row},
     tokens::{Lettered, NightPalette, Size, Typeface},
 };
 use tgrs_i18n::t;
@@ -251,8 +251,11 @@ impl TelegramApp {
             "sidebar-chats",
             chats.len() + over,
             cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                let end = range.end.saturating_sub(over);
-                if let Some(action) = this.session.chat_shown(end) {
+                // GPUI draws the first row alone to measure it
+                let rows = range.start.saturating_sub(over)..range.end.saturating_sub(over);
+                let shown = range.len() > 1 || chats.len() + over == 1;
+                let shown = shown.then(|| this.session.chats_shown(rows));
+                for action in shown.into_iter().flatten() {
                     let entity = cx.entity();
                     cx.defer(move |cx| entity.update(cx, |this, cx| this.dispatch(action, cx)));
                 }
@@ -497,15 +500,17 @@ impl TelegramApp {
     fn sign(&mut self, of: Option<&SignVm>) -> Option<Sign> {
         Some(match of? {
             SignVm::Icon(icon) => Sign::Icon(icon.path()),
-            SignVm::Picture {
-                base64,
-                is_round,
-                is_video,
-            } => Sign::Picture {
-                image: self.minithumbnail(base64)?,
-                is_round: *is_round,
-                play: is_video.then(|| Icon::Play.path()),
-            },
+            SignVm::Pictures(pictures) => {
+                let pictures = pictures.iter().filter_map(|it| {
+                    Some(SmallPicture {
+                        image: self.minithumbnail(&it.base64)?,
+                        is_round: it.is_round,
+                        play: it.is_video.then(|| Icon::Play.path()),
+                    })
+                });
+                let pictures: Vec<_> = pictures.collect();
+                Sign::Pictures(Some(pictures).filter(|all| !all.is_empty())?)
+            }
         })
     }
 

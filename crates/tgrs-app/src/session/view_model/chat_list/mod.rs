@@ -79,38 +79,69 @@ pub struct ChatRowVm {
 /// What stands for the media of a last message, before its words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignVm {
-    /// A small picture.
-    Picture {
-        /// It.
-        base64: String,
-        /// It is round.
-        is_round: bool,
-        /// It is of a video.
-        is_video: bool,
-    },
+    /// Small pictures, more than one of an album.
+    Pictures(Vec<SmallPictureVm>),
     /// What kind of file it is.
     Icon(Icon),
+}
+
+/// A small picture of a last message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmallPictureVm {
+    /// It.
+    pub base64: String,
+    /// It is round.
+    pub is_round: bool,
+    /// It is of a video.
+    pub is_video: bool,
+}
+
+impl SmallPictureVm {
+    /// That of `media`, if it has one.
+    fn new(media: &tgrs_core::model::Media) -> Option<Self> {
+        use MediaKind::{Audio, Sticker, Video, VideoNote};
+
+        let kind = media.kind;
+        let picture = media.minithumbnail.as_ref();
+        let base64 = picture.filter(|_| !matches!(kind, Audio | Sticker))?;
+        Some(Self {
+            base64: base64.clone(),
+            is_round: kind == VideoNote,
+            is_video: matches!(kind, Video | VideoNote),
+        })
+    }
 }
 
 impl SignVm {
     /// What stands for `media`, if anything does.
     fn new(media: &tgrs_core::model::Media) -> Option<Self> {
-        use MediaKind::{Audio, Document, Sticker, Video, VideoNote};
-
-        let kind = media.kind;
-        let picture = media.minithumbnail.as_ref();
-        if let Some(base64) = picture.filter(|_| !matches!(kind, Audio | Sticker)) {
-            return Some(Self::Picture {
-                base64: base64.clone(),
-                is_round: kind == VideoNote,
-                is_video: matches!(kind, Video | VideoNote),
-            });
+        if let Some(picture) = SmallPictureVm::new(media) {
+            return Some(Self::Pictures(vec![picture]));
         }
-        match kind {
-            Audio => Some(Self::Icon(Icon::Music)),
-            Document => Some(Self::Icon(Icon::File)),
+        match media.kind {
+            MediaKind::Audio => Some(Self::Icon(Icon::Music)),
+            MediaKind::Document => Some(Self::Icon(Icon::File)),
             _ => None,
         }
+    }
+}
+
+/// What the messages of an album are, as `3 photos`.
+fn album_name(album: &[MessageEntry]) -> String {
+    let kinds = || {
+        album
+            .iter()
+            .filter_map(|message| Some(message.media()?.kind))
+    };
+    let of = |kind| kinds().filter(|it| *it == kind).count();
+    let (photos, videos) = (of(MediaKind::Photo), of(MediaKind::Video));
+    let (audio, all) = (of(MediaKind::Audio), kinds().count());
+    match (photos, videos, audio) {
+        (0, 0, 0) => t!("profile-count-files", count = all),
+        (0, 0, audio) => t!("profile-count-music", count = audio),
+        (photos, 0, _) => t!("profile-count-photos", count = photos),
+        (0, videos, _) => t!("profile-count-videos", count = videos),
+        (photos, videos, _) => t!("chat-list-album", count = photos + videos),
     }
 }
 
@@ -384,11 +415,15 @@ impl Session {
                 ..Told::default()
             };
         };
+        let album = self.albums.of(chat_id, m);
+        if !album.is_empty() && media == Media::Pictures {
+            return Self::told_of(album, author, letters);
+        }
         let snippet = one_line(&m.caption().unwrap_or_default(), letters);
         let sign = SignVm::new(kind).filter(|_| media == Media::Pictures);
         let has_caption = !snippet.is_empty();
         let name = match &sign {
-            Some(SignVm::Picture { .. }) if has_caption => String::new(),
+            Some(SignVm::Pictures(_)) if has_caption => String::new(),
             _ if has_caption => format!("{},", kind.name()),
             _ => kind.name().to_owned(),
         };
@@ -409,6 +444,42 @@ impl Session {
         Told {
             author,
             sign,
+            lead: name,
+            snippet,
+        }
+    }
+
+    /// An `album` after its `author`: the words of the message that has some, if it is the only
+    /// one, and at most so many `letters` of them.
+    fn told_of(album: &[MessageEntry], author: String, letters: usize) -> Told {
+        /// The most pictures there are for one.
+        const PICTURES: usize = 3;
+        let words = album.iter().filter_map(MessageEntry::caption);
+        let words: Vec<_> = words.filter(|words| !words.is_empty()).collect();
+        let snippet = match &words[..] {
+            [only] => one_line(only, letters),
+            _ => String::new(),
+        };
+        let name = if snippet.is_empty() {
+            album_name(album)
+        } else {
+            String::new()
+        };
+        let media = album.iter().filter_map(MessageEntry::media);
+        let pictures: Vec<_> = media
+            .filter_map(SmallPictureVm::new)
+            .take(PICTURES)
+            .collect();
+        if pictures.is_empty() {
+            return Told {
+                lead: [author, name].join(" ").trim().to_owned(),
+                snippet,
+                ..Told::default()
+            };
+        }
+        Told {
+            author,
+            sign: Some(SignVm::Pictures(pictures)),
             lead: name,
             snippet,
         }

@@ -273,6 +273,7 @@ impl Backend {
             | BackendCommand::LoadStickerSet(_) => self.run_message(command).await,
             BackendCommand::Chat { .. }
             | BackendCommand::LoadMoreChats(_)
+            | BackendCommand::LoadAlbum { .. }
             | BackendCommand::MovePinnedChat { .. }
             | BackendCommand::FindUsername(_)
             | BackendCommand::LoadProfile(_)
