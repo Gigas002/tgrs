@@ -52,6 +52,7 @@ use super::super::{Any, act, marks};
 use super::bot_buttons;
 use crate::state::AppState;
 
+pub(super) mod corners;
 mod files;
 mod pictures;
 
@@ -209,11 +210,7 @@ pub(super) fn message_row(
         let theme = theme.in_message(m.has_selected_colors(selection));
         let parts = parts(s, m, &covered.unwrap_or(look), covered.is_some(), theme);
         let bubble = message_bubble(covered.unwrap_or(look), parts, theme);
-        if m.time_waits {
-            pointed(bubble, m.id).boxed()
-        } else {
-            bubble.boxed()
-        }
+        corners::listening(s, bubble, m, look.max_width, theme)
     };
     let bubble = if s.settings.theme.chat.beside.share {
         let forward = act(Action::Message(MessageOp::Forward, m.id));
@@ -276,23 +273,9 @@ pub(super) fn message_row(
                 };
                 return s.open_menu(menu, at);
             }
-            AreaEvent::Hover(_) | AreaEvent::Button(_) => return,
+            AreaEvent::Hover(_) | AreaEvent::At(_) | AreaEvent::Button(_) => return,
         });
     })
-}
-
-/// `bubble` of this message, which is told apart while the pointer is over it.
-fn pointed<V: WidgetView<AppState>>(
-    bubble: V,
-    message_id: i64,
-) -> impl WidgetView<AppState> + use<V> {
-    pointer_area(bubble, move |s: &mut AppState, event| match event {
-        AreaEvent::Hover(true) => s.pointed = Some(message_id),
-        AreaEvent::Hover(false) if s.pointed == Some(message_id) => s.pointed = None,
-        // The row hears of the others, too
-        _ => {}
-    })
-    .with_hover()
 }
 
 /// The link of `m` that is there once more under its text.

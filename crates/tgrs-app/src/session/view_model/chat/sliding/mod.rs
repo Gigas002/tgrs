@@ -12,10 +12,13 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-/// How long the bar for selected messages needs, a button over the corner, and a mark.
+/// How long the bar for selected messages needs, a button over the corner, and a mark; one at a
+/// corner of a message, and the reactions to choose from that one of those opens to.
 const BAR: Duration = Duration::from_millis(200);
 const BUTTON: Duration = Duration::from_millis(150);
 const MARK: Duration = Duration::from_millis(120);
+const AT_MESSAGE: Duration = Duration::from_millis(120);
+const OPENING: Duration = Duration::from_millis(300);
 
 /// What is only there at times in the open chat.
 #[derive(Debug, Clone, Default)]
@@ -25,6 +28,9 @@ pub struct Sliding {
     marks: Presence<()>,
     /// The buttons over the corner, the lowest first.
     corner: [Presence<CornerButtonVm>; 3],
+    /// The buttons at the corners of the message under the pointer, and of those it was over until
+    /// just now.
+    pointed: Vec<(i64, [Presence<()>; 3])>,
 }
 
 /// Where a button over the corner is.
@@ -55,25 +61,60 @@ impl Sliding {
         for (there, now) in self.corner.iter_mut().zip(buttons) {
             there.follow(now, at, takes(BUTTON));
         }
+        let pointed = vm.map(|vm| vm.pointed).unwrap_or_default();
+        let is_new = |id: &i64| self.pointed.iter().all(|(known, _)| known != id);
+        if let Some(id) = pointed.message().filter(is_new) {
+            self.pointed.push((id, Default::default()));
+        }
+        for (id, buttons) in &mut self.pointed {
+            let now = pointed.buttons(*id).into_iter();
+            let now = now.zip([AT_MESSAGE, AT_MESSAGE, OPENING]);
+            for (button, (is_there, whole)) in buttons.iter_mut().zip(now) {
+                button.follow(is_there.then_some(()), at, takes(whole));
+            }
+        }
+        self.pointed.retain(|(id, buttons)| {
+            let is_seen = buttons.iter().any(|button| button.shown().is_some());
+            is_seen || pointed.message() == Some(*id)
+        });
     }
 
     /// Something is on its way: it has to be drawn again.
     pub fn is_moving(&self) -> bool {
         let corner = self.corner.iter().any(Presence::is_moving);
-        corner || self.bar.is_moving() || self.marks.is_moving()
+        let mut pointed = self.pointed.iter().flat_map(|(_, buttons)| buttons);
+        let pointed = pointed.any(Presence::is_moving);
+        corner || pointed || self.bar.is_moving() || self.marks.is_moving()
     }
 
     /// The bar for the selected messages, and how much of its height it is over its place. What
     /// it takes the place of is right under it.
     pub fn bar(&self) -> Option<(&SelectionBarVm, f32)> {
-        let (bar, part) = self.bar.shown()?;
-        // It is as quick at first whether it comes or goes
-        let over = if self.bar.is_there() {
-            1.0 - swift(part)
-        } else {
-            swift(1.0 - part)
+        let (bar, _) = self.bar.shown()?;
+        Some((bar, 1.0 - swiftly(&self.bar)))
+    }
+
+    /// The messages that have buttons at their corners, or had some until just now.
+    pub fn pointed(&self) -> impl Iterator<Item = i64> {
+        self.pointed.iter().map(|(id, _)| *id)
+    }
+
+    /// How much there is of each of the buttons at the corners of `m`, from 0 to 1, as
+    /// [`Corners::now`] has them.
+    ///
+    /// [`Corners::now`]: crate::session::view_model::message::beside::Corners::now
+    pub fn corners(&self, m: &MessageVm) -> [f32; 3] {
+        let of_message = self.pointed.iter().find(|(id, _)| *id == m.id);
+        let Some((_, [reply, react, open])) = of_message else {
+            return [0.0; 3];
         };
-        Some((bar, over))
+        let part = |can_be: bool, part: f32| if can_be { part } else { 0.0 };
+        let of = |button: &Presence<()>| button.shown().map_or(0.0, |(_, part)| part);
+        [
+            part(m.corners.reply, of(reply)),
+            part(m.corners.react, of(react)),
+            part(m.corners.react, swiftly(open)),
+        ]
     }
 
     /// How much of the marks beside messages has come, from 0 to 1.
@@ -101,6 +142,16 @@ impl Sliding {
             (button.clone(), place)
         });
         placed.collect()
+    }
+}
+
+/// How much of it has come, as quick at first whether it comes or goes.
+fn swiftly<T>(moves: &Presence<T>) -> f32 {
+    let part = moves.shown().map_or(0.0, |(_, part)| part);
+    if moves.is_there() {
+        swift(part)
+    } else {
+        1.0 - swift(1.0 - part)
     }
 }
 

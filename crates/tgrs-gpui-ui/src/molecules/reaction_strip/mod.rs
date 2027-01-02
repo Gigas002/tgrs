@@ -29,25 +29,47 @@ pub fn menu_corner() -> Point<Pixels> {
     point(LEFT, Size::reactions_height() + Size::reactions_gap())
 }
 
-fn tile(id: impl Into<ElementId>, says: impl Into<SharedString>) -> Stateful<Div> {
+/// A space of that size for a reaction.
+fn tile(
+    id: impl Into<ElementId>,
+    space: gpui::Size<Pixels>,
+    says: impl Into<SharedString>,
+) -> Stateful<Div> {
     div()
         .id(id)
         .group(GROUP)
         .role(Role::Button)
         .aria_label(says)
-        .size(Size::reactions_tile())
+        .w(space.width)
+        .h(space.height)
+        .flex_shrink_0()
         .cursor_pointer()
         .flex()
         .items_center()
         .justify_center()
 }
 
-/// An emoji to react with.
-pub fn emoji_tile(id: impl Into<ElementId>, emoji: &'static str) -> Stateful<Div> {
-    let letter = Size::reactions_image() * EMOJI;
+/// An emoji to react with, which is `image` large in such a space.
+pub(super) fn emoji_in(
+    id: impl Into<ElementId>,
+    space: gpui::Size<Pixels>,
+    image: Pixels,
+    emoji: &'static str,
+) -> Stateful<Div> {
+    let letter = image * EMOJI;
     let shown = text(emoji, letter, P::text_primary());
     let shown = shown.group_hover(GROUP, |shown| shown.text_size(letter * HOVERED));
-    tile(id, emoji).child(shown)
+    tile(id, space, emoji).child(shown)
+}
+
+/// An emoji to react with.
+pub fn emoji_tile(id: impl Into<ElementId>, emoji: &'static str) -> Stateful<Div> {
+    emoji_in(id, each(), Size::reactions_image(), emoji)
+}
+
+/// The space for each of them over a menu.
+fn each() -> gpui::Size<Pixels> {
+    gpui::Size::new(Size::reactions_tile(), Size::reactions_tile())
 }
 
 /// The arrow for more of them, which is the SVG at `path`; it `says` that.
@@ -66,7 +88,18 @@ pub fn more_tile(
         .items_center()
         .justify_center()
         .group_hover(GROUP, |shown| shown.size(larger));
-    tile(id, says).child(circle.child(icon(path, arrow.into(), P::reactions_more())))
+    tile(id, each(), says).child(circle.child(icon(path, arrow.into(), P::reactions_more())))
+}
+
+/// What is under reactions that are over something else.
+pub(super) fn shadow() -> BoxShadow {
+    BoxShadow {
+        color: faded(P::bg(), 0.5).into(),
+        offset: point(px(0.0), px(1.0)),
+        blur_radius: px(6.0),
+        spread_radius: px(0.0),
+        inset: false,
+    }
 }
 
 /// `menu` with a strip of these `tiles` over it, at its right.
@@ -83,13 +116,6 @@ pub fn over_menu(menu: Stateful<Div>, tiles: Vec<Stateful<Div>>) -> Stateful<Div
             .rounded_full()
             .bg(P::reactions_bg())
     });
-    let shadow = BoxShadow {
-        color: faded(P::bg(), 0.5).into(),
-        offset: point(px(0.0), px(1.0)),
-        blur_radius: px(6.0),
-        spread_radius: px(0.0),
-        inset: false,
-    };
     let strip = div()
         .id("reactions")
         .absolute()
@@ -99,7 +125,7 @@ pub fn over_menu(menu: Stateful<Div>, tiles: Vec<Stateful<Div>>) -> Stateful<Div
         .h(height)
         .rounded_full()
         .bg(P::reactions_bg())
-        .shadow(vec![shadow])
+        .shadow(vec![shadow()])
         .occlude()
         .flex()
         .items_center()

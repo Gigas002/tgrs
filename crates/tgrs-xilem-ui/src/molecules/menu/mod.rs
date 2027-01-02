@@ -25,6 +25,7 @@ use crate::{arrange::whole_size, focus::FocusRequest, tokens::Theme};
 mod list;
 mod walk;
 
+pub(super) use list::{EMOJI, HOVERED};
 use list::{ListWidget, Reactions, Spot, Told};
 use walk::{After, Key, Walk};
 

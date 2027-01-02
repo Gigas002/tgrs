@@ -135,6 +135,11 @@ const CORNER_BUTTONS: [(&str, CornerButtons); 2] = [
 pub struct Beside {
     /// To forward a post of a channel.
     pub share: bool,
+    /// To reply, at the upper corner of a message of somebody else in a group, while the pointer
+    /// is over it.
+    pub reply: bool,
+    /// To react, at its lower corner then.
+    pub react: bool,
 }
 
 impl Beside {
@@ -144,6 +149,8 @@ impl Beside {
         for name in names {
             match name.as_str() {
                 "share" => beside.share = true,
+                "reply" => beside.reply = true,
+                "react" => beside.react = true,
                 _ => return None,
             }
         }
@@ -588,7 +595,7 @@ impl Chat {
                     if let Some(names) = reader.texts(&entry, value) {
                         match Beside::new(&names) {
                             Some(beside) => self.beside = beside,
-                            None => reader.skip(&entry, "must be a list of: share"),
+                            None => reader.skip(&entry, "must be a list of share, reply, react"),
                         }
                     }
                 }

@@ -38,9 +38,9 @@ const REACTION_GAP: f64 = 4.0;
 /// The line under them, with the space over and under it.
 const LINE: f64 = 9.0;
 /// How large an emoji's letter is that fills a space 1 wide.
-const EMOJI: f64 = 0.84;
+pub(in crate::molecules) const EMOJI: f64 = 0.84;
 /// How much larger one of a strip is under the pointer.
-const HOVERED: f64 = 1.24;
+pub(in crate::molecules) const HOVERED: f64 = 1.24;
 /// How far the strip stands out at the left of the narrowest menu.
 const LEFT: f64 = 21.0;
 /// The circle behind the arrow for more, and the arrow.

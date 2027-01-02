@@ -212,6 +212,26 @@ pub(super) fn floating(s: &mut AppState, m: &MessageVm, widest: f64, theme: Them
     Item::new(Place::Start, at_corners(shown, around, theme))
 }
 
+/// How wide the picture of such an `m` is, or its emoji.
+pub(super) fn width(m: &MessageVm, widest: f64, theme: Theme) -> f64 {
+    let size = match &m.media {
+        Some(media) => size_without_bubble(media, widest, theme),
+        None => large_emoji::<AppState>(&m.emoji, m.outgoing, theme).1,
+    };
+    size.width
+}
+
+/// How large the picture of a message without a bubble is.
+fn size_without_bubble(media: &MediaVm, widest: f64, theme: Theme) -> Size {
+    if media.kind == MediaKind::VideoNote {
+        let side = theme.spacing.round_video_size.min(widest);
+        return Size::new(side, side);
+    }
+    let most = theme.spacing.sticker_size.min(widest);
+    let (wide, high) = picture::floating(media.pixels, most as f32);
+    Size::new(wide.into(), high.into())
+}
+
 /// The picture of a message without a bubble, and how large it is.
 fn without_bubble(
     s: &mut AppState,
@@ -220,14 +240,11 @@ fn without_bubble(
     widest: f64,
     theme: Theme,
 ) -> (Any, Size) {
-    let round = media.kind == MediaKind::VideoNote;
-    let (size, corner) = if round {
-        let side = theme.spacing.round_video_size.min(widest);
-        (Size::new(side, side), side / 2.0)
+    let size = size_without_bubble(media, widest, theme);
+    let corner = if media.kind == MediaKind::VideoNote {
+        size.width / 2.0
     } else {
-        let most = theme.spacing.sticker_size.min(widest);
-        let (wide, high) = picture::floating(media.pixels, most as f32);
-        (Size::new(wide.into(), high.into()), 0.0)
+        0.0
     };
     let tile = Shown {
         message_id,

@@ -146,6 +146,7 @@ impl TelegramApp {
         &mut self,
         m: &MessageVm,
         widest: Pixels,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let (shown, height) = match &m.media {
@@ -170,6 +171,7 @@ impl TelegramApp {
             marks: marks(m.read),
             forwarded: m.forwarded.clone().map(Into::into),
             reply: reply.map(|reply| self.reply_quote(m, reply, cx)),
+            button: self.to_react(m, window, cx),
         };
         floating(shown, around)
     }

@@ -20,7 +20,7 @@ use tgrs_app::{
     player::{Spot, Stage, frame_size},
     qr::Qr,
     session::{
-        Action, Input, Menu, Part, Session, SessionConfig, SystemClock,
+        Action, Clock, Input, Menu, Part, Session, SessionConfig,
         shortcuts::{ComposerKey, apply_composer_format, format_all},
         timeline::{TimelineChange, TimelineScroll},
         view_model::{
@@ -51,7 +51,10 @@ use xilem::{
 use self::moving::Moving;
 pub use self::moving::Seen;
 use self::turning::Turned;
-use crate::theme::{Look, look};
+use crate::{
+    screens::chat::Reacting,
+    theme::{Look, look},
+};
 
 /// Decoded pictures kept (normal, low memory).
 const PREVIEWS: (usize, usize) = (32, 12);
@@ -120,6 +123,8 @@ pub enum Outgoing {
     DecodeDecoration(PathBuf),
     /// Decode this one instead of the app's mark.
     DecodeLogo(PathBuf),
+    /// Send a [`XEvent::Tick`] after this time, for the next one may be too late.
+    TickIn(Duration),
 }
 
 /// What the backend task tells the app.
@@ -242,6 +247,8 @@ pub struct AppState {
     frame: Instant,
     /// The message under the pointer, if something of that is seen only then.
     pub pointed: Option<i64>,
+    /// The buttons at the corners of messages.
+    pub reacting: Reacting,
     /// Where the fonts of a theme go.
     fonts: Sender<FontContext>,
     tx: UnboundedSender<Outgoing>,
@@ -267,7 +274,8 @@ impl xilem::AppState for AppState {
 }
 
 impl AppState {
-    /// The state before the event loop starts, which gets the theme's `fonts`.
+    /// The state before the event loop starts, which gets the theme's `fonts`; the time is that of
+    /// `clock`.
     pub fn new(
         settings: SharedSettings,
         store: Arc<Store>,
@@ -278,12 +286,13 @@ impl AppState {
         shortcuts: UnboundedReceiver<KeyPress>,
         themes: UnboundedReceiver<Change>,
         fonts: Sender<FontContext>,
+        clock: Arc<dyn Clock>,
     ) -> Self {
         let look = look(&settings.theme);
         let _ = fonts.send(look.fonts);
         let (tx, requests) = tokio::sync::mpsc::unbounded_channel();
         let config = SessionConfig::from(&settings).drawing(PARTS, &settings.theme);
-        let session = Session::new(store, config, Arc::new(SystemClock));
+        let session = Session::new(store, config, clock);
         let size = Size::new(settings.gui.window_width, settings.gui.window_height);
         let state = Self {
             settings,
@@ -323,6 +332,7 @@ impl AppState {
             sliding: Sliding::default(),
             frame: Instant::now(),
             pointed: None,
+            reacting: Reacting::default(),
             fonts,
             tx,
             previews: HashMap::new(),
@@ -365,6 +375,7 @@ impl AppState {
         self.caret = None;
         let had_menu = self.session.menu.is_some();
         let page = self.page_before(&action);
+        let pointed = matches!(action, Action::PointedAt(..));
         let fx = self.session.update(action);
         self.turn_page(page);
         if fx.quit {
@@ -372,6 +383,9 @@ impl AppState {
         }
         for cmd in fx.commands {
             let _ = self.tx.send(Outgoing::Command(cmd));
+        }
+        if pointed && let Some(time) = self.session.next_change() {
+            let _ = self.tx.send(Outgoing::TickIn(time));
         }
         if let Some(TimelineChange::Reset { .. }) = fx.timeline {
             self.timeline_jump_to = Some(0);

@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use tgrs_app::{
     bridge::BackendEvent,
-    session::Input,
+    session::{Input, SystemClock},
     settings::{SharedCliOverrides, SharedSettings},
 };
 use tgrs_client::store::Store;
@@ -103,6 +103,7 @@ fn state(status_time: Duration) -> AppState {
         sc_rx,
         th_rx,
         fonts_tx,
+        Arc::new(SystemClock),
     )
 }
 

@@ -14,6 +14,7 @@ use crate::{
 
 pub(super) use chat::chat_command_icon;
 pub use message::QUICK_REACTIONS;
+pub(super) use message::STRIP_REACTIONS;
 
 mod chat;
 mod message;

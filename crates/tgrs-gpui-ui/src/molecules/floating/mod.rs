@@ -50,6 +50,8 @@ pub struct Floating {
     pub forwarded: Option<SharedString>,
     /// What it is a reply to.
     pub reply: Option<AnyElement>,
+    /// A button over its lower corner.
+    pub button: Option<AnyElement>,
 }
 
 /// `picture` with that at its corners.
@@ -72,7 +74,11 @@ pub fn floating(picture: impl IntoElement, of: Floating) -> Div {
     if of.outgoing {
         all.items_start()
             .children(panel.map(|panel| panel.mr(BESIDE)))
-            .child(shown.child(time.absolute().right_0().bottom(under)))
+            .child(
+                shown
+                    .child(time.absolute().right_0().bottom(under))
+                    .children(of.button),
+            )
     } else {
         let around = div().flex().flex_col().min_w_0().min_h(of.height);
         let around = around.items_start().gap(MARGIN);
@@ -81,7 +87,7 @@ pub fn floating(picture: impl IntoElement, of: Floating) -> Div {
         } else {
             around.justify_end()
         };
-        all.items_end().child(shown).child(
+        all.items_end().child(shown.children(of.button)).child(
             around
                 .children(panel.map(|panel| panel.ml(BESIDE)))
                 .child(time.ml(beside).mb(under)),

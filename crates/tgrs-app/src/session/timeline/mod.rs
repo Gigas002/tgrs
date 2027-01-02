@@ -12,7 +12,7 @@ use tgrs_core::model::{
     MessageEntry, ReplyReturnStack, SponsoredMessage, TdMessageSender, time_in_zone,
 };
 
-use super::text_selection::TextSelection;
+use super::{pointed::Pointed, text_selection::TextSelection};
 
 /// Messages of one sender closer together than this (seconds) are drawn as one group, unless
 /// the frontend says otherwise ([`RowLayout::group_gap`]).
@@ -110,6 +110,8 @@ pub struct TimelineState {
     pub text_selection: Option<TextSelection>,
     /// The message the mouse went down on, where a drag over others starts.
     pub pressed: Option<i64>,
+    /// The message under the pointer, for the buttons at its corners.
+    pub pointed: Pointed,
     /// The message highlighted after a jump.
     pub highlighted: Option<i64>,
     /// Which pinned message the pinned strip shows.
@@ -239,6 +241,7 @@ impl TimelineState {
         self.selected.clear();
         self.text_selection = None;
         self.pressed = None;
+        self.pointed = Pointed::default();
         self.highlighted = None;
         self.pinned_index = 0;
         self.reply_returns.clear();

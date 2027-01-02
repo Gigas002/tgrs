@@ -18,6 +18,7 @@ use std::{process::ExitCode, sync::Arc};
 use clap::Parser;
 use tgrs_app::{
     bridge::{RunningBackend, run_logout, spawn_backend},
+    session::SystemClock,
     settings::SharedSettings,
     theme::watch::Watch,
 };
@@ -79,7 +80,9 @@ fn main() -> ExitCode {
 
     let (shortcuts, pressed) = tokio::sync::mpsc::unbounded_channel();
     let (fonts, for_text) = std::sync::mpsc::channel();
-    let state = AppState::new(settings, store, (commands, events), pressed, themes, fonts);
+    let backend = (commands, events);
+    let clock = Arc::new(SystemClock);
+    let state = AppState::new(settings, store, backend, pressed, themes, fonts, clock);
     let keys = Arc::clone(&state.keys);
     let seen = Arc::clone(&state.seen);
     // Those of the window count from the first change on

@@ -14,7 +14,8 @@ use crate::{
 pub const QUICK_REACTIONS: [&str; 5] = ["👍", "❤️", "🔥", "🎉", "😂"];
 
 /// Those over it: the first ones of Telegram's.
-pub(super) const STRIP_REACTIONS: [&str; 7] = ["👍", "👎", "❤️", "🔥", "🥰", "👏", "😁"];
+pub(in crate::session::view_model) const STRIP_REACTIONS: [&str; 7] =
+    ["👍", "👎", "❤️", "🔥", "🥰", "👏", "😁"];
 
 impl Session {
     pub(super) fn message_menu_vm(&self, msg: &MessageEntry) -> MenuVm {

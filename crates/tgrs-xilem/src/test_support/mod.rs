@@ -8,13 +8,14 @@ use std::{
     future::Future,
     path::PathBuf,
     pin::Pin,
-    sync::{Arc, mpsc::channel},
+    sync::{Arc, Mutex, mpsc::channel},
     task::{Context, Waker},
+    time::{Duration, Instant},
 };
 
 use tgrs_app::{
     bridge::{AuthPrompt, BackendCommand, BackendEvent, demo::run_demo_backend},
-    session::Action,
+    session::{Action, Clock, SystemClock},
     settings::{SharedCliOverrides, SharedSettings},
     theme::watch::Watch,
 };
@@ -75,6 +76,22 @@ impl RawProxy for NoProxy {
     }
 }
 
+/// A clock that stands still unless it is told that time passes; the day is that of the system.
+struct ManualClock {
+    started: Instant,
+    passed: Mutex<Duration>,
+}
+
+impl Clock for ManualClock {
+    fn now_unix(&self) -> i64 {
+        SystemClock.now_unix()
+    }
+
+    fn now_instant(&self) -> Instant {
+        self.started + *self.passed.lock().unwrap()
+    }
+}
+
 fn place_of(widget: &WidgetRef<'_, dyn Widget>) -> Rect {
     let place = widget.ctx().border_box();
     Rect::from_origin_size(widget.ctx().to_window(place.origin()), place.size())
@@ -96,6 +113,7 @@ pub(crate) struct Window {
     harness: TestHarness<Passthrough>,
     asked: UnboundedReceiver<Outgoing>,
     store: Arc<Store>,
+    clock: Arc<ManualClock>,
     demo: Option<Demo>,
 }
 
@@ -167,7 +185,12 @@ impl Window {
         let store = Arc::new(Store::default());
         let backend = (commands, events);
         let shared = Arc::clone(&store);
-        let mut state = AppState::new(settings, shared, backend, pressed, themes, fonts);
+        let clock = Arc::new(ManualClock {
+            started: Instant::now(),
+            passed: Mutex::default(),
+        });
+        let time = Arc::clone(&clock) as Arc<dyn Clock>;
+        let mut state = AppState::new(settings, shared, backend, pressed, themes, fonts, time);
         let asked = state.backend.take().unwrap().requests;
         // Or else Masonry writes a log to a file; the first test has set it for all
         let _ = tracing::subscriber::set_global_default(tracing::subscriber::NoSubscriber::new());
@@ -191,6 +214,7 @@ impl Window {
             harness,
             asked,
             store,
+            clock,
             demo: None,
         }
     }
@@ -377,8 +401,10 @@ impl Window {
         self.settle();
     }
 
-    /// Lets `ms` go by for what moves.
+    /// Lets `ms` go by for what moves, and for what comes and goes by itself.
     pub(crate) fn waits(&mut self, ms: u64) {
+        *self.clock.passed.lock().unwrap() += Duration::from_millis(ms);
+        self.hears(XEvent::Tick);
         self.harness.animate_ms(ms);
         self.settle();
     }
@@ -486,6 +512,17 @@ impl Window {
                 _ => None,
             })
             .collect()
+    }
+
+    /// In how many milliseconds the app wants to look at what comes and goes by itself, if it
+    /// asked for that since the last time.
+    pub(crate) fn looks_in(&mut self) -> Option<u128> {
+        let asked = std::iter::from_fn(|| self.asked.try_recv().ok());
+        let times = asked.filter_map(|asked| match asked {
+            Outgoing::TickIn(time) => Some(time.as_millis()),
+            _ => None,
+        });
+        times.last()
     }
 
     /// The pictures of people and chats that were asked for since the last time.

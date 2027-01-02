@@ -43,6 +43,7 @@ use tgrs_xilem_ui::{
         selection::{selection_button, selection_cancel},
         strip::{Bar, banner, pinned, strip_button},
     },
+    pointer_area::{AreaEvent, pointer_area},
     tokens::{Theme, sides},
 };
 use xilem::{
@@ -69,7 +70,8 @@ mod bot_buttons;
 mod hints;
 mod message;
 
-use message::message_row;
+pub use message::corners::Reacting;
+use message::{corners::at_corners, message_row};
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let vm = state.session.chat_vm(state.is_at_bottom());
@@ -184,6 +186,11 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
             xilem::core::MessageResult::Action(())
         }
     });
+    let timeline = pointer_area(timeline, |s: &mut AppState, event| {
+        if let AreaEvent::At(list) = event {
+            s.reacting.messages_at(list);
+        }
+    });
 
     let (mut header, mut pinned) = (Some(header), pinned_strip);
     let places = state.settings.theme.panels.clone();
@@ -223,6 +230,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let notice = notice.alignment(UnitPoint::BOTTOM);
     let look = state.settings.theme.chat.corner_buttons;
     let corner_buttons = corner_buttons(&state.sliding, look, theme);
+    let at_corners = at_corners(state, is_group, theme);
     let moving = frames(state.sliding.is_moving(), AppState::frame_passed);
     let messages = zstack((
         background(state),
@@ -231,12 +239,13 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
             theme::decorations::Target::Chat,
             theme::decorations::Layer::Behind,
         ),
-        timeline,
+        timeline.with_place(false),
         super::decorations(
             state,
             theme::decorations::Target::Chat,
             theme::decorations::Layer::Above,
         ),
+        at_corners,
         corner_buttons,
         moving,
         lines,

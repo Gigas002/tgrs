@@ -9,7 +9,7 @@ pub mod sliding;
 
 use super::message::MessageVm;
 use crate::{
-    session::{Action, Session, timeline::TimelineRow},
+    session::{Action, Session, pointed::Pointed, timeline::TimelineRow},
     theme::chat::{CornerButtons, Dates, PinnedStrip, SelectionBar, Statuses},
 };
 
@@ -280,6 +280,8 @@ pub struct ChatVm {
     pub pinned: Option<PinnedStripVm>,
     /// The floating buttons.
     pub corner: CornerVm,
+    /// The message under the pointer.
+    pub pointed: Pointed,
     /// It is a group: incoming messages show avatars.
     pub is_group: bool,
 }
@@ -388,6 +390,7 @@ impl Session {
             selection,
             pinned: self.pinned_strip_vm(),
             corner: self.corner_vm(at_bottom),
+            pointed: self.timeline.pointed,
             is_group,
         })
     }

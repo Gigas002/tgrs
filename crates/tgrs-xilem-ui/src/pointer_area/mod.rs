@@ -10,13 +10,13 @@ use xilem::{
     masonry::{
         accesskit::{Node, Role},
         core::{
-            AccessCtx, ActionCtx, ChildrenIds, ErasedAction, EventCtx, LayoutCtx, MeasureCtx,
-            NewWidget, PaintCtx, PointerButton, PointerEvent, PropertiesMut, PropertiesRef,
-            RegisterCtx, Update, UpdateCtx, Widget, WidgetId, WidgetMut, WidgetPod,
+            AccessCtx, ActionCtx, ChildrenIds, ComposeCtx, ErasedAction, EventCtx, LayoutCtx,
+            MeasureCtx, NewWidget, PaintCtx, PointerButton, PointerEvent, PropertiesMut,
+            PropertiesRef, RegisterCtx, Update, UpdateCtx, Widget, WidgetId, WidgetMut, WidgetPod,
         },
         imaging::Painter,
         kurbo::{Axis, Point, Rect, Size},
-        layout::{LayoutSize, LenReq, Length, SizeDef},
+        layout::{LayoutSize, LenReq, Length},
         widgets::ButtonPress,
     },
 };
@@ -42,6 +42,18 @@ pub enum AreaEvent {
     Button(Rect),
     /// The pointer came over it, or left it: only told [with](PointerArea::with_hover) it.
     Hover(bool),
+    /// Where it is in the window: only told [with](PointerArea::with_place) it.
+    At(Rect),
+}
+
+/// When an area tells where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Tells {
+    Never,
+    /// As the pointer comes over it, and when it has moved under that.
+    UnderPointer,
+    /// When it has moved.
+    Always,
 }
 
 /// Widget of [`pointer_area`] and [`keep_clicks`]: as large as its child.
@@ -53,6 +65,10 @@ pub struct PointerAreaWidget {
     hovers: bool,
     /// Report that the button inside was pressed instead of its own view.
     is_button: bool,
+    /// Report where it is then.
+    tells: Tells,
+    /// The last place it was reported to be at.
+    told: Option<Rect>,
     /// The current drag was reported.
     dragged: bool,
 }
@@ -64,6 +80,8 @@ impl PointerAreaWidget {
             reports,
             hovers: false,
             is_button: false,
+            tells: Tells::Never,
+            told: None,
             dragged: false,
         }
     }
@@ -71,6 +89,14 @@ impl PointerAreaWidget {
     fn child_mut<'t>(this: &'t mut WidgetMut<'_, Self>) -> WidgetMut<'t, dyn Widget> {
         this.ctx.get_mut(&mut this.widget.child)
     }
+}
+
+/// Where the widget of a context is in the window.
+macro_rules! place_of {
+    ($ctx:ident) => {{
+        let own = $ctx.border_box();
+        Rect::from_origin_size($ctx.to_window(own.origin()), own.size())
+    }};
 }
 
 impl Widget for PointerAreaWidget {
@@ -86,10 +112,41 @@ impl Widget for PointerAreaWidget {
         if let Update::HoveredChanged(false) | Update::ChildHoveredChanged(false) = event {
             self.dragged = false;
         }
-        if let Update::ChildHoveredChanged(over) = event
-            && self.hovers
-        {
-            ctx.submit_action::<AreaEvent>(AreaEvent::Hover(*over));
+        if let Update::ChildHoveredChanged(over) = event {
+            if *over && self.tells != Tells::Never {
+                let place = place_of!(ctx);
+                self.told = Some(place);
+                ctx.submit_action::<AreaEvent>(AreaEvent::At(place));
+            }
+            if self.hovers {
+                ctx.submit_action::<AreaEvent>(AreaEvent::Hover(*over));
+            }
+        }
+    }
+
+    fn on_anim_frame(
+        &mut self,
+        ctx: &mut UpdateCtx<'_>,
+        _props: &mut PropertiesMut<'_>,
+        _interval: u64,
+    ) {
+        // Nothing tells it that it was moved
+        if self.tells == Tells::Always {
+            ctx.request_compose();
+            ctx.request_anim_frame();
+        }
+    }
+
+    fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
+        let tells = match self.tells {
+            Tells::Never => false,
+            Tells::UnderPointer => ctx.has_hovered(),
+            Tells::Always => true,
+        };
+        let place = place_of!(ctx);
+        if tells && self.told != Some(place) {
+            self.told = Some(place);
+            ctx.submit_action::<AreaEvent>(AreaEvent::At(place));
         }
     }
 
@@ -124,6 +181,13 @@ impl Widget for PointerAreaWidget {
                 AreaEvent::Drag
             }
             PointerEvent::Up(event) if primary(event.button) => AreaEvent::Release,
+            PointerEvent::Scroll(_) => {
+                // What is around it will move it
+                if self.tells != Tells::Never {
+                    ctx.request_compose();
+                }
+                return;
+            }
             _ => return,
         };
         if self.reports {
@@ -143,9 +207,7 @@ impl Widget for PointerAreaWidget {
         };
         ctx.set_handled();
         if button.is_none_or(|button| button == PointerButton::Primary) {
-            let own = ctx.border_box();
-            let place = Rect::from_origin_size(ctx.to_window(own.origin()), own.size());
-            ctx.submit_action::<AreaEvent>(AreaEvent::Button(place));
+            ctx.submit_action::<AreaEvent>(AreaEvent::Button(place_of!(ctx)));
         }
     }
 
@@ -162,8 +224,8 @@ impl Widget for PointerAreaWidget {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
-        let child_size = ctx.compute_size(&mut self.child, SizeDef::fit(size), size.into());
-        ctx.run_layout(&mut self.child, child_size);
+        // Also where it is made larger than the child would be
+        ctx.run_layout(&mut self.child, size);
         ctx.place_child(&mut self.child, Point::ZERO);
         ctx.derive_baselines(&self.child);
     }
@@ -200,6 +262,7 @@ pub struct PointerArea<V, F, State, Action> {
     on_event: Option<F>,
     hovers: bool,
     is_button: bool,
+    tells: Tells,
     phantom: PhantomData<fn() -> (State, Action)>,
 }
 
@@ -220,6 +283,17 @@ impl<V, F, State, Action> PointerArea<V, F, State, Action> {
             ..self
         }
     }
+
+    /// Also tells where it is, before it tells that the pointer came, and again when it has moved
+    /// under that; if `always`, wherever the pointer is.
+    pub fn with_place(self, always: bool) -> Self {
+        let tells = if always {
+            Tells::Always
+        } else {
+            Tells::UnderPointer
+        };
+        Self { tells, ..self }
+    }
 }
 
 /// Calls `on_event` with what the mouse does on `child`.
@@ -235,6 +309,7 @@ where
         on_event: Some(on_event),
         hovers: false,
         is_button: false,
+        tells: Tells::Never,
         phantom: PhantomData,
     }
 }
@@ -256,6 +331,7 @@ where
         on_event: None,
         hovers: false,
         is_button: false,
+        tells: Tells::Never,
         phantom: PhantomData,
     }
 }
@@ -279,6 +355,7 @@ where
         let (child, state) = ctx.with_id(CHILD, |ctx| self.child.build(ctx, app_state));
         let mut widget = PointerAreaWidget::new(child.new_widget, self.on_event.is_some());
         (widget.hovers, widget.is_button) = (self.hovers, self.is_button);
+        widget.tells = self.tells;
         let pod = ctx.with_action_widget(|ctx| ctx.create_pod(widget));
         (pod, state)
     }
@@ -291,6 +368,14 @@ where
         mut element: Mut<'_, Self::Element>,
         app_state: &mut State,
     ) {
+        element.widget.tells = self.tells;
+        if self.tells != Tells::Never {
+            // It may have moved with what is around it
+            element.ctx.request_compose();
+        }
+        if self.tells == Tells::Always {
+            element.ctx.request_anim_frame();
+        }
         let mut child = PointerAreaWidget::child_mut(&mut element);
         ctx.with_id(CHILD, |ctx| {
             let child = child.downcast::<Child::Widget>();

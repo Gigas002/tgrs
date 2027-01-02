@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// How large an emoji's letter is that fills a space 1 wide.
-const EMOJI: f32 = 0.84;
+pub(super) const EMOJI: f32 = 0.84;
 /// How much larger one is under the pointer.
 const HOVERED: f32 = 1.24;
 /// How long it takes to become that, in seconds.
@@ -27,10 +27,10 @@ pub fn menu_corner() -> [f32; 2] {
     [LEFT, Size::reactions_height() + Size::reactions_gap()]
 }
 
-fn tile(says: &str, shown: El) -> El {
-    let size = Size::reactions_tile();
+/// What is `shown` in a space of that size, for a reaction.
+pub(super) fn tile([width, height]: [f32; 2], says: &str, shown: El) -> El {
     let curve: Anim = Curve::tween(HOVERING, Easing::cubic(0.37, 0.0, 0.63, 1.0)).into();
-    pressable(el().size(size, size).center())
+    pressable(el().size(width, height).center())
         .label(says)
         .child(shown)
         .hover_scale(HOVERED)
@@ -40,7 +40,8 @@ fn tile(says: &str, shown: El) -> El {
 /// An emoji to react with.
 pub fn emoji_tile(emoji: &str) -> El {
     let letter = Size::reactions_image() * EMOJI;
-    tile(emoji, text(emoji, letter, P::text_primary()))
+    let shown = text(emoji, letter, P::text_primary());
+    tile([Size::reactions_tile(); 2], emoji, shown)
 }
 
 /// The arrow for more of them, which is the SVG at `path`; it `says` that.
@@ -48,7 +49,8 @@ pub fn more_tile(path: &'static str, says: &str) -> El {
     let [circle, arrow] = MORE;
     let arrow = icon(path, arrow, P::reactions_more());
     let circle = el().size(circle, circle).center().radius(circle / 2.0);
-    tile(says, circle.fill(P::reactions_more_bg()).child(arrow))
+    let shown = circle.fill(P::reactions_more_bg()).child(arrow);
+    tile([Size::reactions_tile(); 2], says, shown)
 }
 
 /// `menu` with a strip of these `tiles` over it, at its right.

@@ -1,6 +1,6 @@
 //! The buttons of bots, in rows from side to side: `[chat] bot_buttons = "wide"`.
 
-use gpui::{Context, Div, Pixels, Stateful, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, Pixels, Stateful, div, prelude::*, px};
 use tgrs_app::session::{
     Action,
     view_model::message::{MessageVm, button_mark},
@@ -23,11 +23,11 @@ const HIGHEST: Pixels = px(194.0);
 /// `bubble` of `m` with this `look` and the buttons that a bot put under it, and how high those
 /// are.
 pub(super) fn under_message(
-    bubble: Div,
+    bubble: AnyElement,
     m: &MessageVm,
     look: &Bubble,
     cx: &Context<TelegramApp>,
-) -> (Div, Pixels) {
+) -> (AnyElement, Pixels) {
     let rows = m.inline_keyboard.iter().map(|buttons| {
         let shown = buttons.iter().map(|button| BotButton {
             label: button.text.clone().into(),
@@ -49,7 +49,8 @@ pub(super) fn under_message(
     let high = (Size::bot_button_height() + gap) * rows.len() as f32;
     let shown = div().min_w_0().max_w(look.max_width);
     let shown = shown.flex().flex_col().gap(gap);
-    (shown.child(bubble).child(buttons), high)
+    let shown = shown.child(bubble).child(buttons);
+    (shown.into_any_element(), high)
 }
 
 /// The answers that a bot offers.

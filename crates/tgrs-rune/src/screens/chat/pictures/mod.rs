@@ -159,6 +159,7 @@ impl TelegramApp {
             marks: marks(m.read),
             forwarded: m.forwarded.as_deref(),
             reply: m.reply.as_ref().map(|reply| self.reply_quote(m, reply)),
+            button: self.to_react(m),
         };
         floating(shown, around)
     }

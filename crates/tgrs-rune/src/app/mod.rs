@@ -140,6 +140,8 @@ pub struct TelegramApp {
     pub(crate) rows: Range<usize>,
     /// What the open menu is at: the pointer or a button.
     pub(crate) menu_at: [f32; 4],
+    /// The button to react to a message opens up, and not down.
+    pub(crate) reacts_up: bool,
     /// The entry of the menu whose own menu is open beside it.
     pub(crate) submenu: Option<usize>,
     /// The password is shown.
@@ -232,6 +234,7 @@ impl TelegramApp {
             at_bottom_later: true,
             rows: 0..0,
             menu_at: [0.0; 4],
+            reacts_up: true,
             submenu: None,
             show_secret: false,
             connection_pointed: false,

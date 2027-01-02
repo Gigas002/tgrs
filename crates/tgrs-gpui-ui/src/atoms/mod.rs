@@ -1,5 +1,6 @@
 //! Smallest reusable GPUI pieces.
 
+pub mod above;
 pub mod avatar;
 pub mod button;
 pub mod dot;

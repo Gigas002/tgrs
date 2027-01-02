@@ -51,16 +51,18 @@ fn time_width(time: &str, marks: Option<Marks<'_>>) -> f32 {
 pub fn time_on_picture(time: &str, marks: Option<Marks<'_>>) -> (El, f32) {
     let color = P::picture_time();
     let shown = message_time(time, marks, color, color);
-    (
-        on_picture(shown),
-        time_width(time, marks) + 2.0 * Size::picture_time_x(),
-    )
+    (on_picture(shown), width_on_chat(time, marks))
 }
 
 /// The same on the background of the chat, or on a picture that is in no bubble.
 pub fn time_on_chat(time: &str, marks: Option<Marks<'_>>) -> El {
     let color = P::service_color();
     on_chat(message_time(time, marks, color, color))
+}
+
+/// How wide that is.
+pub fn width_on_chat(time: &str, marks: Option<Marks<'_>>) -> f32 {
+    time_width(time, marks) + 2.0 * Size::picture_time_x()
 }
 
 /// Something written there.

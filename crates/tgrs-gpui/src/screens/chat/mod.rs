@@ -45,6 +45,8 @@ use tgrs_gpui_ui::{
 
 mod message;
 
+pub(crate) use message::Reacting;
+
 use super::{bar, chat_bar, on_click, outer_line};
 use crate::app::TelegramApp;
 

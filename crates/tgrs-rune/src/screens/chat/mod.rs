@@ -1,6 +1,7 @@
 //! The open chat: header or selection bar, pinned strip, the timeline and its messages,
 //! drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
+mod corners;
 mod files;
 mod pictures;
 
@@ -382,6 +383,7 @@ impl TelegramApp {
         } else {
             bubble
         };
+        let bubble = self.with_corners(bubble, m, max_width);
         #[cfg(feature = "bot-keyboards")]
         let (bubble, under) = if m.buttons_below {
             bot_buttons::under_message(bubble, m, &look)

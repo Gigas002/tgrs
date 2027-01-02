@@ -1,7 +1,7 @@
 //! What is only there at times in a chat slides to its place and away from it, as in Telegram
 //! Desktop, if the theme wants that.
 
-use rune::{Anim, Curve, Easing, El, Transition, row};
+use rune::{Anim, Curve, Easing, Edge, El, Transition, row};
 
 use crate::tokens::{Motion, Size};
 
@@ -9,6 +9,9 @@ use crate::tokens::{Motion, Size};
 const BAR: f32 = 0.2;
 const BUTTON: f32 = 0.15;
 const MARK: f32 = 0.12;
+/// A button at a corner of a message needs this to come, and the one to react to open.
+const COMING: f32 = 0.12;
+const OPENING: f32 = 0.3;
 /// What is left of a way when something is out of sight, and may fade.
 const OUT_OF_SIGHT: f32 = 0.01;
 /// How far beside its place a mark comes from.
@@ -71,6 +74,38 @@ pub fn mark(mark: El) -> El {
     let way = Transition::offset(BESIDE, 0.0).combined(Transition::opacity());
     let motion = curve(MARK, EVEN);
     mark.transition(way).transition_motion(motion, motion)
+}
+
+/// A button at a corner of a message fades in and out.
+pub fn at_corner(button: El) -> El {
+    if !Motion::get().sliding_chat {
+        return button;
+    }
+    let motion = curve(COMING, EVEN);
+    button
+        .transition(Transition::opacity())
+        .transition_motion(motion, motion)
+}
+
+/// What is behind the one to react gets larger by and by.
+pub fn opening(button: El) -> El {
+    let motion = if Motion::get().sliding_chat {
+        curve(OPENING, OUT)
+    } else {
+        Anim::INSTANT
+    };
+    button.reflow_motion(motion).scale_motion(motion)
+}
+
+/// What is on that when it is open is seen by and by then, from its end on.
+pub fn opened(list: El, opens_up: bool) -> El {
+    if !Motion::get().sliding_chat {
+        return list;
+    }
+    let from = if opens_up { Edge::Bottom } else { Edge::Top };
+    let motion = curve(OPENING, OUT);
+    list.transition(Transition::reveal(from))
+        .transition_motion(motion, motion)
 }
 
 /// A message that is `by` beside its place, as it makes room for marks.

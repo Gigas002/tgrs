@@ -55,6 +55,13 @@ pub async fn run_backend(
             Outgoing::DecodeBackground(path) => decode_whole(path, proxy.clone()),
             Outgoing::DecodeDecoration(path) => decode_decoration(path, proxy.clone()),
             Outgoing::DecodeLogo(path) => decode_logo(path, proxy.clone()),
+            Outgoing::TickIn(time) => {
+                let proxy = proxy.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(time).await;
+                    let _ = proxy.message(XEvent::Tick);
+                });
+            }
         }
     }
     for task in told {

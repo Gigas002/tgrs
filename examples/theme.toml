@@ -606,8 +606,9 @@
 # unread in the corner of the button, or icons, down_light, mention_light and heart_light with that
 # at the middle of its top.
 # corner_buttons = "signs"
-# Round buttons beside a message, for what its menu does, too: share, to forward a post of a channel
-# or what a bot sent, with the icon forward_filled.
+# Buttons beside a message, for what its menu does, too: share, to forward a post of a channel or
+# what a bot sent, with the icon forward_filled; and while the pointer is over a message, reply at
+# its upper corner, in groups, and react at the lower one, which opens to more reactions.
 # beside = []
 # How selected messages are told from the others: rows, by the color message.selectionOverlay behind
 # each, or bubbles, by the colors selected.* of the bubble and what is in it, and by a mark at the

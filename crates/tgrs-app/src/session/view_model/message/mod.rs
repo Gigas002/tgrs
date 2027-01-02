@@ -2,7 +2,7 @@
 //! media, the formatted text, the link card, reactions and the time line.
 
 pub mod album;
-mod beside;
+pub mod beside;
 mod emoji;
 pub mod file;
 pub mod picture;
@@ -22,7 +22,7 @@ use tgrs_core::{
     syntax::{SyntaxSpan, highlight_code},
 };
 
-use self::file::FileVm;
+use self::{beside::Corners, file::FileVm};
 use super::{ReadMark, amounts, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
@@ -311,6 +311,8 @@ pub struct MessageVm {
     ///
     /// [`MessageOp::Forward`]: crate::session::MessageOp::Forward
     pub shares: bool,
+    /// What is at its corners while the pointer is over it.
+    pub corners: Corners,
     /// Its time, where that is on its picture or beside it, is seen only while the pointer is over
     /// the message.
     pub time_waits: bool,
@@ -882,6 +884,7 @@ impl Session {
                     Some(ReplyMarkup::InlineKeyboard(rows)) if !rows.is_empty()
                 ),
             shares: false,
+            corners: Corners::default(),
             time_waits: false,
             meta,
             time: clock,
@@ -890,6 +893,7 @@ impl Session {
         };
         MessageVm {
             shares: self.shares(msg, &shown),
+            corners: self.corners(&shown),
             time_waits: self.time_waits(msg, &shown),
             ..shown
         }

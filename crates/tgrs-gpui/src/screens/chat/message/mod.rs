@@ -44,8 +44,11 @@ use super::super::bot_buttons;
 use super::super::{keeps_press, marks, on_part_click};
 use crate::app::TelegramApp;
 
+mod corners;
 mod files;
 mod pictures;
+
+pub(crate) use corners::Reacting;
 
 /// Corners of what is in a bubble.
 const CORNER: Pixels = px(6.0);
@@ -206,6 +209,7 @@ impl TelegramApp {
         } else {
             bubble
         };
+        let bubble = self.with_corners(bubble, m, window, cx);
         #[cfg(feature = "bot-keyboards")]
         let (bubble, under) = if m.buttons_below {
             bot_buttons::under_message(bubble, m, &look, cx)
@@ -306,7 +310,7 @@ impl TelegramApp {
             parts.push(name.into_any_element());
         }
         if floats {
-            let shown = self.floating(m, look.max_width, cx);
+            let shown = self.floating(m, look.max_width, window, cx);
             parts.push(shown.into_any_element());
         } else if let Some(from) = &m.forwarded {
             let face = Face::from(Size::quote_text()).bold();

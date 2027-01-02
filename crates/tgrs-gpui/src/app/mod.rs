@@ -66,7 +66,9 @@ use tokio::sync::{
 use self::moving::Moving;
 use crate::{
     design,
-    screens::{across, auth::turning::Turning, context_menu::OpenMenu, question::Asked},
+    screens::{
+        across, auth::turning::Turning, chat::Reacting, context_menu::OpenMenu, question::Asked,
+    },
 };
 
 /// The shortcut at this place in the session's list was pressed.
@@ -255,6 +257,8 @@ pub struct TelegramApp {
     notice: Presence<(ToastAt, Status)>,
     /// What is only there at times in the open chat.
     pub(crate) sliding: Sliding,
+    /// The button to react to the message under the pointer.
+    pub(crate) reactions: Reacting,
     /// The pages of signing in that turn.
     pub(crate) turning: Option<Turning>,
 }
@@ -432,6 +436,7 @@ impl TelegramApp {
             window_title: String::new(),
             notice: Presence::default(),
             sliding: Sliding::default(),
+            reactions: Reacting::default(),
             turning: None,
         }
     }

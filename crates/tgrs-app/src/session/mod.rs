@@ -16,6 +16,7 @@ pub mod auth;
 pub mod composer;
 pub mod media;
 pub mod overlay;
+pub mod pointed;
 pub mod question;
 pub mod shortcuts;
 pub mod sidebar;
@@ -48,6 +49,7 @@ use self::{
     composer::{ComposerState, PickerTab},
     media::MediaState,
     overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
+    pointed::Pointed,
     question::{Ask, Question},
     sidebar::SidebarState,
     text_selection::TextSelection,
@@ -689,6 +691,11 @@ pub enum Action {
     /// The time [`Session::next_change`] told of is over.
     TimePassed,
 
+    /// The pointer came over this part of a message that has [`Corners::listens`], or left it.
+    ///
+    /// [`Corners::listens`]: view_model::message::beside::Corners::listens
+    PointedAt(i64, pointed::Spot, bool),
+
     /// Load more chats (the view reached the end of the chat list).
     LoadMoreChats,
     /// These rows of the chat list are in view.
@@ -1292,6 +1299,12 @@ impl Session {
                         message_id,
                     });
                 }
+                self.timeline.pointed.time_passed(now);
+            }
+            Action::PointedAt(message_id, spot, is_over) => {
+                self.armed = armed;
+                let now = self.clock.now_instant();
+                self.timeline.pointed.tell(message_id, spot, is_over, now);
             }
             // Taken above
             Action::Disarm => {}
@@ -2688,9 +2701,13 @@ impl Session {
             .auth
             .shown_call()
             .and_then(|call| call.next_change(now));
-        let album = self.albums.next_change();
-        let album = album.map(|at| at.saturating_duration_since(now));
-        status.into_iter().chain(call).chain(album).min()
+        let others = [
+            self.albums.next_change(),
+            self.timeline.pointed.next_change(),
+        ];
+        let others = others.into_iter().flatten();
+        let others = others.map(|at| at.saturating_duration_since(now));
+        status.into_iter().chain(call).chain(others).min()
     }
 
     fn set_folder(&mut self, folder: ChatFolderFilter, fx: &mut Effects) {
@@ -3473,6 +3490,7 @@ impl Session {
                 }
             }
             MessageOp::React(emoji) => {
+                self.timeline.pointed = Pointed::default();
                 if matches!(self.overlay, Overlay::ReactionPicker { .. }) {
                     self.overlay = Overlay::None;
                 }

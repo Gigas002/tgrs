@@ -1,5 +1,7 @@
 use super::*;
 use crate::session::{
+    Action,
+    pointed::Spot,
     test_support::Harness,
     view_model::chat::{CornerVm, RowVm},
 };
@@ -17,6 +19,17 @@ fn chat(selected: usize, down: bool, mentions: i32) -> ChatVm {
         can_return: false,
     };
     vm
+}
+
+/// The chat with the pointer over message `id` for longer than its buttons need to be there.
+fn pointed_at(id: i64, is_over: bool) -> ChatVm {
+    let mut h = Harness::new();
+    h.act(Action::PointedAt(id, Spot::Reactions, true));
+    if !is_over {
+        h.act(Action::PointedAt(id, Spot::Reactions, false));
+        h.wait(Duration::from_millis(500));
+    }
+    h.session.chat_vm(true).unwrap()
 }
 
 /// Has `sliding` follow `vm` so many milliseconds after `start`.
@@ -96,6 +109,46 @@ fn buttons_over_the_corner_make_room_for_one_under_them() {
     follow(&mut sliding, &both, start, 350);
     let shown = [("down", 0.0, 0.0), ("next-mention", 0.0, 1.0)];
     assert_eq!(places(&sliding), shown);
+    assert!(!sliding.is_moving());
+}
+
+#[test]
+fn the_buttons_of_a_message_fade_and_open() {
+    let start = Instant::now();
+    let mut sliding = Sliding::default();
+    let mut h = Harness::new();
+    h.session.config.beside.react = true;
+    let message = |id| {
+        let message = h.session.timeline.messages.iter().find(|m| m.id() == id);
+        h.session.message_vm(message.unwrap(), false, true, false)
+    };
+    let ids: Vec<_> = h.session.timeline.messages.iter().map(|m| m.id()).collect();
+    let [first, second] = [message(ids[0]), message(ids[1])];
+    let seen = |sliding: &Sliding, m: &MessageVm| sliding.corners(m).map(round);
+
+    let on_first = pointed_at(ids[0], true);
+    follow(&mut sliding, &chat(0, false, 0), start, 0);
+    follow(&mut sliding, &on_first, start, 0);
+    follow(&mut sliding, &on_first, start, 60);
+    assert!(sliding.is_moving());
+    // This theme has none to reply; the other one is quick to open at first
+    assert_eq!(seen(&sliding, &first), [0.0, 0.5, 0.6]);
+    assert_eq!(seen(&sliding, &second), [0.0; 3]);
+    follow(&mut sliding, &on_first, start, 310);
+    assert_eq!(seen(&sliding, &first), [0.0, 1.0, 1.0]);
+    assert!(!sliding.is_moving());
+
+    // Those of another message come while they go
+    let on_second = pointed_at(ids[1], true);
+    follow(&mut sliding, &on_second, start, 1000);
+    follow(&mut sliding, &on_second, start, 1030);
+    assert_eq!(seen(&sliding, &first), [0.0, 0.75, 0.56]);
+    assert_eq!(seen(&sliding, &second), [0.0, 0.25, 0.44]);
+    let gone = pointed_at(ids[1], false);
+    follow(&mut sliding, &gone, start, 1300);
+    follow(&mut sliding, &gone, start, 1700);
+    assert_eq!(seen(&sliding, &first), [0.0; 3]);
+    assert_eq!(seen(&sliding, &second), [0.0; 3]);
     assert!(!sliding.is_moving());
 }
 

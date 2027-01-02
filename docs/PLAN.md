@@ -611,7 +611,7 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
   the end is there; GPUI showed it only after every loaded message was seen.
 - [x] 35.16 `[chat] previews`: a picture that isn't loaded yet is blurred.
 - [x] 35.17 `[chat] beside`: a button to forward a post of a channel beside it.
-- [ ] 35.18 The same entry: a button to reply and one to react, at the corners of the message under
+- [x] 35.18 The same entry: a button to reply and one to react, at the corners of the message under
   the pointer.
 
 ### M36. Theme extras: `[[decorations]]`, `[icons] dir`, and opt-in `[sounds]` (`feat/m9-ui-parity`)

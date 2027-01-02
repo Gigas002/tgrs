@@ -51,6 +51,8 @@ pub struct Floating<'a> {
     pub forwarded: Option<&'a str>,
     /// What it is a reply to.
     pub reply: Option<El>,
+    /// A button over its lower corner.
+    pub button: Option<El>,
 }
 
 /// `picture` with that at its corners.
@@ -71,9 +73,11 @@ pub fn floating(picture: El, of: Floating<'_>) -> El {
     };
     let panel = panel(of.forwarded, of.reply);
     let shown = el().shrink_by(0.0).child(picture).children(length);
+    let button = of.button;
     if of.outgoing {
         let shown = shown.child(time.pin(None, None, Some(0.0), Some(under)));
         let panel = panel.map(|panel| panel.mr(BESIDE));
+        let shown = shown.children(button);
         row().items_start().children(panel).child(shown)
     } else {
         let panel = panel.map(|panel| panel.ml(BESIDE));
@@ -86,7 +90,10 @@ pub fn floating(picture: El, of: Floating<'_>) -> El {
         let around = around
             .children(panel)
             .child(time.self_start().ml(beside).mb(under));
-        row().items_end().child(shown).child(around)
+        row()
+            .items_end()
+            .child(shown.children(button))
+            .child(around)
     }
 }
 
