@@ -645,7 +645,7 @@ impl AppState {
     pub fn is_at_bottom(&self) -> bool {
         let after = self.theme.spacing.corner_after as f32;
         let within = self.session.end_within(after);
-        self.heights.of_first(self.seen_from) <= within.into()
+        self.heights.of_first(self.seen_from) <= f64::from(within)
     }
 
     /// The open chat is about to be drawn as `vm` says: what has come or gone in it may slide.
