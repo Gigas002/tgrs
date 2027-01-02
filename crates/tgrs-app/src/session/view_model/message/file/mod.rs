@@ -18,13 +18,15 @@ const BAR: [u32; 2] = [3, 14];
 pub struct FileVm {
     /// What is in its circle.
     pub icon: Icon,
-    /// It can be downloaded, which a smaller circle on the other tells.
-    pub to_download: bool,
+    /// What is in a smaller circle on that, if there is one: it says that a song can be downloaded.
+    pub badge: Option<Icon>,
+    /// It is downloaded.
+    pub here: bool,
     /// What it is called; voice messages have a waveform instead.
     pub name: Option<String>,
     /// How loud a voice message is, see [`bars`].
     pub waveform: Vec<u8>,
-    /// How long it is, and how large.
+    /// How long it is, and how large; while it is loaded, how much of it is there.
     pub note: String,
     /// What a press on a document with a picture does, in words under the others.
     pub press: Option<&'static str>,
@@ -130,11 +132,27 @@ impl FileVm {
                 (true, true) => Icon::FileFilled,
                 (true, false) => Icon::DownloadArrow,
             },
-            to_download: media.kind == MediaKind::Audio && !here,
+            badge: (media.kind == MediaKind::Audio && !here).then_some(Icon::DownloadArrow),
+            here,
             name: (media.kind != MediaKind::Voice).then(|| media.name().to_owned()),
             waveform: media.waveform().to_vec(),
             note: note.join(", "),
             press: (is_document && has_picture).then_some(press),
+        }
+    }
+
+    /// The same while it is being loaded, which a press stops; `loaded` says how much is there.
+    pub(super) fn while_loading(self, loaded: String) -> Self {
+        let (icon, badge) = match self.badge {
+            Some(_) => (self.icon, Some(Icon::Close)),
+            None => (Icon::Close, None),
+        };
+        Self {
+            icon,
+            badge,
+            note: loaded,
+            press: self.press.map(|_| t!("bubble-file-cancel")),
+            ..self
         }
     }
 }

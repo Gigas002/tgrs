@@ -32,6 +32,13 @@ fn a_breathing_ring_ends_as_it_began() {
 }
 
 #[test]
+fn a_ring_is_as_long_as_there_is_something_of_what_it_shows() {
+    assert_eq!(length(0.5), TAU * 361.0 / 720.0);
+    assert_eq!((length(1.0), length(7.0)), (TAU, TAU));
+    assert!(length(0.0) > 0.0);
+}
+
+#[test]
 fn rune_takes_the_ring() {
     let svg = format!("<svg viewBox='0 0 53 53'>{}</svg>", ring_svg(53.0, 3.0));
     assert!(OwnedIcon::from_restricted_svg("ring", &svg).is_ok());

@@ -134,6 +134,7 @@ const PARTS: &[Part] = &[
     Part::Pictures,
     Part::Amounts,
     Part::Files,
+    Part::Loading,
     Part::Bare,
     Part::BotButtons,
     Part::Menus,

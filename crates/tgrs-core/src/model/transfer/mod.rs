@@ -99,6 +99,14 @@ impl Transfer {
         })
     }
 
+    /// How much of it is there, from 0 to 1; 0 when the size is unknown.
+    pub fn part(&self) -> f32 {
+        if self.size <= 0 {
+            return 0.0;
+        }
+        (self.downloaded as f64 / self.size as f64).clamp(0.0, 1.0) as f32
+    }
+
     /// The progress and state, e.g. `1.0 MiB / 4.0 MiB · 25% · paused`.
     pub fn status_text(&self) -> String {
         let amount = if self.size > 0 {

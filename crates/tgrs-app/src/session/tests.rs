@@ -1,6 +1,6 @@
 use tgrs_core::model::{
-    InlineBotResult, InlineQueryResponse, InlineResultKind, Media, MediaFile, MediaKind,
-    MessageEntry, ReportStep, TdMessageSender,
+    FileProgress, InlineBotResult, InlineQueryResponse, InlineResultKind, Media, MediaFile,
+    MediaKind, MessageEntry, ReportStep, TdMessageSender, TransferPurpose, TransferState,
 };
 
 use super::*;
@@ -823,6 +823,68 @@ fn an_album_is_deleted_as_a_whole() {
     assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
     h.act(press(91, 1, true));
     assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
+}
+
+#[test]
+fn a_press_on_what_is_being_loaded_stops_that_where_a_ring_shows_it() {
+    let mut h = Harness::new();
+    let pdf = Media {
+        kind: MediaKind::Document,
+        file: MediaFile {
+            id: 40,
+            size: 1_572_864,
+            ..MediaFile::default()
+        },
+        ..Media::default()
+    };
+    let sender = TdMessageSender::User(CHAT_ALICE);
+    let message = MessageEntry::with_media(91, sender, pdf.clone(), 1_797_314_000);
+    let mut messages = h.session.store.open_chat_messages();
+    messages.insert_messages([message]);
+    drop(messages);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    }));
+    let press = |h: &mut Harness| h.act(Action::MediaPress(91)).commands;
+    let seen = |h: &Harness| {
+        let message = h.session.timeline.message(91).unwrap();
+        let media = h.session.message_vm(message, false, true, false).media;
+        media.map(|media| (media.loading, media.file.map(|file| file.note)))
+    };
+    let note = |text: &str| Some(text.to_owned());
+    h.session.config.files = Files::Circle;
+    h.session.config.amounts = Amounts::Long;
+    h.session.config.loading = Loading::Ring;
+    assert_eq!(seen(&h), Some((None, note("1.5 MB"))));
+    assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
+
+    h.session.store.start_transfer(&pdf, TransferPurpose::Open);
+    h.session.store.apply_file_progress(&FileProgress {
+        file_id: 40,
+        downloaded_size: 786_432,
+        size: 0,
+        expected_size: 0,
+        local_path: String::new(),
+        is_downloading_completed: false,
+    });
+    assert_eq!(seen(&h), Some((Some(0.5), note("0.7 / 1.5 MB"))));
+    let stopped = press(&mut h);
+    assert!(
+        matches!(stopped[..], [BackendCommand::CancelTransfer(40)]),
+        "{stopped:?}"
+    );
+
+    // Where only the list of downloads shows it, a press is no surprise
+    h.session.config.loading = Loading::List;
+    assert_eq!(seen(&h), Some((None, note("1.5 MB"))));
+    assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
+    // One that has stopped goes on
+    h.session.config.loading = Loading::Ring;
+    let store = &h.session.store;
+    store.set_transfer_state(40, TransferState::Paused);
+    assert_eq!(seen(&h), Some((None, note("1.5 MB"))));
+    assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
 }
 
 /// The files that are asked for.

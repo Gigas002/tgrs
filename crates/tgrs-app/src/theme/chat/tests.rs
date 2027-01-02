@@ -35,14 +35,15 @@ fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
         "[chat]\nlinks = 'plain'\nlink_row = false\nquotes = 'colored'\nspoilers = 'dust'\n\
          reactions = 'pills'\npinned = 'parts'\nmedia = 'edges'\namounts = 'long'\n\
          files = 'circle'\nbare = 'floating'\nbot_buttons = 'wide'\ncorner_buttons = 'icons'\n\
-         selection = 'bubbles'\nselection_bar = 'filled'\nalbums = 'mosaic'",
+         selection = 'bubbles'\nselection_bar = 'filled'\nalbums = 'mosaic'\n\
+         loading = 'ring'",
     );
     assert_eq!(warnings, [""; 0]);
     let chat = theme.chat;
     assert_eq!(chat.reactions, Reactions::Pills);
     assert_eq!(chat.pinned, PinnedStrip::Parts);
     assert_eq!((chat.media, chat.bare), (MediaPlace::Edges, Bare::Floating));
-    assert_eq!(chat.albums, Albums::Mosaic);
+    assert_eq!((chat.albums, chat.loading), (Albums::Mosaic, Loading::Ring));
     assert_eq!(chat.bot_buttons, BotButtons::Wide);
     assert_eq!(chat.corner_buttons, CornerButtons::Icons);
     assert_eq!(chat.selection, Selection::Bubbles);

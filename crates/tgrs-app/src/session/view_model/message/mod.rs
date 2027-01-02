@@ -7,7 +7,6 @@ pub mod file;
 pub mod picture;
 
 use std::{ops::Range, path::PathBuf};
-#[cfg(feature = "bot-keyboards")]
 use tgrs_assets::Icon;
 use tgrs_i18n::t;
 
@@ -16,7 +15,7 @@ use tgrs_core::model::InlineButtonAction;
 use tgrs_core::{
     model::{
         Media, MediaKind, MessageContentType, MessageEntry, ReplyMarkup, TdMessageReplyTo,
-        TdMessageSender, TextStyle,
+        TdMessageSender, TextStyle, Transfer, TransferState,
     },
     syntax::{SyntaxSpan, highlight_code},
 };
@@ -25,7 +24,7 @@ use self::file::FileVm;
 use super::{ReadMark, amounts, color_seed, ellipsize, initials};
 use crate::{
     session::{Session, text_selection::TextSelection},
-    theme::chat::{Bare, BotButtons, Files, MediaPlace, Selection, SenderNames},
+    theme::chat::{Bare, BotButtons, Files, Loading, MediaPlace, Selection, SenderNames},
 };
 
 /// Characters of a replied-to message shown in the reply header.
@@ -95,8 +94,32 @@ pub struct MediaVm {
     pub file_label: Option<String>,
     /// The same as a circle with its name, where the theme asks for that.
     pub file: Option<FileVm>,
+    /// How much of it is there, from 0 to 1, while it is being loaded and the theme shows that in
+    /// the message. A press stops it then.
+    pub loading: Option<f32>,
     /// A click opens it with the default application (anything but stickers and GIFs).
     pub opens_externally: bool,
+}
+
+impl MediaVm {
+    /// What is in the circle on its picture, if there is one: it plays a video, or stops to load
+    /// it.
+    pub fn button(&self) -> Option<Icon> {
+        if self.loading.is_some() {
+            return Some(Icon::Close);
+        }
+        let is_video = matches!(self.kind, MediaKind::Video | MediaKind::VideoNote);
+        is_video.then_some(Icon::Play)
+    }
+
+    /// What a press on its name does.
+    pub fn press(&self) -> &'static str {
+        if self.loading.is_some() {
+            t!("bubble-file-cancel")
+        } else {
+            t!("gui-open")
+        }
+    }
 }
 
 /// How messages show what is in them besides their text.
@@ -481,6 +504,21 @@ fn emoji_alone(msg: &MessageEntry) -> Option<Vec<String>> {
 }
 
 impl Session {
+    /// The download of `media`, while there is one and the theme shows it in the message.
+    fn loading(&self, media: &Media) -> Option<Transfer> {
+        let is_shown = self.config.loading == Loading::Ring;
+        let transfer = is_shown.then(|| self.store.transfer(media.file.id));
+        let transfer = transfer.flatten();
+        transfer.filter(|transfer| transfer.state == TransferState::Downloading)
+    }
+
+    /// The file of the message `id` while it is loaded, where a press on it stops that.
+    pub(in crate::session) fn loading_of(&self, id: i64) -> Option<i32> {
+        let message = self.timeline.message(id)?;
+        let transfer = self.loading(message.media()?)?;
+        Some(transfer.file_id)
+    }
+
     fn build_media_vm(&self, msg: &MessageEntry) -> Option<MediaVm> {
         let written = self.config.amounts;
         msg.media().map(|m| {
@@ -497,6 +535,14 @@ impl Session {
             let is_bare = has_visual && look.is_bare(m.kind);
             let is_row = look.is_row(m.kind) && !is_bare;
             let is_round = is_bare && m.kind == MediaKind::VideoNote;
+            let loading = self.loading(m);
+            let loaded = loading.as_ref();
+            let loaded = loaded.map(|t| amounts::loaded(t.downloaded, t.size, written));
+            let size = || {
+                loaded
+                    .clone()
+                    .unwrap_or_else(|| amounts::size(m.file.size, written))
+            };
             MediaVm {
                 kind: m.kind,
                 image,
@@ -506,7 +552,9 @@ impl Session {
                 pixels: (m.width, m.height),
                 length: (m.kind == MediaKind::Video || is_round).then(|| {
                     let length = amounts::length(m.duration_secs, written);
-                    if is_round || m.file.is_downloaded || m.file.size <= 0 {
+                    if let Some(loaded) = &loaded {
+                        loaded.clone()
+                    } else if is_round || m.file.is_downloaded || m.file.size <= 0 {
                         length
                     } else {
                         format!("{length}, {}", amounts::size(m.file.size, written))
@@ -514,15 +562,22 @@ impl Session {
                 }),
                 is_sticker,
                 is_bare,
-                file: is_row.then(|| FileVm::new(m, has_visual, written)),
+                file: is_row.then(|| {
+                    let file = FileVm::new(m, has_visual, written);
+                    match &loaded {
+                        Some(loaded) => file.while_loading(loaded.clone()),
+                        None => file,
+                    }
+                }),
                 file_label: (!shows_picture && !is_row && !is_bare).then(|| {
                     format!(
                         "{} · {} ({})",
                         m.kind.label(),
                         m.suggested_file_name(),
-                        amounts::size(m.file.size, written)
+                        size()
                     )
                 }),
+                loading: loading.map(|t| t.part()),
                 opens_externally: !is_sticker && !is_animation,
             }
         })

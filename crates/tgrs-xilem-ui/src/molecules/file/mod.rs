@@ -18,6 +18,7 @@ use crate::{
         line::{line, line_with_end},
         message_text::End,
         picture::photo_under,
+        spinner::loaded,
     },
     icons::svg_icon,
     tokens::{Spacing, Theme},
@@ -29,7 +30,9 @@ mod tests;
 /// How large the smaller circle is, where it is on the other, and how large its icon is.
 const BADGE: [f64; 3] = [20.0, 28.0, 14.0];
 /// How wide the line around it is.
-const RING: f64 = 1.0;
+const EDGE: f64 = 1.0;
+/// How wide the line is that shows how much is loaded: in the circle, and in the smaller one.
+const RINGS: [f64; 2] = [3.0, 2.0];
 /// How wide a bar of a waveform is, and the space after it.
 const BAR: [f64; 2] = [2.0, 1.0];
 /// How much lower than the circle the middle of the bars is.
@@ -79,6 +82,9 @@ pub struct File<State: 'static> {
     pub badge: Option<&'static str>,
     /// Its picture: in the circle, or in place of it.
     pub picture: Option<ImageBrush>,
+    /// How much of it is there, from 0 to 1, while it is loaded: a ring in the smaller circle
+    /// shows it, or in the other if there is none.
+    pub loaded: Option<f32>,
     /// What it is.
     pub name: Name,
     /// How long and how large it is.
@@ -120,14 +126,18 @@ fn bars<State: 'static>(heights: Vec<f32>, color: Color) -> impl WidgetView<Stat
     .dims((Length::px(width), Length::px(2.0 * BARS_MIDDLE)))
 }
 
-/// A circle of the color `behind`, `size` large with an icon in it.
+/// A circle of the color `behind`, `size` large with an icon in it, and a ring if something is
+/// `loading`: how much of it is there, and how wide the line is.
 fn circle<State: 'static>(
     size: f64,
     (path, glyph): (&'static str, f64),
+    loading: Option<(f32, f64)>,
     behind: Color,
     theme: &Theme,
 ) -> impl WidgetView<State> + use<State> {
-    zstack((svg_icon(path, theme.palette.file_icon, glyph),))
+    let color = theme.palette.file_icon;
+    let ring = loading.map(|(part, line)| loaded(size, line, part, color));
+    zstack((svg_icon(path, color, glyph), ring))
         .alignment(UnitPoint::CENTER)
         .background_color(behind)
         .corner_radius(Length::px(size / 2.0))
@@ -138,7 +148,13 @@ fn circle<State: 'static>(
 fn sign<State: 'static>(file: &mut File<State>, theme: &Theme) -> (Box<AnyWidgetView<State>>, f64) {
     let (palette, sizes) = (&theme.palette, &theme.spacing);
     let (size, icon) = (sizes.file_size, (file.icon, sizes.file_icon));
-    let shade = |shown: bool| shown.then(|| circle(size, icon, palette.picture_time_bg, theme));
+    let [line, small_line] = RINGS;
+    let (in_badge, in_circle) = match (file.badge, file.loaded) {
+        (Some(_), part) => (part.map(|part| (part, small_line)), None),
+        (None, part) => (None, part.map(|part| (part, line))),
+    };
+    let shade = palette.picture_time_bg;
+    let shade = |shown: bool| shown.then(|| circle(size, icon, in_circle, shade, theme));
     let picture = file.picture.take();
     if let (Some(_), Some(picture)) = (file.press, &picture) {
         let whole = sizes.file_picture;
@@ -158,13 +174,16 @@ fn sign<State: 'static>(file: &mut File<State>, theme: &Theme) -> (Box<AnyWidget
             let picture = photo_under(theme.over_pictures(), picture.into(), [size / 2.0; 4]);
             zstack((picture, shade(true))).boxed()
         }
-        None => circle(size, icon, behind, theme).boxed(),
+        None => circle(size, icon, in_circle, behind, theme).boxed(),
     };
     let badge = file.badge.map(|path| {
         let [size, at, glyph] = BADGE;
         let ring = theme.controls.bubble(file.outgoing).background;
-        let badge = circle(size - 2.0 * RING, (path, glyph), behind, theme);
-        let badge = zstack((badge,))
+        let inner = size - 2.0 * EDGE;
+        let badge = circle(inner, (path, glyph), None, behind, theme);
+        let color = palette.file_icon;
+        let loading = in_badge.map(|(part, line)| loaded(size, line, part, color));
+        let badge = zstack((badge, loading))
             .alignment(UnitPoint::CENTER)
             .background_color(ring.unwrap_or(bubble))
             .corner_radius(Length::px(size / 2.0))

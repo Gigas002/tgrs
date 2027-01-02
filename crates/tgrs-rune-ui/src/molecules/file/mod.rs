@@ -7,6 +7,7 @@ use crate::{
         label::{line, strong, strong_line},
         message_text::End,
         picture::{cover, selected_over},
+        spinner::loaded,
     },
     icons::icon,
     tokens::{Control, NightPalette as P, Size, Typeface, bold},
@@ -14,6 +15,8 @@ use crate::{
 
 /// How large the smaller circle is, where it is on the other, and how large its icon is.
 const BADGE: [f32; 3] = [20.0, 28.0, 14.0];
+/// How wide the line is that shows how much is loaded: in the circle, and in the smaller one.
+const RINGS: [f32; 2] = [3.0, 2.0];
 /// How wide a bar of a waveform is, and the space after it.
 const BAR: [f32; 2] = [2.0, 1.0];
 /// How much lower than the circle the middle of the bars is.
@@ -58,6 +61,9 @@ pub struct File<'a> {
     pub badge: Option<&'static str>,
     /// Its picture: in the circle, or in place of it.
     pub picture: Option<&'a Pixels>,
+    /// How much of it is there, from 0 to 1, while it is loaded: a ring in the smaller circle
+    /// shows it, or in the other if there is none.
+    pub loaded: Option<f32>,
     /// What it is.
     pub name: Name<'a>,
     /// How long and how large it is.
@@ -122,20 +128,33 @@ fn bars(heights: &[f32], outgoing: bool) -> El {
     canvas(shape).size(width, height)
 }
 
-/// A circle of the color `fill`, `size` large with an icon in it.
-fn circle(size: f32, path: &'static str, glyph: f32, fill: Color) -> El {
+/// A circle of the color `fill`, `size` large with an icon in it, and a ring if something is
+/// `loading`: how much of it is there, and how wide the line is.
+fn circle(
+    size: f32,
+    (path, glyph): (&'static str, f32),
+    loading: Option<(f32, f32)>,
+    fill: Color,
+) -> El {
+    let ring = loading.map(|(part, line)| loaded(size, line, part, P::file_icon()));
     el().size(size, size)
         .shrink_by(0.0)
         .radius(size / 2.0)
         .fill(fill)
         .center()
         .child(icon(path, glyph, P::file_icon()))
+        .children(ring)
 }
 
 /// What is at the left of `file`.
 fn sign(file: &File<'_>) -> El {
-    let (size, glyph) = (Size::file_size(), Size::file_icon());
-    let shade = circle(size, file.icon, glyph, P::picture_time_bg());
+    let (size, glyph) = (Size::file_size(), (file.icon, Size::file_icon()));
+    let [line, small_line] = RINGS;
+    let (in_badge, in_circle) = match (file.badge, file.loaded) {
+        (Some(_), part) => (part.map(|part| (part, small_line)), None),
+        (None, part) => (None, part.map(|part| (part, line))),
+    };
+    let shade = circle(size, glyph, in_circle, P::picture_time_bg());
     if let (Some(picture), Some(_)) = (file.picture, file.press) {
         let whole = Size::file_picture();
         let middle = (whole - size) / 2.0;
@@ -156,12 +175,12 @@ fn sign(file: &File<'_>) -> El {
             let picture = picture.children(selected_over(size, size, [round; 4]));
             picture.child(shade.absolute(0.0, 0.0))
         }
-        None => circle(size, file.icon, glyph, fill),
+        None => circle(size, glyph, in_circle, fill),
     };
     let badge = file.badge.map(|path| {
         let [size, at, glyph] = BADGE;
         let ring = Control::bubble(file.outgoing).style().background;
-        let badge = circle(size, path, glyph, fill);
+        let badge = circle(size, (path, glyph), in_badge, fill);
         badge.border(1.0, ring.unwrap_or(bubble)).absolute(at, at)
     });
     sign.children(badge)

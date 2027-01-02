@@ -16,7 +16,6 @@ use tgrs_app::{
     },
     theme::chat::{Bare, MediaPlace},
 };
-use tgrs_assets::Icon;
 use tgrs_core::model::MediaKind;
 use tgrs_i18n::t;
 use tgrs_rune_ui::{
@@ -24,7 +23,7 @@ use tgrs_rune_ui::{
     molecules::{
         bubble::Bubble,
         floating::{Floating, floating, large_emoji},
-        photo::{Photo, photo},
+        photo::{Button, Photo, photo},
     },
     tokens::{NightPalette as P, Size},
 };
@@ -34,6 +33,18 @@ use crate::app::{TelegramApp, run};
 
 /// How large the picture is that is seen behind one that doesn't cover its place.
 const BEHIND: f32 = 20.0;
+
+/// The button on the picture of `media` that stops to load it, if it is being loaded.
+pub(super) fn stop_button(media: &MediaVm) -> Option<Button> {
+    media.loading.and_then(|_| button_of(media))
+}
+
+/// The button on the picture of `media`.
+fn button_of(media: &MediaVm) -> Option<Button> {
+    let icon = media.button()?.path();
+    let loaded = media.loading;
+    Some(Button { icon, loaded })
+}
 
 /// One picture, and what to do where it is.
 struct Shown<'a> {
@@ -215,13 +226,12 @@ impl TelegramApp {
         let behind = behind.flatten();
         let seen = self.media_picture(media, tile.place.size, tile.place.covers);
         let round = media.kind == MediaKind::VideoNote;
-        let video = round || media.kind == MediaKind::Video;
         let shown = photo(Photo {
             pixels: seen.as_ref().map(|picture| &picture.pixels),
             behind: behind.as_ref().map(Image::pixels),
             size: tile.place.size,
             corners: tile.corners,
-            play: video.then(|| Icon::Play.path()),
+            button: button_of(media),
             length: media.length.as_deref().filter(|_| !round),
             time: tile.time,
         });

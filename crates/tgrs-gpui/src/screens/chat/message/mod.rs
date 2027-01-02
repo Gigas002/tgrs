@@ -36,7 +36,6 @@ use tgrs_gpui_ui::{
     },
     tokens::{Face, Lettered, NightPalette as P, Size, Typeface},
 };
-use tgrs_i18n::t;
 
 #[cfg(feature = "bot-keyboards")]
 use super::super::bot_buttons;
@@ -410,7 +409,10 @@ impl TelegramApp {
             let tile = match self.media_picture(&tile.media, size, true) {
                 Some(picture) => {
                     let picture = cover(picture, wide, high, CORNER);
-                    picture.children(selected_over([CORNER; 4]))
+                    let button = pictures::stop_button(&tile.media);
+                    picture
+                        .children(selected_over([CORNER; 4]))
+                        .children(button.map(|button| button.on([wide, high])))
                 }
                 None => div()
                     .w(wide)
@@ -454,7 +456,12 @@ impl TelegramApp {
                 .object_fit(ObjectFit::Contain)
                 .rounded(radius);
             let over = (!media.is_sticker).then(|| selected_over([radius; 4]));
-            let picture = div().relative().child(picture).children(over.flatten());
+            let button = pictures::stop_button(media);
+            let picture = div()
+                .relative()
+                .child(picture)
+                .children(over.flatten())
+                .children(button.map(|button| button.on([px(width), px(height)])));
             parts.push(if media.opens_externally {
                 let shown = div().id(part("media-open", message_id)).cursor_pointer();
                 shows_media(shown.child(picture), message_id, cx).into_any_element()
@@ -477,7 +484,7 @@ impl TelegramApp {
                 .justify_between()
                 .gap(px(8.0))
                 .child(line(label.clone(), Size::small(), P::text_primary()))
-                .child(line(t!("gui-open"), open, P::accent_text()).flex_shrink_0());
+                .child(line(media.press(), open, P::accent_text()).flex_shrink_0());
             parts.push(shows_media(file, message_id, cx).into_any_element());
         }
     }

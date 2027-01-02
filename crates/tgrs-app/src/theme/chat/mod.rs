@@ -54,6 +54,8 @@ pub struct Chat {
     pub amounts: Amounts,
     /// What files, songs and voice messages look like.
     pub files: Files,
+    /// Where it is seen how much of a file is loaded.
+    pub loading: Loading,
     /// What has no bubble.
     pub bare: Bare,
     /// Where the buttons of bots are.
@@ -145,6 +147,18 @@ pub enum Files {
 }
 
 const FILES: [(&str, Files); 2] = [("strip", Files::Strip), ("circle", Files::Circle)];
+
+/// Where it is seen how much of a file or a picture is loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Loading {
+    /// In the list of downloads.
+    #[default]
+    List,
+    /// In its message, too: in numbers, and by a ring around a cross. A press stops it.
+    Ring,
+}
+
+const LOADING: [(&str, Loading); 2] = [("list", Loading::List), ("ring", Loading::Ring)];
 
 /// How long something takes and how large it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -399,6 +413,7 @@ impl Default for Chat {
             pinned: PinnedStrip::default(),
             amounts: Amounts::default(),
             files: Files::default(),
+            loading: Loading::default(),
             bare: Bare::default(),
             bot_buttons: BotButtons::default(),
             corner_buttons: CornerButtons::default(),
@@ -486,6 +501,10 @@ impl Chat {
                 }
                 "files" => {
                     self.files = reader.choice(&entry, value, &FILES).unwrap_or(self.files);
+                }
+                "loading" => {
+                    let loading = reader.choice(&entry, value, &LOADING);
+                    self.loading = loading.unwrap_or(self.loading);
                 }
                 "bare" => {
                     self.bare = reader.choice(&entry, value, &BARE).unwrap_or(self.bare);

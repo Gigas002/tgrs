@@ -577,6 +577,7 @@ impl TelegramApp {
                 cover(&picture.pixels, w, h, 6.0)
                     .children(picture.coming)
                     .children(selected_over(w, h, [6.0; 4]))
+                    .children(pictures::stop_button(&tile.media).map(|button| button.on((w, h))))
             } else {
                 el().w(w)
                     .h(h)
@@ -613,7 +614,8 @@ impl TelegramApp {
             let (width, height) = (media.size.0 * scale, media.size.1 * scale);
             let shown = contain(&picture.pixels, width, height, radius).children(picture.coming);
             let over = (!media.is_sticker).then(|| selected_over(width, height, [radius; 4]));
-            let shown = shown.children(over.flatten());
+            let button = pictures::stop_button(media).map(|button| button.on((width, height)));
+            let shown = shown.children(over.flatten()).children(button);
             parts.push(if media.opens_externally {
                 pressable(shown)
                     .key("media")
@@ -631,7 +633,7 @@ impl TelegramApp {
                 .py(5.0)
                 .radius(Size::radius())
                 .child(line(&**label, Size::small(), P::text_primary()).grow(1.0))
-                .child(strong(t!("gui-open"), Size::small(), P::accent_text()));
+                .child(strong(media.press(), Size::small(), P::accent_text()));
             parts.push(
                 pressable(file)
                     .key("file")

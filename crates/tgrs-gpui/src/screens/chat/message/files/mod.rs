@@ -102,13 +102,14 @@ impl TelegramApp {
         let [square, _] = PICTURE_CORNERS;
         let row = file::file(File {
             icon: shown.icon.path(),
-            badge: shown.to_download.then(|| Icon::DownloadArrow.path()),
+            badge: shown.badge.map(Icon::path),
             picture: self.small_picture(media),
+            loaded: media.loading,
             name,
             note: shown.note.clone().into(),
             press: shown.press.map(Into::into),
             corners: [round(0, over), square, square, round(3, under)],
-            here: shown.icon != Icon::DownloadArrow,
+            here: shown.here,
             outgoing: m.outgoing,
             margins: [
                 margin(over, Size::file_top()),

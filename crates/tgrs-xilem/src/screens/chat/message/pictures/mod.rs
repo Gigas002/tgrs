@@ -12,7 +12,6 @@ use tgrs_app::{
     },
     theme::chat::{Bare, MediaPlace},
 };
-use tgrs_assets::Icon;
 use tgrs_client::model::MediaKind;
 use tgrs_xilem_ui::{
     arrange::{Item, Place, placed},
@@ -23,7 +22,7 @@ use tgrs_xilem_ui::{
     molecules::{
         bubble::Bubble,
         floating::{Floating, floating as at_corners, large_emoji},
-        photo::{Fits, Photo, Spot, photo},
+        photo::{Button, Fits, Photo, Spot, photo},
     },
     tokens::Theme,
 };
@@ -267,6 +266,18 @@ fn album_tiles(
     placed(Size::new(wide.into(), high.into()), shown)
 }
 
+/// The button on the picture of `media` that stops to load it, if it is being loaded.
+pub(super) fn stop_button(media: &MediaVm) -> Option<Button> {
+    media.loading.and_then(|_| button_of(media))
+}
+
+/// The button on the picture of `media`.
+fn button_of(media: &MediaVm) -> Option<Button> {
+    let icon = media.button()?.path();
+    let loaded = media.loading;
+    Some(Button { icon, loaded })
+}
+
 /// One picture; a press on it opens what it is of.
 fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
     let Shown {
@@ -275,7 +286,6 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
     let small = media.minithumbnail.as_deref();
     let small = small.and_then(|base64| s.minithumbnail(base64));
     let round = media.kind == MediaKind::VideoNote;
-    let video = round || media.kind == MediaKind::Video;
     // It may still become wider with what else is in its bubble, by a little
     let Spot { size, covers } = tile.fits.spot(0.0);
     let size = (size.width as f32, size.height as f32);
@@ -284,7 +294,7 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
         behind: small,
         fits: tile.fits,
         corners: tile.corners,
-        play: video.then(|| Icon::Play.path()),
+        button: button_of(media),
         length: media.length.clone().filter(|_| !round),
         time: tile.time,
     };

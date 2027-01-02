@@ -1,4 +1,4 @@
-//! Something is being waited for, and nobody knows how long.
+//! Something is being waited for, and nobody knows how long; or how much of it is there.
 
 use std::{f32::consts::PI, time::Duration};
 
@@ -16,27 +16,46 @@ const LENGTH: f32 = 0.3;
 /// How long a turn takes.
 const PERIOD: Duration = Duration::from_secs(1);
 
+/// How long a turn of a [`loaded`] ring takes.
+const LOADED_PERIOD: Duration = Duration::from_secs(3);
+
 /// A part of a ring, `size` wide, that turns; its line is `line` wide.
 pub fn spinner(size: f32, line: f32, color: Rgba) -> Svg {
-    svg()
-        .data(ring(size, line).as_bytes())
-        .size(px(size))
-        .flex_shrink_0()
-        .text_color(color)
-        .with_timed_transformation(TimedTransformation::rotation(
-            PERIOD,
-            Transformation::default(),
-        ))
+    turning(ring(size, line, LENGTH), size, PERIOD).text_color(color)
 }
 
-fn ring(size: f32, line: f32) -> String {
+/// As much of a ring as is there of something that is loaded, a `part` from 0 to 1, to put on a
+/// circle that is `size` wide; its line is `line` wide and as far from the edge as half of that.
+/// It turns, slower than a [`spinner`].
+pub fn loaded(size: f32, line: f32, part: f32, color: Rgba) -> Svg {
+    let (outer, edge) = (size - line, px(line / 2.0));
+    let ring = turning(ring(outer, line, length(part)), outer, LOADED_PERIOD);
+    ring.text_color(color).absolute().left(edge).top(edge)
+}
+
+/// How much of a [`loaded`] ring there is for a `part` from 0 to 1: something for nothing, too, as
+/// in Telegram Desktop (`RadialAnimation`). It grows by whole degrees, for the window to keep only
+/// so many pictures of it.
+fn length(part: f32) -> f32 {
+    (1.0 + 359.0 * part.clamp(0.0, 1.0)).round() / 360.0
+}
+
+fn turning(ring: String, size: f32, period: Duration) -> Svg {
+    let turns = TimedTransformation::rotation(period, Transformation::default());
+    let ring = svg().data(ring.as_bytes()).size(px(size)).flex_shrink_0();
+    ring.with_timed_transformation(turns)
+}
+
+/// A ring of which there is a `part`, from its top on.
+fn ring(size: f32, line: f32, part: f32) -> String {
     let (middle, radius) = (size / 2.0, (size - line) / 2.0);
     let round = 2.0 * PI * radius;
-    let arc = round * LENGTH;
+    let arc = round * part;
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {size} {size}'>\
          <circle cx='{middle}' cy='{middle}' r='{radius}' fill='none' stroke='#000' \
-         stroke-width='{line}' stroke-linecap='round' stroke-dasharray='{arc:.3} {:.3}'/></svg>",
+         stroke-width='{line}' stroke-linecap='round' stroke-dasharray='{arc:.3} {:.3}' \
+         transform='rotate(-90 {middle} {middle})'/></svg>",
         round - arc
     )
 }

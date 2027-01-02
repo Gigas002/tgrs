@@ -7,13 +7,16 @@ use crate::{
         label::text,
         message_time::on_picture,
         picture::{contain, cover, selected_over},
+        spinner::loaded,
     },
     icons::icon,
     tokens::{NightPalette as P, Size, Typeface},
 };
 
-/// How large the button that plays a video is, and the icon on it.
-const PLAY: [f32; 2] = [44.0, 24.0];
+/// How large the button on a picture is, and the icon on it.
+const BUTTON: [f32; 2] = [44.0, 24.0];
+/// How wide the line is that shows how much is loaded.
+const RING: f32 = 3.0;
 /// How much darker what is behind a picture is.
 const SHADE: f32 = 48.0 / 255.0;
 
@@ -28,12 +31,38 @@ pub struct Photo<'a> {
     pub size: (f32, f32),
     /// How round its corners are, from the top left on.
     pub corners: [f32; 4],
-    /// The SVG of the button on it, if it is a video.
-    pub play: Option<&'static str>,
+    /// The button on it, if it has one.
+    pub button: Option<Button>,
     /// How long that is.
     pub length: Option<&'a str>,
     /// The time of the message.
     pub time: Option<El>,
+}
+
+/// A button on a picture, which is pressed with it: it plays a video, or stops to load it.
+#[derive(Debug, Clone, Copy)]
+pub struct Button {
+    /// Its SVG.
+    pub icon: &'static str,
+    /// How much of the picture is there, from 0 to 1, while it is loaded.
+    pub loaded: Option<f32>,
+}
+
+impl Button {
+    /// It in the middle of a picture that is as large as `picture`.
+    pub fn on(self, picture: (f32, f32)) -> El {
+        let [size, glyph] = BUTTON;
+        let middle = |whole: f32| (whole - size) / 2.0;
+        let color = P::picture_time();
+        let ring = self.loaded.map(|part| loaded(size, RING, part, color));
+        el().size(size, size)
+            .radius(size / 2.0)
+            .fill(P::picture_time_bg())
+            .center()
+            .child(icon(self.icon, glyph, color))
+            .children(ring)
+            .absolute(middle(picture.0), middle(picture.1))
+    }
 }
 
 /// `photo` with what is written on it.
@@ -58,16 +87,7 @@ pub fn photo(photo: Photo<'_>) -> El {
     };
     let place = place.children(selected_over(width, height, photo.corners));
     let margin = Some(Size::picture_time_margin());
-    let play = photo.play.map(|path| {
-        let [size, glyph] = PLAY;
-        let middle = |whole: f32| (whole - size) / 2.0;
-        el().size(size, size)
-            .radius(size / 2.0)
-            .fill(P::picture_time_bg())
-            .center()
-            .child(icon(path, glyph, P::picture_time()))
-            .absolute(middle(width), middle(height))
-    });
+    let button = photo.button.map(|button| button.on(photo.size));
     let length = photo.length.map(|length| {
         let mut font = Typeface::time();
         font.line_height = font.size * Size::time_line();
@@ -75,5 +95,5 @@ pub fn photo(photo: Photo<'_>) -> El {
         on_picture(length).pin(margin, margin, None, None)
     });
     let time = photo.time.map(|time| time.pin(None, None, margin, margin));
-    place.children(play).children(length).children(time)
+    place.children(button).children(length).children(time)
 }

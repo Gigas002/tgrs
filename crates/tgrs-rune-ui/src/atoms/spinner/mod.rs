@@ -1,6 +1,10 @@
-//! Something is being waited for, and nobody knows how long.
+//! Something is being waited for, and nobody knows how long; or how much of it is there.
 
-use std::{cell::RefCell, f64::consts::PI};
+use std::{
+    cell::RefCell,
+    f32::consts::{FRAC_PI_2, TAU},
+    f64::consts::PI,
+};
 
 use rune::{Color, El, LineCap, LoopSpec, OwnedIcon, Path, Shape, canvas, el, icon, row};
 
@@ -23,7 +27,7 @@ pub fn spinner(size: f32, line: f32, color: Color) -> El {
 /// One that is always as long.
 fn steady(size: f32, line: f32, color: Color) -> El {
     /// How much of the ring there is, in radians.
-    const LENGTH: f32 = std::f32::consts::TAU * 0.3;
+    const LENGTH: f32 = TAU * 0.3;
     /// Seconds a turn takes.
     const PERIOD: f64 = 1.0;
 
@@ -107,6 +111,32 @@ fn ring_svg(size: f32, line: f32) -> String {
             &format!("0 {middle} {middle};360 {middle} {middle}")
         ),
     )
+}
+
+/// How much of a [`loaded`] ring there is for a `part` from 0 to 1, in radians: something for
+/// nothing, too, as in Telegram Desktop (`RadialAnimation`).
+fn length(part: f32) -> f32 {
+    const LEAST: f32 = TAU / 360.0;
+    LEAST + (TAU - LEAST) * part.clamp(0.0, 1.0)
+}
+
+/// As much of a ring as is there of something that is loaded, a `part` from 0 to 1, to put on a
+/// circle that is `size` wide; its line is `line` wide and as far from the edge as half of that.
+/// It turns, slower than a [`spinner`].
+pub fn loaded(size: f32, line: f32, part: f32, color: Color) -> El {
+    /// Seconds a turn takes.
+    const PERIOD: f64 = 3.0;
+
+    let (outer, edge) = (size - line, line / 2.0);
+    let (middle, radius) = (outer / 2.0, outer / 2.0 - edge);
+    let end = length(part) - FRAC_PI_2;
+    let arc = Path::arc([middle, middle], radius, -FRAC_PI_2, end);
+    let arc = Shape::new().stroke_path(&arc, line, LineCap::Round, color);
+    canvas(arc)
+        .size(outer, outer)
+        .looping(LoopSpec::rotation(PERIOD))
+        .absolute(edge, edge)
+        .role("progressbar")
 }
 
 /// `inner`, which is `size` wide, with a spinner around it.

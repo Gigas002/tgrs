@@ -30,5 +30,25 @@ pub fn size(bytes: i64, amounts: Amounts) -> String {
     }
 }
 
+/// How much of `total` bytes is there: `0.5 MiB / 1.5 MiB` or `0.5 / 1.5 MB`; the first alone
+/// if it isn't known how many there are.
+pub fn loaded(bytes: i64, total: i64, amounts: Amounts) -> String {
+    let both = |unit: &str, write: fn(i64) -> String| {
+        let [bytes, total] = [bytes, total].map(write);
+        format!("{bytes} / {total} {unit}")
+    };
+    let tenths = |bytes: i64| {
+        let tenths = i128::from(bytes) * 10 / i128::from(MEGA);
+        format!("{}.{}", tenths / 10, tenths % 10)
+    };
+    match (amounts, total) {
+        (_, ..=0) => size(bytes, amounts),
+        (Amounts::Long, MEGA..) => both("MB", tenths),
+        (Amounts::Long, KILO..) => both("KB", |bytes| (bytes / KILO).to_string()),
+        (Amounts::Long, _) => both("B", |bytes| bytes.to_string()),
+        (Amounts::Short, _) => format!("{} / {}", format_size(bytes), format_size(total)),
+    }
+}
+
 #[cfg(test)]
 mod tests;

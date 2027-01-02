@@ -344,6 +344,7 @@ drawer-chat = Chat #{ $id }
 drawer-open-chat = Open chat
 bubble-copy-code = Copy
 bubble-file-download = Download
+bubble-file-cancel = Cancel
 bubble-file-open = Open With
 bubble-code-label = Code
 bubble-expand-quote = Show more

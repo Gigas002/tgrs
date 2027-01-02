@@ -25,7 +25,7 @@ fn progress_reads_as_amount_percent_and_state() {
     let mut transfer = Transfer::new(media(1, "a.zip", 4 * 1024 * 1024), TransferPurpose::Save, 0);
     assert_eq!(transfer.name, "a.zip");
     transfer.downloaded = 1024 * 1024;
-    assert_eq!(transfer.percent(), Some(25));
+    assert_eq!((transfer.percent(), transfer.part()), (Some(25), 0.25));
     assert_eq!(
         transfer.status_text(),
         "1.0 MiB / 4.0 MiB · 25% · downloading"
@@ -49,6 +49,6 @@ fn progress_reads_as_amount_percent_and_state() {
 fn an_unknown_size_has_no_percent() {
     let mut transfer = Transfer::new(media(1, "a.zip", 0), TransferPurpose::Open, 0);
     transfer.downloaded = 2048;
-    assert_eq!(transfer.percent(), None);
+    assert_eq!((transfer.percent(), transfer.part()), (None, 0.0));
     assert_eq!(transfer.status_text(), "2.0 KiB · downloading");
 }

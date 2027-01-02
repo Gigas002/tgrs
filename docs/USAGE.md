@@ -196,7 +196,7 @@ You can also drop files on the terminal window: most terminals paste the paths o
 
 ### Downloads
 
-Leader `t` lists the files you've downloaded with `s` or opened with `x` since tgrs started, latest first, with their progress: `⬇` downloading, `⏸` paused, `✓` done, `✗` cancelled or failed. `p` pauses a download, keeping what was downloaded, and resumes a paused (or failed) one from where it stopped; once done, it's opened or saved as you first asked, even if you've switched chats. `x` cancels a download and deletes what was downloaded of it, `enter` opens a finished file and `c` clears finished downloads from the list. Image previews in the chat aren't listed.
+Leader `t` lists the files you've downloaded with `s` or opened with `x` since tgrs started, latest first, with their progress: `⬇` downloading, `⏸` paused, `✓` done, `✗` cancelled or failed. `p` pauses a download, keeping what was downloaded, and resumes a paused (or failed) one from where it stopped; once done, it's opened or saved as you first asked, even if you've switched chats. `x` cancels a download and deletes what was downloaded of it, `enter` opens a finished file and `c` clears finished downloads from the list. Image previews in the chat aren't listed. In the GUIs a theme with `[chat] loading = "ring"` (as `base = "tdesktop"` has) shows the progress on the file in its message, too, and a press on it cancels the download.
 
 ### Notifications
 

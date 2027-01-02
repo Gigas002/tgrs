@@ -8,6 +8,7 @@ use crate::{
         button::icon,
         message_time::length_on_picture,
         picture::{over, selected_over},
+        spinner::loaded,
     },
     tokens::{NightPalette as P, Size},
 };
@@ -15,8 +16,10 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-/// How large the button that plays a video is, and the icon on it.
-const PLAY: [Pixels; 2] = [px(44.0), px(24.0)];
+/// How large the button on a picture is, and the icon on it.
+const BUTTON: [Pixels; 2] = [px(44.0), px(24.0)];
+/// How wide the line is that shows how much is loaded.
+const RING: f32 = 3.0;
 /// How much darker what is behind a picture is.
 const SHADE: u32 = 48;
 
@@ -33,12 +36,44 @@ pub struct Photo {
     pub pixels: (i32, i32),
     /// How round its corners are, from the top left on.
     pub corners: [Pixels; 4],
-    /// The SVG of the button on it, if it is a video.
-    pub play: Option<&'static str>,
+    /// The button on it, if it has one.
+    pub button: Option<Button>,
     /// How long that is.
     pub length: Option<SharedString>,
     /// The time of the message.
     pub time: Option<Div>,
+}
+
+/// A button on a picture, which is pressed with it: it plays a video, or stops to load it.
+#[derive(Debug, Clone, Copy)]
+pub struct Button {
+    /// Its SVG.
+    pub icon: &'static str,
+    /// How much of the picture is there, from 0 to 1, while it is loaded.
+    pub loaded: Option<f32>,
+}
+
+impl Button {
+    /// It in the middle of a picture that is as large as `picture`.
+    pub fn on(self, [width, height]: [Pixels; 2]) -> Div {
+        let [size, glyph] = BUTTON;
+        let color = P::picture_time();
+        let ring = self
+            .loaded
+            .map(|part| loaded(size.into(), RING, part, color));
+        div()
+            .absolute()
+            .left((width - size) / 2.0)
+            .top((height - size) / 2.0)
+            .size(size)
+            .rounded_full()
+            .bg(P::picture_time_bg())
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(icon(self.icon, glyph.into(), color))
+            .children(ring)
+    }
 }
 
 /// How far all of a picture `pixels` large is from the edges of its place, where that is the most.
@@ -70,24 +105,11 @@ pub fn photo(photo: Photo) -> Div {
         }
     };
     let margin = Size::picture_time_margin();
-    let play = photo.play.map(|path| {
-        let [size, glyph] = PLAY;
-        div()
-            .absolute()
-            .left((width - size) / 2.0)
-            .top((height - size) / 2.0)
-            .size(size)
-            .rounded_full()
-            .bg(P::picture_time_bg())
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(icon(path, glyph.into(), P::picture_time()))
-    });
+    let button = photo.button.map(|button| button.on(photo.size));
     let length = photo.length.map(length_on_picture);
     shown
         .children(selected_over(photo.corners))
-        .children(play)
+        .children(button)
         .children(length.map(|length| length.absolute().left(margin).top(margin)))
         .children(
             photo

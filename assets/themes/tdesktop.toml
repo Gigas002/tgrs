@@ -335,6 +335,7 @@ media_max_width = 430                 # maxMediaSize
 albums = "mosaic"                     # Ui::LayoutMediaGroup
 amounts = "long"                      # Ui::FormatDurationAndSizeText
 files = "circle"                      # Document::draw
+loading = "ring"                      # Ui::RadialAnimation
 bare = "floating"                     # Media::customInfoLayout
 bot_buttons = "wide"                  # Message::draw, HistoryWidget::updateControlsGeometry
 corner_buttons = "icons"              # Ui::JumpDownButton

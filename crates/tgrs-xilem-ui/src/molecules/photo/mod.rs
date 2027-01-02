@@ -25,6 +25,7 @@ use crate::{
         message_time::length_on_picture,
         moving::{Follows, Shown},
         picture::{Fit, placed},
+        spinner::loaded,
     },
     icons::svg_icon,
     tokens::Theme,
@@ -33,8 +34,10 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-/// How large the button that plays a video is, and the icon on it.
-const PLAY: [f64; 2] = [44.0, 24.0];
+/// How large the button on a picture is, and the icon on it.
+const BUTTON: [f64; 2] = [44.0, 24.0];
+/// How wide the line is that shows how much is loaded.
+const RING: f64 = 3.0;
 /// How much darker what is behind a picture is.
 const SHADE: Color = Color::from_rgba8(0, 0, 0, 48);
 
@@ -71,12 +74,35 @@ pub struct Photo<State: 'static, F> {
     pub fits: F,
     /// How round its corners are, from the top left on.
     pub corners: [f64; 4],
-    /// The SVG of the button on it, if it is a video.
-    pub play: Option<&'static str>,
+    /// The button on it, if it has one.
+    pub button: Option<Button>,
     /// How long that is.
     pub length: Option<String>,
     /// The time of the message.
     pub time: Option<Box<AnyWidgetView<State>>>,
+}
+
+/// A button on a picture, which is pressed with it: it plays a video, or stops to load it.
+#[derive(Debug, Clone, Copy)]
+pub struct Button {
+    /// Its SVG.
+    pub icon: &'static str,
+    /// How much of the picture is there, from 0 to 1, while it is loaded.
+    pub loaded: Option<f32>,
+}
+
+impl Button {
+    /// It, to be put in the middle of a picture.
+    pub fn view<State: 'static>(self, theme: Theme) -> impl WidgetView<State> + use<State> {
+        let [size, glyph] = BUTTON;
+        let color = theme.palette.picture_time;
+        let ring = self.loaded.map(|part| loaded(size, RING, part, color));
+        zstack((svg_icon(self.icon, color, glyph), ring))
+            .alignment(UnitPoint::CENTER)
+            .background_color(theme.palette.picture_time_bg)
+            .corner_radius(Length::px(size / 2.0))
+            .dims((Length::px(size), Length::px(size)))
+    }
 }
 
 /// `photo` with what is written on it.
@@ -87,15 +113,8 @@ pub fn photo<State: 'static, F: Fits>(
     let palette = theme.palette;
     let margin = Length::px(theme.spacing.picture_time_margin);
     let on_it = |view, at: UnitPoint| sized_box(view).padding(Padding::all(margin)).alignment(at);
-    let play = photo.play.map(|path| {
-        let [size, glyph] = PLAY;
-        zstack((svg_icon(path, palette.picture_time, glyph),))
-            .alignment(UnitPoint::CENTER)
-            .background_color(palette.picture_time_bg)
-            .corner_radius(Length::px(size / 2.0))
-            .dims((Length::px(size), Length::px(size)))
-            .alignment(UnitPoint::CENTER)
-    });
+    let button = photo.button;
+    let button = button.map(|button| button.view(theme).alignment(UnitPoint::CENTER));
     let length = photo.length.as_deref();
     let length = length.map(|length| length_on_picture(length, theme).boxed());
     let shown = Picture {
@@ -109,7 +128,7 @@ pub fn photo<State: 'static, F: Fits>(
     };
     zstack((
         shown.dims((Dim::Stretch, Dim::Stretch)),
-        play,
+        button,
         length.map(|length| on_it(length, UnitPoint::TOP_LEFT)),
         photo.time.map(|time| on_it(time, UnitPoint::BOTTOM_RIGHT)),
     ))

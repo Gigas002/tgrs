@@ -64,7 +64,7 @@ use crate::{
     theme::{
         Theme,
         chat::{
-            Amounts, Bare, BotButtons, Dates, Files, Initials, MediaPlace, PinnedStrip,
+            Amounts, Bare, BotButtons, Dates, Files, Initials, Loading, MediaPlace, PinnedStrip,
             SenderNames, Statuses,
         },
         chat_list::ChatList,
@@ -197,6 +197,8 @@ pub struct SessionConfig {
     pub amounts: Amounts,
     /// What files look like: the theme's `[chat] files`.
     pub files: Files,
+    /// Where it is seen how much of them is loaded: the theme's `[chat] loading`.
+    pub loading: Loading,
     /// What has no bubble: the theme's `[chat] bare`.
     pub bare: Bare,
     /// Where the buttons of bots are: the theme's `[chat] bot_buttons`.
@@ -237,6 +239,8 @@ pub enum Part {
     Amounts,
     /// `[chat] files`.
     Files,
+    /// `[chat] loading`.
+    Loading,
     /// `[chat] bare`.
     Bare,
     /// `[chat] bot_buttons`.
@@ -266,6 +270,7 @@ impl Part {
         Self::Pictures,
         Self::Amounts,
         Self::Files,
+        Self::Loading,
         Self::Bare,
         Self::BotButtons,
         Self::ChatList,
@@ -316,6 +321,7 @@ impl SessionConfig {
                 Part::Pictures => self.pictures = theme.chat.media,
                 Part::Amounts => self.amounts = theme.chat.amounts,
                 Part::Files => self.files = theme.chat.files,
+                Part::Loading => self.loading = theme.chat.loading,
                 Part::Bare => self.bare = theme.chat.bare,
                 Part::BotButtons => self.bot_buttons = theme.chat.bot_buttons,
                 Part::ChatList => self.chat_list = theme.chat_list,
@@ -1639,7 +1645,10 @@ impl Session {
             }
             Action::MessageRelease => self.timeline.pressed = None,
             Action::MediaPress(id) if self.timeline.selected.is_empty() => {
-                self.message_op(MessageOp::OpenMedia, id, &mut fx);
+                match self.loading_of(id) {
+                    Some(file_id) => fx.send(BackendCommand::CancelTransfer(file_id)),
+                    None => self.message_op(MessageOp::OpenMedia, id, &mut fx),
+                }
             }
             Action::MediaPress(id) => {
                 self.menu = None;

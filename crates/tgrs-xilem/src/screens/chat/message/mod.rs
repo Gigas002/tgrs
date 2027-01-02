@@ -13,7 +13,6 @@ use tgrs_app::{
 };
 use tgrs_assets::Icon;
 use tgrs_client::syntax::{SyntaxTokenKind, split_spans_by_line};
-use tgrs_i18n::t;
 use tgrs_xilem_ui::{
     arrange::{Item, Place, column, placed, rows},
     atoms::{
@@ -440,7 +439,11 @@ fn album(s: &mut AppState, tiles: &[AlbumTileVm], width: f64, theme: Theme) -> P
     let shown = tiles.iter().zip(&places.tiles).map(|(tile, at)| {
         let space = (at.width, at.height);
         let picture = match media_picture(s, &tile.media, space, true) {
-            Some(picture) => photo_under(theme.over_pictures(), picture, [CORNER; 4]).boxed(),
+            Some(picture) => {
+                let picture = photo_under(theme.over_pictures(), picture, [CORNER; 4]);
+                let button = pictures::stop_button(&tile.media);
+                zstack((picture, button.map(|button| button.view(theme)))).boxed()
+            }
             None => {
                 let face = small(theme.typography.small.into());
                 let kind = line(tile.media.kind.label(), face, palette.text_secondary);
@@ -489,7 +492,9 @@ fn media(
         } else {
             theme.over_pictures()
         };
-        let picture = sized(contained_under(over, picture, [radius; 4]), size);
+        let button = pictures::stop_button(media).map(|button| button.view(theme));
+        let picture = contained_under(over, picture, [radius; 4]);
+        let picture = sized(zstack((picture, button)), size);
         let open = media.opens_externally.then(|| act(open.clone()));
         let picture = pressable(picture, Fill::NONE, open);
         parts.push(Item::new(Place::Start, picture));
@@ -498,7 +503,7 @@ fn media(
         let face = small(theme.typography.small.into());
         let file = flex_row((
             line(name, face, palette.text_primary).flex(1.0),
-            line(t!("gui-open"), face.bold(), palette.accent_text),
+            line(media.press(), face.bold(), palette.accent_text),
         ))
         .cross_axis_alignment(CrossAxisAlignment::Center)
         .gap(Length::px(8.0));

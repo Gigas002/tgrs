@@ -10,20 +10,31 @@ use tgrs_app::{
     },
     theme::chat::{Bare, MediaPlace},
 };
-use tgrs_assets::Icon;
 use tgrs_core::model::MediaKind;
 use tgrs_gpui_ui::{
     atoms::{label::width_of, message_time::time_on_picture},
     molecules::{
         bubble::Bubble,
         floating::{Floating, floating, large_emoji},
-        photo::{Photo, photo},
+        photo::{Button, Photo, photo},
     },
     tokens::{NightPalette as P, Size},
 };
 
 use super::{marks, part, shows_media};
 use crate::app::TelegramApp;
+
+/// The button on the picture of `media` that stops to load it, if it is being loaded.
+pub(super) fn stop_button(media: &MediaVm) -> Option<Button> {
+    media.loading.and_then(|_| button_of(media))
+}
+
+/// The button on the picture of `media`.
+fn button_of(media: &MediaVm) -> Option<Button> {
+    let icon = media.button()?.path();
+    let loaded = media.loading;
+    Some(Button { icon, loaded })
+}
 
 /// One picture, and what to do where it is.
 struct Shown<'a> {
@@ -238,7 +249,6 @@ impl TelegramApp {
         let behind = (!tile.place.covers).then(|| small.map(img));
         let whole = self.media_picture(media, tile.place.size, tile.place.covers);
         let round = media.kind == MediaKind::VideoNote;
-        let video = round || media.kind == MediaKind::Video;
         let length = media.length.clone().filter(|_| !round);
         let shown = photo(Photo {
             picture: whole,
@@ -246,7 +256,7 @@ impl TelegramApp {
             size: [px(width), px(height)],
             pixels: media.pixels,
             corners: tile.corners,
-            play: video.then(|| Icon::Play.path()),
+            button: button_of(media),
             length: length.map(Into::into),
             time: tile.time,
         });

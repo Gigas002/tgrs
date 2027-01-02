@@ -1,6 +1,7 @@
 use tgrs_app::{bridge::BackendCommand, session::Action};
 use tgrs_client::model::{
-    Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Sound, TdMessageSender, TextSpan,
+    FileProgress, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Sound,
+    TdMessageSender, TextSpan, TransferPurpose,
 };
 use xilem::masonry::kurbo::Rect;
 
@@ -140,4 +141,55 @@ fn a_voice_message_is_as_wide_as_its_bars() {
     let row = window.as_wide_as(55.0 + 299.0).unwrap();
     let note = window.place("00:12, 1.2 MB").unwrap();
     assert_eq!((note.x0, note.y0), (row.x0 + 55.0, row.y0 + 26.0));
+}
+
+/// The numbers are those of `msgFileRadialLine` and `historyAudioRadialLine` in `chat.style`.
+#[test]
+fn a_ring_shows_how_much_of_a_file_is_loaded_and_a_press_stops_that() {
+    let loading = |theme: &str, kind: MediaKind| {
+        let message = sent(Media {
+            kind,
+            file_name: "report.pdf".to_owned(),
+            ..Media::default()
+        });
+        let media = message.media().cloned().unwrap();
+        let mut window = Window::showing(theme, message);
+        let store = &window.state.session.store;
+        store.start_transfer(&media, TransferPurpose::Open);
+        store.apply_file_progress(&FileProgress {
+            file_id: 90,
+            downloaded_size: 650_000,
+            size: 1_300_000,
+            expected_size: 1_300_000,
+            local_path: String::new(),
+            is_downloading_completed: false,
+        });
+        window.act(Action::MessageRelease);
+        window.asked();
+        window
+    };
+    let mut window = loading(TDESKTOP, MediaKind::Document);
+    let (left, bottom) = CORNER;
+    let (left, top) = (left + 12.0, bottom - 8.0 - 44.0);
+    // What is in a circle that begins there
+    let turns = |window: &mut Window, x: f64, y: f64, size: f64| {
+        let corner = (left + x, top + y);
+        let place = Rect::from_origin_size(corner, (size, size));
+        let before = window.row(place);
+        window.waits(500);
+        window.row(place) != before
+    };
+    assert!(turns(&mut window, 0.0, 0.0, 44.0));
+    assert!(window.place("0.6 / 1.2 MB").is_some());
+    window.clicks("report.pdf");
+    assert_eq!(window.asked(), [BackendCommand::CancelTransfer(90)]);
+
+    // A song can be played meanwhile: the ring is in the smaller circle
+    let mut window = loading(TDESKTOP, MediaKind::Audio);
+    assert!(!turns(&mut window, 0.0, 0.0, 44.0));
+    assert!(turns(&mut window, 28.0, 28.0, 20.0));
+
+    let mut window = loading("", MediaKind::Document);
+    window.clicks("File · report.pdf (1.2 MiB)");
+    assert_eq!(window.asked(), [BackendCommand::OpenMedia(90)]);
 }

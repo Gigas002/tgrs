@@ -1,5 +1,8 @@
-//! Something is being waited for, and nobody knows how long.
+//! Something is being waited for, and nobody knows how long; or how much of it is there.
 
+mod loaded;
+
+pub use loaded::loaded;
 use xilem::{
     AnyWidgetView, Color, WidgetView,
     masonry::{

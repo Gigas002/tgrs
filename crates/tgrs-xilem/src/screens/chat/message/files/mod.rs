@@ -106,13 +106,14 @@ fn one(
     let [square, _] = PICTURE_CORNERS;
     let shown = File {
         icon: shown.icon.path(),
-        badge: shown.to_download.then(|| Icon::DownloadArrow.path()),
+        badge: shown.badge.map(Icon::path),
         picture: small_picture(s, media),
+        loaded: media.loading,
         name,
         note: shown.note.clone(),
         press: shown.press,
         corners: [round(0, over), square, square, round(3, under)],
-        here: shown.icon != Icon::DownloadArrow,
+        here: shown.here,
         outgoing: m.outgoing,
         margins: [
             margin(over, sizes.file_top, sizes),

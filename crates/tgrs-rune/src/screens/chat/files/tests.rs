@@ -1,6 +1,7 @@
-use tgrs_app::bridge::BackendCommand;
+use tgrs_app::bridge::{BackendCommand, BackendEvent};
 use tgrs_core::model::{
-    Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Sound, TdMessageSender, TextSpan,
+    FileProgress, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Sound,
+    TdMessageSender, TextSpan, TransferPurpose,
 };
 
 use crate::app::test_support::DemoApp;
@@ -162,4 +163,66 @@ fn a_voice_message_is_as_wide_as_its_bars() {
     assert_eq!(app.rect_of("file-90")[2], 55.0 + 299.0);
     app.shows(&["00:12, 1.2 MB"]);
     app.hides("Voice message");
+}
+
+/// The numbers are those of `msgFileRadialLine` and `historyAudioRadialLine` in `chat.style`.
+#[test]
+fn a_ring_shows_how_much_of_a_file_is_loaded_and_a_press_stops_that() {
+    let loading = |theme: &str, kind: MediaKind| {
+        let media = Media {
+            kind,
+            file_name: "report.pdf".to_owned(),
+            ..Media::default()
+        };
+        let messages = sent(media);
+        let media = messages[0].media().cloned().unwrap();
+        let mut app = DemoApp::showing(theme, messages);
+        let store = &app.runtime.state.session.store;
+        store.start_transfer(&media, TransferPurpose::Open);
+        store.apply_file_progress(&FileProgress {
+            file_id: 90,
+            downloaded_size: 650_000,
+            size: 1_300_000,
+            expected_size: 1_300_000,
+            local_path: String::new(),
+            is_downloading_completed: false,
+        });
+        app.backend_says(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        });
+        app
+    };
+    // The middle of each and how wide it is: as it turns, its box is up to half as large again
+    let rings = |app: &DemoApp| {
+        let elements = app.runtime.elements().into_iter();
+        let rings = elements.filter(|element| element.role == "progressbar");
+        let middle = |[x, y, width, height]: [f32; 4]| [x + width / 2.0, y + height / 2.0, width];
+        rings.map(|ring| middle(ring.rect)).collect::<Vec<_>>()
+    };
+    let is_at = |rings: Vec<[f32; 3]>, [x, y]: [f32; 2], size: f32| {
+        let [[left, top, width]] = rings[..] else {
+            panic!("{rings:?}");
+        };
+        assert!((left - x).abs() < 0.1 && (top - y).abs() < 0.1, "{rings:?}");
+        assert!((size - 0.1..size * 1.5).contains(&width), "{rings:?}");
+    };
+    let mut app = loading("base = 'tdesktop'", MediaKind::Document);
+    let [x, y, ..] = app.rect_of("file-90");
+    is_at(rings(&app), [x + 22.0, y + 22.0], 41.0);
+    app.shows(&["0.6 / 1.2 MB"]);
+    app.sent();
+    app.click("report.pdf");
+    assert_eq!(app.sent(), [BackendCommand::CancelTransfer(90)]);
+
+    // A song can be played meanwhile: the ring is in the smaller circle
+    let app = loading("base = 'tdesktop'", MediaKind::Audio);
+    let [x, y, ..] = app.rect_of("file-90");
+    is_at(rings(&app), [x + 38.0, y + 38.0], 18.0);
+
+    let mut app = loading("", MediaKind::Document);
+    assert_eq!(rings(&app).len(), 0);
+    app.sent();
+    app.click("File · report.pdf (1.2 MiB)");
+    assert_eq!(app.sent(), [BackendCommand::OpenMedia(90)]);
 }

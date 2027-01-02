@@ -582,6 +582,9 @@
 # circle (a round button, and beside it their name or their waveform, with the colors and sizes
 # file.*).
 # files = "strip"
+# Where it is seen how much of a file or a picture is loaded: list, in the list of downloads, or
+# ring, in its message, too: in numbers, and by a ring around a cross. A press stops it then.
+# loading = "list"
 # What has no bubble: stickers (180 large at most, with the time under them) or floating (those as
 # large as sticker.size, round video messages of roundVideo.size and messages that are one to three
 # emoji, of largeEmoji.*, with the time at their corner).

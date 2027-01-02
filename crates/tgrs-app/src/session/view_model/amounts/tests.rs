@@ -20,3 +20,20 @@ fn a_size_is_written_with_one_of_two_names_for_the_same_unit() {
     assert_eq!(both(1536 * MEGA), ["1.5 GiB", "1536.0 MB"]);
     assert_eq!(size(i64::MAX, Amounts::Long), "8796093022207.9 MB");
 }
+
+#[test]
+fn what_is_loaded_has_the_unit_of_the_whole() {
+    let both =
+        |bytes, total| [Amounts::Short, Amounts::Long].map(|amounts| loaded(bytes, total, amounts));
+    assert_eq!(
+        both(MEGA / 2, 3 * MEGA / 2),
+        ["512.0 KiB / 1.5 MiB", "0.5 / 1.5 MB"]
+    );
+    assert_eq!(
+        both(1536, 300 * KILO),
+        ["1.5 KiB / 300.0 KiB", "1 / 300 KB"]
+    );
+    assert_eq!(both(10, 900), ["10 B / 900 B", "10 / 900 B"]);
+    // Nobody knows how much it is
+    assert_eq!(both(1536, 0), ["1.5 KiB", "1.5 KB"]);
+}
