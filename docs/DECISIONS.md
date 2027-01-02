@@ -1282,3 +1282,9 @@ last message times 2^32, and for a pinned chat a time that no message has.
 message, one with a new message 2^32 times that, and a pinned one 2^40, so every new message went
 over the pinned chats, and after a start the chats of the last time over those of today.
 **Price**: a place that an older version saved is counted anew when it is read from the database.
+
+## 2027-01-03 The pictures of emoji fonts are read by `image`
+
+**Decision** (the user's): `tgrs-xilem` has no `png` of its own any more; `image`, which reads all
+other pictures there, reads those in fonts too.
+**Price**: `image` is in a build without `media-preview` as well.

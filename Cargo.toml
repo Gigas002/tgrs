@@ -121,7 +121,6 @@ keyring = { git = "https://github.com/open-source-cooperative/keyring-rs", rev =
 ] }
 notify-rust = "4"
 nucleo-matcher = "0.3"
-png = "0.18"
 qrcode = { version = "0.15", default-features = false }
 ratatui = "0.30"
 ratatui-explorer = "0.3"

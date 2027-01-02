@@ -10268,7 +10268,6 @@ dependencies = [
  "imaging_wgpu",
  "masonry",
  "masonry_winit",
- "png",
  "skrifa 0.50.0",
  "tempfile",
  "tgrs-app",

@@ -1,8 +1,7 @@
 //! The pictures in fonts.
 
-use std::{collections::HashMap, io::Cursor, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
-use png::{ColorType, Decoder, Transformations};
 use skrifa::{
     FontRef, GlyphId, MetadataProvider,
     bitmap::{BitmapData, BitmapGlyph, Origin},
@@ -141,31 +140,17 @@ struct Pixels {
 
 /// The picture in a PNG `file`.
 fn decoded(file: &[u8]) -> Option<Pixels> {
-    let mut decoder = Decoder::new(Cursor::new(file));
-    decoder.set_transformations(Transformations::normalize_to_color8() | Transformations::ALPHA);
-    let mut reader = decoder.read_info().ok()?;
-    let mut data = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut data).ok()?;
-    data.truncate(info.buffer_size());
+    let picture = image::load_from_memory_with_format(file, image::ImageFormat::Png);
+    let picture = picture.ok()?.into_rgba8();
     let times = |color: u8, alpha: u8| {
         let color = u16::from(color) * u16::from(alpha);
         (color / 255) as u8
     };
-    let premultiplied = |[r, g, b, a]: [u8; 4]| [times(r, a), times(g, a), times(b, a), a];
-    let all = match info.color_type {
-        ColorType::Rgba => {
-            let pixels = data.as_chunks().0.iter().copied();
-            pixels.map(premultiplied).collect()
-        }
-        ColorType::GrayscaleAlpha => {
-            let pixels = data.as_chunks().0.iter().map(|&[l, a]| [l, l, l, a]);
-            pixels.map(premultiplied).collect()
-        }
-        _ => return None,
-    };
+    let pixels = picture.as_raw().as_chunks().0.iter();
+    let pixels = pixels.map(|&[r, g, b, a]| [times(r, a), times(g, a), times(b, a), a]);
     Some(Pixels {
-        all,
-        width: info.width as usize,
+        all: pixels.collect(),
+        width: picture.width() as usize,
     })
 }
 
