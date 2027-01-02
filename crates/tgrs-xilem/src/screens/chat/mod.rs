@@ -7,8 +7,8 @@ use tgrs_app::{
         Action, Input, Open,
         view_model::{
             chat::{
-                ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm,
-                SelectionButtonVm, SelectionOp, SponsoredVm, no_chat,
+                ChatVm, CornerFace, PinnedStripVm, RowVm, SelectionBarVm, SelectionButtonVm,
+                SelectionOp, SponsoredVm, no_chat, sliding::Sliding,
             },
             layout::ToastAt,
         },
@@ -25,8 +25,10 @@ use tgrs_xilem_ui::{
     atoms::{
         badge::badge,
         button::{svg_icon_button, text_button},
+        clipped::clipped,
         date_pill::date_pill,
         divider::{h_divider, separator},
+        frames::frames,
         label::{heading_label, label, muted_label},
         picture::{self, Fit},
         scrolled::scrolled,
@@ -70,7 +72,9 @@ mod message;
 use message::message_row;
 
 pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
-    let Some(vm) = state.session.chat_vm(state.at_bottom) else {
+    let vm = state.session.chat_vm(state.at_bottom);
+    state.follow_chat(vm.as_ref());
+    let Some(vm) = vm else {
         let hint = flex_col((
             date_pill(no_chat(), theme),
             muted_label(t!("gui-config-hint").to_owned(), theme),
@@ -97,18 +101,18 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     };
     let ChatVm {
         header: h,
-        selection,
         pinned,
-        corner,
         is_group,
+        ..
     } = vm;
     let chat_id = h.chat_id;
     let sizes = theme.spacing;
 
-    let header: Any = if let Some(selection) = selection {
+    let selected = state.sliding.bar().map(|(bar, over)| {
         let look = state.settings.theme.chat.selection_bar;
-        selection_bar(&selection, look, theme)
-    } else {
+        (selection_bar(bar, look, theme), over)
+    });
+    let header = |state: &AppState| {
         let (left, right) = buttons(state, Panel::Header, theme);
         let color = if h.subtitle_active {
             theme.palette.accent_text
@@ -127,6 +131,14 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
                 ..Padding::ZERO
             })
             .boxed()
+    };
+    let header = match selected {
+        Some((selected, over)) if over > 0.0 => {
+            let high = state.settings.theme.panels.get(Panel::Header).size;
+            making_way(selected, header(state), f64::from(high), f64::from(over))
+        }
+        Some((selected, _)) => selected,
+        None => header(state),
     };
 
     let pinned_strip = pinned.map(|pinned| pinned_strip(&pinned, theme).boxed());
@@ -205,6 +217,8 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
     let notice = status_toast(state, ToastAt::Messages, theme);
     let notice = notice.alignment(UnitPoint::BOTTOM);
     let look = state.settings.theme.chat.corner_buttons;
+    let corner_buttons = corner_buttons(&state.sliding, look, theme);
+    let moving = frames(state.sliding.is_moving(), AppState::frame_passed);
     let messages = zstack((
         background(state),
         super::decorations(
@@ -218,7 +232,8 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
             theme::decorations::Target::Chat,
             theme::decorations::Layer::Above,
         ),
-        corner_buttons(&corner, look, theme),
+        corner_buttons,
+        moving,
         lines,
         notice,
     ))
@@ -228,6 +243,16 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         .cross_axis_alignment(CrossAxisAlignment::Stretch)
         .gap(Length::ZERO)
         .boxed()
+}
+
+/// What is in a bar that is `high` while `above` comes into it from over it or goes there: that is
+/// `over` its place, of the height. `under` is right under that.
+fn making_way(above: Any, under: Any, high: f64, over: f64) -> Any {
+    let moved = |view: Any, by: f64| {
+        let inside = sized_box(view).dims((Dim::Stretch, Length::px(high)));
+        transformed(inside).translate((0.0, high * by))
+    };
+    clipped(zstack((moved(under, 1.0 - over), moved(above, -over)))).boxed()
 }
 
 /// What can be done with the selected messages.
@@ -265,15 +290,14 @@ fn selection_bar(vm: &SelectionBarVm, look: SelectionBar, theme: Theme) -> Any {
 /// The buttons over the corner of the messages, as `look` says: unread reactions, unread mentions,
 /// and down/return.
 fn corner_buttons(
-    vm: &CornerVm,
+    vm: &Sliding,
     look: CornerButtons,
     theme: Theme,
 ) -> Vec<impl WidgetView<AppState> + use<>> {
     let sizes = theme.spacing;
-    let buttons = vm.buttons(look).into_iter().zip(0_u8..);
     // Moved, for space around them would take the clicks on the messages; a box around what is
     // moved would stay where that was, and take those there
-    let shown = buttons.map(|(vm, at)| {
+    let shown = vm.corner().into_iter().map(|(vm, place)| {
         let button = CornerButton {
             face: match vm.face {
                 CornerFace::Sign(sign) => corner_button::CornerFace::Sign(sign),
@@ -283,10 +307,17 @@ fn corner_buttons(
             count: vm.count,
             count_on_top: look == CornerButtons::Icons,
         };
+        let from_below = matches!(vm.action, Action::ScrollDownOrReturn(_));
         let button = corner_button(button, theme, act(vm.action));
-        let above = f64::from(at) * (sizes.corner_button + sizes.corner_gap);
-        let up = sizes.corner_bottom + above;
-        transformed(button).translate((-sizes.corner_right, -up))
+        let (size, left) = (sizes.corner_button, f64::from(place.left));
+        let (right, bottom) = (sizes.corner_right, sizes.corner_bottom);
+        let above = f64::from(place.below) * (size + sizes.corner_gap);
+        let (beside, under) = if from_below {
+            (0.0, (size + bottom) * left)
+        } else {
+            ((size + right) * left, 0.0)
+        };
+        transformed(button).translate((beside - right, under - bottom - above))
     });
     shown.collect()
 }

@@ -12,7 +12,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::Sender,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use tgrs_app::{
@@ -23,10 +23,13 @@ use tgrs_app::{
         Action, Input, Menu, Part, Session, SessionConfig, SystemClock,
         shortcuts::{ComposerKey, apply_composer_format, format_all},
         timeline::{TimelineChange, TimelineScroll},
-        view_model::chat_list::ChatListVm,
+        view_model::{
+            chat::{ChatVm, sliding::Sliding},
+            chat_list::ChatListVm,
+        },
     },
     settings::SharedSettings,
-    theme::watch::Change,
+    theme::{motion::Chat, watch::Change},
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::{
@@ -230,6 +233,10 @@ pub struct AppState {
     pub connection_pointed: bool,
     /// The pages of signing in that turn.
     pub turned: Turned,
+    /// What is only there at times in the open chat.
+    pub sliding: Sliding,
+    /// The time by the frames in which something of that moved.
+    frame: Instant,
     /// The message under the pointer, if something of that is seen only then.
     pub pointed: Option<i64>,
     /// Where the fonts of a theme go.
@@ -309,6 +316,8 @@ impl AppState {
             code_at: 0,
             connection_pointed: false,
             turned: Turned::default(),
+            sliding: Sliding::default(),
+            frame: Instant::now(),
             pointed: None,
             fonts,
             tx,
@@ -571,6 +580,19 @@ impl AppState {
         let still = !self.seen.is_active() || self.theme.motion.still;
         self.moving
             .pause(still || self.session.is_chat_covered(), still);
+    }
+
+    /// The open chat is about to be drawn as `vm` says: what has come or gone in it may slide.
+    pub fn follow_chat(&mut self, vm: Option<&ChatVm>) {
+        let theme = &self.settings.theme;
+        let slides = theme.motion.chat == Chat::Slide && !self.theme.motion.still;
+        let look = theme.chat.corner_buttons;
+        self.sliding.follow(vm, look, self.frame, slides);
+    }
+
+    /// Something slides, and this much time has passed since the last frame.
+    pub fn frame_passed(&mut self, time: Duration) {
+        self.frame += time;
     }
 
     /// Plays a moving decoration image via [`Stage`] and returns a [`Shown`] stream.

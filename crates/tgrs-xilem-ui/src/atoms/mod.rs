@@ -3,10 +3,12 @@
 pub mod avatar;
 pub mod badge;
 pub mod button;
+pub mod clipped;
 pub mod date_pill;
 pub mod divider;
 pub mod dot;
 mod dust;
+pub mod frames;
 pub mod label;
 pub mod line;
 pub mod message_text;

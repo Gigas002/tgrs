@@ -606,7 +606,7 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.12 A box over the window asks before something is deleted, left or pinned.
 - [x] 35.13 `[motion] chat`: the bar for selected messages, their marks and the buttons over the
   corner slide in Rune and GPUI.
-- [ ] 35.14 The same in Xilem.
+- [x] 35.14 The same in Xilem.
 
 ### M36. Theme extras: `[[decorations]]`, `[icons] dir`, and opt-in `[sounds]` (`feat/m9-ui-parity`)
 

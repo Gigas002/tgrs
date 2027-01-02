@@ -7,7 +7,7 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{flex_row, sized_box, zstack},
+    view::{flex_row, sized_box, transformed, zstack},
 };
 
 use crate::{
@@ -19,11 +19,16 @@ use crate::{
     tokens::{Face, Theme, sides},
 };
 
+/// How far beside its place a mark comes from.
+const BESIDE: f64 = 15.0;
+
 /// The mark at the right of a message, whose bubble ends `above` the bottom of what this is put
-/// in the corner of: with the SVG `picked` in it if it is selected.
+/// in the corner of: with the SVG `picked` in it if it is selected. So much `part` of it has come,
+/// from 0 to 1.
 pub fn check<State: 'static>(
     picked: Option<&'static str>,
     above: f64,
+    part: f64,
     theme: &Theme,
 ) -> impl WidgetView<State> + use<State> {
     let (palette, sizes) = (&theme.palette, &theme.spacing);
@@ -34,18 +39,21 @@ pub fn check<State: 'static>(
         Some(_) => palette.check_on,
         None => palette.check_bg,
     };
-    let mark = picked.map(|path| svg_icon(path, palette.check_mark, size));
+    // Masonry cannot make what has children translucent
+    let seen = |color: Color| color.multiply_alpha(part as f32);
+    let mark = picked.map(|path| svg_icon(path, seen(palette.check_mark), size));
     let circle = zstack((mark,))
         .alignment(UnitPoint::CENTER)
-        .background_color(behind)
-        .border(palette.check_line, Length::px(line))
+        .background_color(seen(behind))
+        .border(seen(palette.check_line), Length::px(line))
         .corner_radius(Length::px(whole / 2.0))
         .dims((Length::px(whole), Length::px(whole)));
-    sized_box(circle).padding(Padding {
+    let place = sized_box(circle).padding(Padding {
         right: Length::px(sizes.check_right - out),
         bottom: Length::px(sizes.check_bottom - out + above),
         ..Padding::ZERO
-    })
+    });
+    transformed(place).translate((BESIDE * (1.0 - part), 0.0))
 }
 
 /// The font of the buttons.

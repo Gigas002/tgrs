@@ -13,6 +13,8 @@ use crate::test_support::Window;
 /// The first message she wrote.
 const HERS: i64 = 1;
 const THEME: &str = "base = \"tdesktop\"";
+/// In so many milliseconds, what comes and goes with it is where it goes.
+const SLID: u64 = 250;
 /// Where the chat begins with it.
 const LEFT: f64 = 300.0;
 
@@ -211,6 +213,7 @@ fn mentioned(theme: &str) -> Window {
         sidebar: false,
         timeline: true,
     }));
+    window.waits(SLID);
     window.asked();
     window
 }
@@ -295,7 +298,10 @@ fn marks(window: &Window) -> Vec<Rect> {
 /// `msgSelectionBottomSkip` in Telegram Desktop's `chat.style`.
 #[test]
 fn a_theme_marks_the_messages_that_are_selected() {
-    let select = |window: &mut Window| window.act(Action::ToggleSelect(4));
+    let select = |window: &mut Window| {
+        window.act(Action::ToggleSelect(4));
+        window.waits(SLID);
+    };
     let own = |window: &Window| {
         let mut texts = window.texts().into_iter();
         texts.find(|(says, _)| says == "ok").unwrap().1.x0
@@ -327,6 +333,103 @@ fn a_theme_marks_the_messages_that_are_selected() {
     assert_eq!((marks(&window), own(&window)), (Vec::new(), before));
 }
 
+/// Where the words of the selection's bar are, those of the header, the newest mark and the
+/// user's own message: how far down or to the right.
+fn sliding(window: &Window) -> [Option<f64>; 4] {
+    let mut texts = window.texts().into_iter();
+    let own = texts.find(|(says, _)| says == "ok").unwrap().1.x0;
+    let down = |text: &str| window.place(text).map(|place| place.y0);
+    let mark = marks(window).first().map(|place| place.x0);
+    [down("CANCEL"), down("online"), mark, Some(own)]
+}
+
+#[test]
+fn a_theme_slides_what_is_only_there_at_times() {
+    let mut window = themed("base = 'tdesktop'\n[motion]\nchat = 'plain'");
+    let [_, header, _, own] = sliding(&window);
+    window.act(Action::ToggleSelect(4));
+    let there = sliding(&window);
+    assert!(there[0].is_some() && there[1].is_none(), "{there:?}");
+
+    let mut window = themed(THEME);
+    window.act(Action::ToggleSelect(4));
+    let bar = there[0].unwrap();
+    let began = [Some(bar - 54.0), header, there[2].map(|x| x + 15.0), own];
+    assert_eq!(sliding(&window), began);
+    // All of it is on its way, and the header is right under the bar
+    let between = |now: [Option<f64>; 4]| {
+        let [Some(over), Some(under), Some(mark), Some(own)] = now else {
+            panic!("{now:?}");
+        };
+        let (way, aside) = (bar - over, mark - there[2].unwrap());
+        assert!(0.0 < way && way < 54.0, "{now:?}");
+        assert!((header.unwrap() + 54.0 - way - under).abs() < 0.01);
+        assert!(0.0 < aside && aside < 15.0, "{now:?}");
+        assert!(there[3].unwrap() < own && own < began[3].unwrap());
+    };
+    window.waits(60);
+    between(sliding(&window));
+    window.waits(SLID);
+    assert_eq!(sliding(&window), there);
+
+    window.clicks("CANCEL");
+    window.waits(60);
+    between(sliding(&window));
+    window.waits(SLID);
+    assert_eq!(sliding(&window), [None, header, None, own]);
+}
+
+#[test]
+fn a_theme_slides_the_buttons_over_the_corner() {
+    let buttons = |window: &Window| {
+        let buttons = window.buttons().into_iter();
+        let mut round: Vec<_> = buttons
+            .filter(|at| (at.width(), at.height()) == (42.0, 42.0) && at.y0 > 400.0)
+            .map(|at| (at.x0, at.y0))
+            .collect();
+        round.sort_by(|a, b| b.1.total_cmp(&a.1));
+        round
+    };
+    let mut window = mentioned(THEME);
+    let [mention, reaction] = buttons(&window)[..] else {
+        panic!("{:?}", buttons(&window))
+    };
+    window.state.at_bottom = false;
+    window.act(Action::SetComposerText(String::new()));
+    // It comes from below, out of sight, and they make way for it
+    let began = [(mention.0, mention.1 + 42.0 + 15.0), mention, reaction];
+    assert_eq!(buttons(&window), began);
+    window.waits(60);
+    let [down, above, highest] = buttons(&window)[..] else {
+        panic!("{:?}", buttons(&window))
+    };
+    assert!(mention.1 < down.1 && down.1 < began[0].1, "{down:?}");
+    assert!(
+        reaction.1 < above.1 && above.1 < mention.1,
+        "{above:?} {mention:?}"
+    );
+    assert!((above.1 - highest.1 - 66.0).abs() < 0.01);
+    window.waits(SLID);
+    let there = [mention, reaction, (reaction.0, reaction.1 - 66.0)];
+    assert_eq!(buttons(&window), there);
+
+    // The others go to the side
+    let store = &window.state.session.store;
+    let mut chats = store.chats();
+    chats.get_mut(&101).unwrap().unread_mention_count = 0;
+    drop(chats);
+    window.act(Action::SetComposerText(String::new()));
+    window.waits(60);
+    let [down, leaves, highest] = buttons(&window)[..] else {
+        panic!("{:?}", buttons(&window))
+    };
+    assert_eq!((down, leaves.1), (there[0], there[1].1));
+    assert!(there[1].0 < leaves.0 && leaves.0 < 1280.0, "{leaves:?}");
+    assert!(there[2].1 < highest.1 && highest.1 < there[1].1);
+    window.waits(SLID);
+    assert_eq!(buttons(&window), there[..2]);
+}
+
 #[cfg(feature = "bot-keyboards")]
 #[test]
 fn the_mark_is_beside_the_bubble_and_not_beside_its_buttons() {
@@ -350,6 +453,7 @@ fn the_mark_is_beside_the_bubble_and_not_beside_its_buttons() {
 fn a_theme_says_what_the_buttons_for_selected_messages_look_like() {
     let mut window = themed(THEME);
     window.act(Action::ToggleSelect(4));
+    window.waits(SLID);
     let says = |text: &str| window.place(text).unwrap();
     let (forward, delete, cancel) = (says("FORWARD"), says("DELETE"), says("CANCEL"));
     assert_eq!(forward.x0, LEFT + 10.0 + 17.0);

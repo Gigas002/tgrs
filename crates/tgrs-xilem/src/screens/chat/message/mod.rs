@@ -173,7 +173,7 @@ pub(super) fn message_row(
     let widest = s.chat_width - near - far - beside;
     let chat = &s.settings.theme.chat;
     let selection = chat.selection;
-    let picked = m.check(selection);
+    let (picked, marks) = (s.sliding.check(m, selection), f64::from(s.sliding.marks()));
     let tail = chat.bubble_tails.then_some(match chat.tail_shape {
         TailShape::Corner => Tail::Corner,
         TailShape::Curve => Tail::Curve,
@@ -224,7 +224,7 @@ pub(super) fn message_row(
     let under = 0.0;
     let (place, left, right) = if m.outgoing {
         // The user's own messages make room for the marks
-        let aside = picked.map_or(0.0, |_| (sizes.check_room - near).max(0.0));
+        let aside = picked.map_or(0.0, |_| (sizes.check_room - near).max(0.0) * marks);
         (Place::End, far - aside, near + aside)
     } else {
         (Place::Start, near, far)
@@ -247,7 +247,7 @@ pub(super) fn message_row(
         .width(Dim::Stretch);
     let check = picked.map(|picked| {
         let icon = picked.then(|| Icon::Picked.path());
-        let check = check(icon, sizes.message_gap_below + under, &theme);
+        let check = check(icon, sizes.message_gap_below + under, marks, &theme);
         check.alignment(UnitPoint::BOTTOM_RIGHT)
     });
     let row = zstack((row, check));
