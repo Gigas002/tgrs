@@ -14,7 +14,7 @@ fn a_theme_measures_the_menus() {
     let entry = |at: f32| [x, y + 5.0 + 34.0 * at, width, 34.0];
     assert_eq!(app.rect_of("entry 0"), entry(0.0));
     assert_eq!(app.rect_of("entry 3"), entry(3.0));
-    assert_eq!(app.rect("Mute notifications")[0], x + 54.0);
+    assert_eq!(app.rect("Mark as")[0], x + 54.0);
 }
 
 /// The numbers are those of `reactStrip…` and `AdjustMenuGeometryForSelector`.
