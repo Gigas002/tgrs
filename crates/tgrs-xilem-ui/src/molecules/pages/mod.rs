@@ -292,6 +292,8 @@ where
         ctx.with_id(CHILD, |ctx| {
             self.child.teardown(view_state, ctx, child.downcast());
         });
+        drop(child);
+        ctx.teardown_action_source(element);
     }
 
     fn message(

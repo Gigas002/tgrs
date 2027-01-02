@@ -743,6 +743,7 @@ where
             clouds.abort();
         }
         self.teardown_end(state, ctx, &mut element);
+        ctx.teardown_action_source(element);
     }
 
     fn message(

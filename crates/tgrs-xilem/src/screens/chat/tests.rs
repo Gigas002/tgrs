@@ -39,6 +39,18 @@ fn buttons(window: &Window, top: f64, bottom: f64) -> Vec<f64> {
 
 /// The numbers are those of Telegram Desktop's `info.style` and `chat.style`.
 #[test]
+fn nothing_is_kept_of_what_is_gone() {
+    let mut window = themed(THEME);
+    window.asks_for_menu_of("Hey! Testing");
+    let heard = window.heard();
+    window.escapes();
+    window.clicks("UI Design Notes");
+    let (gone, kept) = window.gone(&heard);
+    assert!(gone > 0);
+    assert_eq!(kept, 0, "of {gone}");
+}
+
+#[test]
 fn a_theme_measures_the_header_and_the_composer() {
     let window = themed(THEME);
     assert_eq!(window.place("online").unwrap().x0, LEFT + 17.0);

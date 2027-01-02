@@ -41,7 +41,7 @@ use xilem::{
     dpi::LogicalSize,
     masonry::{
         core::{
-            CursorIcon, PointerButton, TextEvent, Widget, WidgetRef,
+            CursorIcon, PointerButton, TextEvent, Widget, WidgetId, WidgetRef,
             keyboard::{Key, NamedKey},
         },
         kurbo::{Point, Rect, Vec2},
@@ -523,6 +523,26 @@ impl Window {
             }
         }
         go(&self.harness.root_widget().as_dyn(), look);
+    }
+
+    /// What the app hears of.
+    pub(crate) fn heard(&self) -> Vec<WidgetId> {
+        let mut heard = Vec::new();
+        self.each(&mut |widget| {
+            heard.extend(Some(widget.id()).filter(|id| self.ctx.get_id_path(*id).is_some()));
+        });
+        heard
+    }
+
+    /// How many of `widgets` are gone, and how many of those the app would still hear of.
+    pub(crate) fn gone(&self, widgets: &[WidgetId]) -> (usize, usize) {
+        let gone = widgets
+            .iter()
+            .filter(|id| self.harness.try_get_widget_with_id(**id).is_none());
+        let heard = gone
+            .clone()
+            .filter(|id| self.ctx.get_id_path(**id).is_some());
+        (gone.count(), heard.count())
     }
 
     /// Where the first thing is that says `text`, alone or in more.
