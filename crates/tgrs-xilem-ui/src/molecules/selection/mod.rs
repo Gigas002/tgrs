@@ -89,6 +89,7 @@ pub fn selection_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'stati
         colors: [palette.button, palette.button_hover],
         corners: [left, right, right, left],
         bar: None,
+        ripple: theme.ripple(palette.button_ripple),
     };
     pressable(
         high(inside, sizes.selection_padding, theme),
@@ -108,6 +109,7 @@ pub fn selection_cancel<State: 'static, F: Fn(&mut State) + Send + Sync + 'stati
         colors: [Color::TRANSPARENT, palette.surface_hover],
         corners: [sizes.selection_radius; 4],
         bar: None,
+        ripple: theme.ripple(palette.dialog_ripple),
     };
     let label = line(label, face(theme), palette.accent_text);
     pressable(

@@ -6,6 +6,7 @@ use crate::{
     atoms::{
         button::pressable,
         label::{paragraph, strong, strong_line},
+        ripple::{ripple, ripple_at},
     },
     icons::icon,
     tokens::{NightPalette as P, Size, Typeface},
@@ -101,28 +102,41 @@ pub fn checkbox(label: impl Into<String>, mark: Option<&'static str>) -> El {
         None => square.border(2.0, P::dialog_check()),
     };
     let label = paragraph(label, Typeface::scaled(14.0, SIZE), P::text_primary());
-    pressable(row().w_full().gap(12.0))
+    /// How far a wave goes over the square.
+    const AROUND: f32 = 8.0;
+    let wide = SIZE + 2.0 * AROUND;
+    let line = pressable(row().w_full().gap(12.0));
+    ripple_at(line, P::ripple(), [-AROUND; 2], wide)
         .child(square)
         .child(label.shrink())
 }
 
 /// A button of a [`dialog`], and of a page where Telegram Desktop has the same one.
 pub fn dialog_button(label: impl Into<String>) -> El {
-    quiet(label, P::accent_text(), P::dialog_hover())
+    quiet(
+        label,
+        P::accent_text(),
+        [P::dialog_hover(), P::dialog_ripple()],
+    )
 }
 
 /// A button of a [`question`] that destroys something.
 pub fn danger_button(label: impl Into<String>) -> El {
-    quiet(label, P::danger(), P::dialog_danger_hover())
+    quiet(
+        label,
+        P::danger(),
+        [P::dialog_danger_hover(), P::danger_ripple()],
+    )
 }
 
-/// A button saying `label` in `color`, filled with `hovered` only under the pointer.
-fn quiet(label: impl Into<String>, color: Color, hovered: Color) -> El {
+/// A button saying `label` in `color`, filled with `hovered` only under the pointer; a press makes
+/// a wave of the color after that.
+fn quiet(label: impl Into<String>, color: Color, [hovered, wave]: [Color; 2]) -> El {
     let label = strong(label, Typeface::scaled(14.0, 20.0), color);
-    pressable(row().h(34.0).px(15.0).radius(Size::radius()).center())
+    let button = pressable(row().h(34.0).px(15.0).radius(Size::radius()).center())
         .fill(hovered.alpha(0.0))
-        .hover_fill(hovered)
-        .child(label)
+        .hover_fill(hovered);
+    ripple(button, wave, Size::radius()).child(label)
 }
 
 /// `dialog` in the middle of the window, over all of it, which is darker behind it.

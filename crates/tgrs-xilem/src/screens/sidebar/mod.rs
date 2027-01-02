@@ -19,6 +19,7 @@ use tgrs_xilem_ui::{
         label::label,
         line::line,
         pointed::pointed,
+        push_button::button,
         scrolled::scrolled,
         text_box::text_box,
     },
@@ -37,7 +38,7 @@ use xilem::{
     },
     style::Style,
     view::{
-        FlexExt, ScrollDirection, ZStackExt, button, flex_col, flex_row, sized_box, transformed,
+        FlexExt, ScrollDirection, ZStackExt, flex_col, flex_row, sized_box, transformed,
         virtual_scroll, zstack,
     },
 };

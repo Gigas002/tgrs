@@ -7,7 +7,7 @@ use tgrs_app::theme::{
     controls::Control,
     fonts::Element,
     forms::Fields,
-    motion::{Notices, Spinner},
+    motion::{Notices, Press, Spinner},
 };
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
@@ -86,6 +86,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             still: false,
             breathing_spinner: theme.motion.spinner == Spinner::Breathing,
             fading_notices: theme.motion.notices == Notices::Fade,
+            rippling: theme.motion.press == Press::Ripple,
         },
         show_avatars: theme.chat.avatars,
         in_selected: false,

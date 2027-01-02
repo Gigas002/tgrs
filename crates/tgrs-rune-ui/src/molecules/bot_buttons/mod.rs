@@ -3,7 +3,7 @@
 use rune::{Color, El, col, el, row};
 
 use crate::{
-    atoms::{button::pressable, label::strong_line},
+    atoms::{button::pressable, label::strong_line, ripple::ripple_corners},
     icons::icon,
     tokens::{NightPalette as P, Size},
 };
@@ -38,8 +38,8 @@ struct Look {
     x: f32,
     text: f32,
     raised: f32,
-    /// Behind them, behind the one under the pointer, and of what they say.
-    colors: [Color; 3],
+    /// Behind them, behind the one under the pointer, of what they say and of the wave of a press.
+    colors: [Color; 4],
     /// How round the corners of all of them are, clockwise from the top left one.
     corners: [f32; 4],
 }
@@ -58,7 +58,12 @@ impl Under {
                 x: Size::bot_button_x(),
                 text: Size::service_text(),
                 raised: RAISED,
-                colors: [P::bot_button(), P::bot_button_hover(), P::bot_button_text()],
+                colors: [
+                    P::bot_button(),
+                    P::bot_button_hover(),
+                    P::bot_button_text(),
+                    P::bot_ripple(),
+                ],
                 corners: [small_corner(), small_corner(), right, left],
             },
             Self::Field => Look {
@@ -71,6 +76,7 @@ impl Under {
                     P::answer_button(),
                     P::answer_button_hover(),
                     P::answer_button_text(),
+                    P::answer_ripple(),
                 ],
                 corners: [Size::bubble_radius(); 4],
             },
@@ -101,7 +107,7 @@ pub fn bot_buttons(
     press: impl Fn(El, [usize; 2]) -> El,
 ) -> El {
     let look = under.look();
-    let [fill, hovered, color] = look.colors;
+    let [fill, hovered, color, wave] = look.colors;
     let shown = rows.iter().enumerate().map(|(at, buttons)| {
         let shown = buttons.iter().enumerate().map(|(nth, button)| {
             let [size, margin] = ICON;
@@ -115,14 +121,15 @@ pub fn bot_buttons(
                 .min_w(0.0)
                 .px(look.x)
                 .pb(look.raised * 2.0)
-                .center()
-                .child(words)
-                .children(mark);
+                .center();
+            let round = corners(look.corners, [at, nth], rows.len(), buttons.len());
             let shown = pressable(shown)
                 .label(button.label)
-                .corners(corners(look.corners, [at, nth], rows.len(), buttons.len()))
+                .corners(round)
                 .fill(fill)
                 .hover_fill(hovered);
+            let shown = ripple_corners(shown, wave, round);
+            let shown = shown.child(words).children(mark);
             press(shown, [at, nth]).key(format!("button-{at}-{nth}"))
         });
         let row = row().equal_columns(buttons.len()).gap(look.gap);

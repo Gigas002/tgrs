@@ -6,6 +6,7 @@ use crate::{
     atoms::{
         button::icon,
         label::{line, text},
+        ripple::ripple,
         switch::switch,
     },
     tokens::{NightPalette as P, Typeface},
@@ -111,6 +112,7 @@ pub fn option_row(id: impl Into<ElementId>, option: OptionRow, place: Place) -> 
         .gap(px(GAP))
         .cursor_pointer()
         .hover(|row| row.bg(P::surface_elevated()))
+        .children(ripple(P::ripple(), px(0.0)))
         .children(drawn)
         .child(line(option.label, letters, own(P::option_text())).flex_1())
         .children(value)

@@ -13,6 +13,7 @@ use tgrs_xilem_ui::{
     atoms::{
         button::dialog_button,
         label::{label, lettered},
+        push_button::button,
         scrolled::scrolled,
         text_box::Look,
     },
@@ -28,7 +29,7 @@ use xilem::{
         properties::{LineBreaking, Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, button, flex_col, flex_row, sized_box},
+    view::{FlexExt, flex_col, flex_row, sized_box},
 };
 
 use crate::{

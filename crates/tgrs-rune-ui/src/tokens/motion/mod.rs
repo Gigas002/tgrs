@@ -11,15 +11,20 @@ pub struct Motion {
     pub fading_notices: bool,
     /// What is only there at times in a chat slides to its place.
     pub sliding_chat: bool,
+    /// A press makes a wave.
+    pub rippling: bool,
 }
 
 thread_local! {
+    /// Nothing moves, whatever the theme asks for.
+    static STILL: Cell<bool> = const { Cell::new(false) };
     /// Rune builds what it draws on one thread.
     static MOTION: Cell<Motion> = const {
         Cell::new(Motion {
             breathing_spinner: false,
             fading_notices: false,
             sliding_chat: false,
+            rippling: false,
         })
     };
 }
@@ -33,5 +38,16 @@ impl Motion {
     /// What the theme asks for.
     pub fn get() -> Self {
         MOTION.get()
+    }
+
+    /// Whether the user wants less motion from now on. Rune heeds that itself, but for what
+    /// fades by a clock of its own.
+    pub fn keep_still(still: bool) {
+        STILL.set(still);
+    }
+
+    /// Whether the user wants less motion.
+    pub fn is_still() -> bool {
+        STILL.get()
     }
 }

@@ -5,7 +5,10 @@ use gpui::{
     prelude::*, px, svg,
 };
 
-use crate::tokens::{Control, NightPalette as P, Outlined, Size, faded};
+use crate::{
+    atoms::ripple::ripple,
+    tokens::{Control, NightPalette as P, Outlined, Size, faded},
+};
 
 #[cfg(test)]
 mod tests;
@@ -193,7 +196,13 @@ pub fn quote(
         .pr(Size::quote_right())
         .pt(Size::quote_top())
         .pb(Size::quote_bottom());
-    let quote = div().id(id).flex().rounded(radius);
+    let wave = match behind {
+        Behind::Plain => P::ripple(),
+        Behind::Bar => faded(bar, 0.12),
+        Behind::Panel => faded(bar, 0.06),
+    };
+    let waves = clickable.then(|| ripple(wave, radius)).flatten();
+    let quote = div().id(id).flex().rounded(radius).children(waves);
     let margin = Size::quote_margin();
     let (quote, hovered) = match behind {
         Behind::Plain => {

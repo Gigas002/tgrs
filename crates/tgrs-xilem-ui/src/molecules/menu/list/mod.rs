@@ -22,7 +22,10 @@ use xilem::{
 use super::MenuEntry;
 use crate::{
     arrange::whole_size,
-    atoms::line::{LineWidget, Part},
+    atoms::{
+        line::{LineWidget, Part},
+        ripple::{Ripple, Waves},
+    },
     icons::{DrawingWidget, colored},
     tokens::{Control, Face, Theme},
 };
@@ -287,6 +290,8 @@ struct Look {
     reaction_radius: f64,
     /// Behind the reaction that is pointed at.
     pointed: Color,
+    /// What a press makes in an entry.
+    ripple: Ripple,
 }
 
 impl Look {
@@ -310,6 +315,7 @@ impl Look {
             reached: style.hover.unwrap_or(palette.surface_elevated),
             reaction_radius: sizes.radius,
             pointed: palette.surface_elevated,
+            ripple: theme.ripple(palette.menu_ripple),
         }
     }
 }
@@ -352,6 +358,8 @@ pub(super) struct ListWidget {
     pointed: Option<Spot>,
     /// What it was over when its button went down.
     held: Option<Spot>,
+    /// What presses left in which entry.
+    waves: (usize, Waves),
 }
 
 impl ListWidget {
@@ -395,6 +403,7 @@ impl ListWidget {
             reached,
             pointed: None,
             held: None,
+            waves: (0, Waves::default()),
         }
     }
 
@@ -495,8 +504,22 @@ impl Widget for ListWidget {
         if let Update::HoveredChanged(false) = event {
             let before = self.pointed.take();
             self.grow(ctx, before, false);
+            self.waves.1.release();
+            ctx.request_anim_frame();
             ctx.request_paint_only();
         }
+    }
+
+    fn on_anim_frame(
+        &mut self,
+        ctx: &mut UpdateCtx<'_>,
+        _props: &mut PropertiesMut<'_>,
+        interval: u64,
+    ) {
+        if self.waves.1.pass(interval as f64 * 1e-9) {
+            ctx.request_anim_frame();
+        }
+        ctx.request_paint_only();
     }
 
     fn on_pointer_event(
@@ -530,11 +553,23 @@ impl Widget for ListWidget {
             PointerEvent::Down(event) => {
                 // Every other press closes the menu
                 ctx.set_handled();
-                if primary(event.button) {
-                    self.held = under(ctx, event.state.position);
+                if !primary(event.button) {
+                    return;
+                }
+                self.held = under(ctx, event.state.position);
+                if let Some(Spot::Entry(at)) = self.held
+                    && self.look.ripple != Ripple::NONE
+                {
+                    if self.waves.0 != at {
+                        self.waves = (at, Waves::default());
+                    }
+                    self.waves.1.press(ctx.local_position(event.state.position));
+                    ctx.request_anim_frame();
                 }
             }
             PointerEvent::Up(event) if primary(event.button) => {
+                self.waves.1.release();
+                ctx.request_anim_frame();
                 let spot = under(ctx, event.state.position);
                 if let (Some(held), true) = (self.held.take(), spot.is_some())
                     && spot == Some(held)
@@ -671,6 +706,10 @@ impl Widget for ListWidget {
                 _ => continue,
             };
             painter.fill(place.to_rounded_rect(radius), color).draw();
+        }
+        let (at, waves) = &self.waves;
+        if let Some(place) = self.place_of(*at) {
+            waves.draw(&look.ripple, place, [look.entry_radius; 4], painter);
         }
         let [line, gap] = look.divide;
         for place in self.divided.iter().filter_map(|at| self.place_of(*at)) {

@@ -18,6 +18,7 @@ use tgrs_rune_ui::{
         avatar::{Avatar, Face, dot},
         button::{icon_button, pressable},
         label::{strong, text, titles},
+        ripple::ripple,
         tag::{badge, unread_colors},
         text_box::Look,
     },
@@ -281,7 +282,7 @@ impl TelegramApp {
         let strip_items: Vec<El> = if let Some(topics) = vm.topics {
             let mut items = Vec::with_capacity(topics.topics.len() + 1);
             items.push(
-                pressable(
+                strip_cell(
                     row()
                         .key("topic-all-h")
                         .h(44.0)
@@ -289,6 +290,7 @@ impl TelegramApp {
                         .gap(6.0)
                         .items_center()
                         .radius(Size::radius()),
+                    topics.all_selected,
                 )
                 .label(t!("gui-all-messages"))
                 .fill(if topics.all_selected {
@@ -309,7 +311,7 @@ impl TelegramApp {
                 let (bg_c, fg_c) = unread_colors(topic.selected, topic.muted);
                 let count = (topic.unread > 0).then(|| badge(topic.unread.to_string(), bg_c, fg_c));
                 items.push(
-                    pressable(
+                    strip_cell(
                         row()
                             .key(format!("topic-h-{tid}"))
                             .h(44.0)
@@ -317,6 +319,7 @@ impl TelegramApp {
                             .gap(6.0)
                             .items_center()
                             .radius(Size::radius()),
+                        topic.selected,
                     )
                     .label(&topic.name)
                     .fill(if topic.selected {
@@ -338,7 +341,7 @@ impl TelegramApp {
                 let count =
                     (archive.unread > 0).then(|| badge(archive.unread.to_string(), bg_c, fg_c));
                 items.push(
-                    pressable(
+                    strip_cell(
                         row()
                             .key("archive-h")
                             .h(48.0)
@@ -346,6 +349,7 @@ impl TelegramApp {
                             .gap(8.0)
                             .items_center()
                             .radius(Size::radius()),
+                        false,
                     )
                     .label(archive.name)
                     .fill(P::surface_elevated())
@@ -389,7 +393,7 @@ impl TelegramApp {
                 let (bg_c, fg_c) = unread_colors(chat.selected, chat.muted);
                 let unread = (chat.unread > 0).then(|| badge(chat.unread.to_string(), bg_c, fg_c));
                 items.push(
-                    pressable(
+                    strip_cell(
                         row()
                             .key(format!("chat-h-{chat_id}"))
                             .h(48.0)
@@ -398,6 +402,7 @@ impl TelegramApp {
                             .items_center()
                             .shrink_by(0.0)
                             .radius(Size::radius()),
+                        chat.selected,
                     )
                     .label(&chat.name)
                     .fill(bg)
@@ -473,11 +478,12 @@ impl TelegramApp {
             } else {
                 P::surface()
             };
-            pressable(el().size(48.0, 48.0).center().radius(10.0))
+            let tile = pressable(el().size(48.0, 48.0).center().radius(10.0))
                 .key(format!("strip-{}", chat.chat_id))
                 .label(&chat.name)
                 .fill(bg)
-                .hover_fill(P::surface_hover())
+                .hover_fill(P::surface_hover());
+            ripple(tile, chat_wave(chat.selected), 10.0)
                 .child(tgrs_rune_ui::atoms::avatar::avatar(face, 38.0))
                 .on_press(run(Action::OpenChat(chat.chat_id)))
         });
@@ -603,6 +609,20 @@ fn chats(archive: Option<ArchiveVm>, chats: Vec<ChatRowVm>) -> El {
     list("chats").child(rows)
 }
 
+/// `place`, a chat or a topic of a bar, as something that can be pressed.
+fn strip_cell(place: El, selected: bool) -> El {
+    ripple(pressable(place), chat_wave(selected), Size::radius())
+}
+
+/// What a press makes in a chat.
+fn chat_wave(selected: bool) -> Color {
+    if selected {
+        P::active_ripple()
+    } else {
+        P::chat_ripple()
+    }
+}
+
 /// Over a list that is shown instead of the chats: its `title`, after the button that does
 /// `leave`.
 fn head(title: El, height: f32, leave: Action) -> El {
@@ -692,13 +712,14 @@ fn folder_tab(folder: &FolderVm) -> El {
     } else {
         text(folder.label, Typeface::folder(), fg)
     };
-    let mut tab = pressable(col().w_full().h(Size::folder_height()).center())
+    let tab = pressable(col().w_full().h(Size::folder_height()).center())
         .key(folder.label.to_string())
         .label(folder.label)
         .a11y_selected(folder.active)
         .radius(Size::folder_radius())
         .fill(bg)
-        .hover_fill(hover)
+        .hover_fill(hover);
+    let mut tab = ripple(tab, P::folder_ripple(), Size::folder_radius())
         .child(el().h(Size::folder_icon_height()).center().child(glyph))
         .child(label.truncate().mt(Size::folder_text_gap()));
     let bar = Size::folder_bar();

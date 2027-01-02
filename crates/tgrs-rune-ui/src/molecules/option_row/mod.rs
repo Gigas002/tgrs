@@ -6,6 +6,7 @@ use crate::{
     atoms::{
         button::pressable,
         label::{line, strong_line, text},
+        ripple::ripple,
         switch::switch,
     },
     icons::icon,
@@ -112,9 +113,10 @@ pub fn option_row(option: OptionRow<'_>, place: Place) -> El {
         .pr(place.right)
         .gap(GAP)
         .items_center();
-    pressable(line)
+    let line = pressable(line)
         .label(option.label)
-        .hover_fill(P::surface_elevated())
+        .hover_fill(P::surface_elevated());
+    ripple(line, P::ripple(), 0.0)
         .children(drawn)
         .child(label(option.label, letters, words).grow(1.0).shrink())
         .children(value)

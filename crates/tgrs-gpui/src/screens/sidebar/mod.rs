@@ -21,6 +21,7 @@ use tgrs_gpui_ui::{
         avatar::{Avatar, Face, avatar, dot},
         button::{icon, icon_button},
         label::titles,
+        ripple::ripple,
         tag::{badge, unread_colors},
         text_box::search_box,
     },
@@ -393,6 +394,7 @@ impl TelegramApp {
                     .cursor_pointer()
                     .flex()
                     .items_center()
+                    .children(ripple(chat_wave(chat.selected), Size::radius()))
                     .children(av)
                     .child(
                         div()
@@ -474,6 +476,7 @@ impl TelegramApp {
             .gap(px(4.))
             .children(chats.iter().enumerate().map(|(idx, c)| {
                 let cid = c.chat_id;
+                let radius = px(10.0);
                 let face = Avatar {
                     face: Face::of(c.avatar.clone(), c.initials.clone()),
                     colors: NightPalette::picture(c.avatar_seed),
@@ -482,7 +485,7 @@ impl TelegramApp {
                 div()
                     .id(("strip-chat", idx))
                     .size(px(46.))
-                    .rounded(px(10.))
+                    .rounded(radius)
                     .flex()
                     .items_center()
                     .justify_center()
@@ -492,6 +495,7 @@ impl TelegramApp {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dispatch(Action::OpenChat(cid), cx);
                     }))
+                    .children(ripple(chat_wave(c.selected), radius))
                     .child(avatar(face, 38.0))
             }))
     }
@@ -573,6 +577,15 @@ impl TelegramApp {
                 .child(all)
                 .children(topics),
         )
+    }
+}
+
+/// The color of the wave a press makes in a chat.
+fn chat_wave(selected: bool) -> Rgba {
+    if selected {
+        NightPalette::active_ripple()
+    } else {
+        NightPalette::chat_ripple()
     }
 }
 
@@ -717,6 +730,7 @@ fn folder_tab(folder: &FolderVm) -> Stateful<Div> {
         .flex_col()
         .items_center()
         .justify_center()
+        .children(ripple(NightPalette::folder_ripple(), Size::folder_radius()))
         .child(glyph)
         .child(label)
         .children(bar)

@@ -20,6 +20,7 @@ use tgrs_xilem_ui::{
         divider::h_divider,
         label::{heading_label, lettered, muted_paragraph},
         line::line,
+        push_button::button,
         text_box::Look,
     },
     molecules::{
@@ -39,7 +40,7 @@ use xilem::{
         },
     },
     style::Style,
-    view::{FlexExt, ObjectFit, button, flex_col, flex_row, image, sized_box},
+    view::{FlexExt, ObjectFit, flex_col, flex_row, image, sized_box},
 };
 
 use super::{Any, act, fields::text_field, qr};

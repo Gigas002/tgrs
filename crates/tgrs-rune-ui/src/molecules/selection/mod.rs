@@ -3,7 +3,11 @@
 use rune::{El, el, row};
 
 use crate::{
-    atoms::{button::pressable, label::strong},
+    atoms::{
+        button::pressable,
+        label::strong,
+        ripple::{ripple, ripple_corners},
+    },
     icons::icon,
     tokens::{NightPalette as P, Size},
 };
@@ -41,21 +45,25 @@ pub fn selection_button(label: &str, count: &str, [first, last]: [bool; 2]) -> E
         .gap(Size::selection_count_gap())
         .child(text(label, P::on_accent()))
         .child(text(count, P::selection_count()));
-    button(inside, Size::selection_padding())
-        .corners([left, right, right, left])
+    let corners = [left, right, right, left];
+    let place = button(Size::selection_padding())
+        .corners(corners)
         .fill(P::button())
-        .hover_fill(P::button_hover())
+        .hover_fill(P::button_hover());
+    ripple_corners(place, P::button_ripple(), corners).child(inside)
 }
 
 /// The button to select none.
 pub fn selection_cancel(label: &str) -> El {
     let label = strong(label, Size::selection_text(), P::accent_text());
-    button(label, Size::selection_cancel_padding())
-        .radius(Size::selection_radius())
-        .hover_fill(P::surface_hover())
+    let radius = Size::selection_radius();
+    let place = button(Size::selection_cancel_padding())
+        .radius(radius)
+        .hover_fill(P::surface_hover());
+    ripple(place, P::dialog_ripple(), radius).child(label)
 }
 
-fn button(inside: El, padding: f32) -> El {
+fn button(padding: f32) -> El {
     let place = el().h(Size::selection_height()).px(padding);
-    pressable(place.center().shrink_by(0.0).child(inside))
+    pressable(place.center().shrink_by(0.0))
 }

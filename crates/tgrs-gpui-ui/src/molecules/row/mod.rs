@@ -13,6 +13,7 @@ use crate::{
         button::icon,
         message_time::Marks,
         picture::cover,
+        ripple::ripple,
         tag::{badge, unread_badge},
     },
     tokens::{Control, Lettered, NightPalette as P, Outlined, Size, Typeface},
@@ -274,6 +275,12 @@ pub fn chat_row(id: impl Into<ElementId>, chat: ChatRow) -> Stateful<Div> {
     let texts = texts.gap(Size::chat_line_gap()).child(top).child(under);
     let [x, _] = style.padding.unwrap_or([px(10.0); 2]);
     let hovered = style.hover.unwrap_or(hovered);
+    let wave = if chat.selected {
+        P::active_ripple()
+    } else {
+        P::chat_ripple()
+    };
+    let radius = style.radius.unwrap_or_default();
     div()
         .id(id)
         .w_full()
@@ -283,11 +290,12 @@ pub fn chat_row(id: impl Into<ElementId>, chat: ChatRow) -> Stateful<Div> {
         .gap(Size::chat_gap())
         .flex()
         .items_center()
-        .rounded(style.radius.unwrap_or_default())
+        .rounded(radius)
         .outlined(&style)
         .bg(style.background.unwrap_or(bg))
         .hover(move |row| row.bg(hovered))
         .cursor_pointer()
+        .children(ripple(wave, radius))
         .children(picture)
         .child(texts)
 }
@@ -308,7 +316,9 @@ pub fn two_line_row(
         .py(px(9.))
         .rounded(Size::radius())
         .when(clickable, |row| {
-            row.hover(|st| st.bg(P::surface_hover())).cursor_pointer()
+            row.hover(|st| st.bg(P::surface_hover()))
+                .cursor_pointer()
+                .children(ripple(P::ripple(), Size::radius()))
         })
         .flex()
         .flex_col()

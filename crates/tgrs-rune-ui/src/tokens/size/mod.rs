@@ -239,6 +239,8 @@ sizes! {
     corner_count = "cornerButton.countHeight",
     /// Its text there.
     corner_count_text = "cornerButton.countTextSize",
+    /// The circle a press fills in a button with an icon alone; all of the button if 0.
+    icon_ripple = "iconButton.ripple",
     /// Before the open chat's name.
     header_left = "header.paddingLeft",
     /// After its last button.

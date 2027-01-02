@@ -10,7 +10,8 @@ fn read(theme: &str) -> (Theme, Vec<String>) {
 #[test]
 fn a_theme_says_what_moves() {
     assert_eq!(read("").0.motion, Motion::default());
-    let file = "[motion]\npages = 'slide'\nspinner = 'breathing'\nnotices = 'fade'\nchat = 'slide'";
+    let file = "[motion]\npages = 'slide'\nspinner = 'breathing'\nnotices = 'fade'\n\
+                chat = 'slide'\npress = 'ripple'";
     let (theme, warnings) = read(file);
     assert_eq!(warnings, [] as [&str; 0]);
     let moves = Motion {
@@ -18,6 +19,7 @@ fn a_theme_says_what_moves() {
         spinner: Spinner::Breathing,
         notices: Notices::Fade,
         chat: Chat::Slide,
+        press: Press::Ripple,
     };
     assert_eq!(theme.motion, moves);
 }

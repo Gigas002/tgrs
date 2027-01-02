@@ -3,7 +3,7 @@
 use gpui::{Div, FontWeight, Pixels, Stateful, div, prelude::*, px};
 
 use crate::{
-    atoms::{button::icon, tag},
+    atoms::{button::icon, ripple::ripple, tag},
     tokens::{Face, Lettered, NightPalette as P, Size},
 };
 
@@ -67,7 +67,8 @@ pub fn corner_button(
         .cursor_pointer()
         .flex()
         .items_center()
-        .justify_center();
+        .justify_center()
+        .children(ripple(P::corner_ripple(), Size::corner_button() / 2.0));
     let button = match look.face {
         CornerFace::Sign(sign) => {
             let sign = div().text_color(color).child(sign);

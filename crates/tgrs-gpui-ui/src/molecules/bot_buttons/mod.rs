@@ -1,10 +1,12 @@
 //! The buttons of bots, in rows from side to side: under a message, or to answer with.
 
-use gpui::{Div, ElementId, Pixels, Rgba, Role, SharedString, Stateful, div, prelude::*, px};
+use gpui::{
+    Corners, Div, ElementId, Pixels, Rgba, Role, SharedString, Stateful, div, prelude::*, px,
+};
 
 use super::bubble::cornered;
 use crate::{
-    atoms::{button::icon, label::line},
+    atoms::{button::icon, label::line, ripple::ripple_corners},
     tokens::{Face, NightPalette as P, Size},
 };
 
@@ -38,8 +40,8 @@ struct Look {
     x: Pixels,
     text: Pixels,
     raised: Pixels,
-    /// Behind them, behind the one under the pointer, and of what they say.
-    colors: [Rgba; 3],
+    /// Behind them, behind the one under the pointer, of what they say and of the wave of a press.
+    colors: [Rgba; 4],
     /// How round the corners of all of them are, clockwise from the top left one.
     corners: [Pixels; 4],
 }
@@ -58,7 +60,12 @@ impl Under {
                 x: Size::bot_button_x(),
                 text: Size::service_text(),
                 raised: RAISED,
-                colors: [P::bot_button(), P::bot_button_hover(), P::bot_button_text()],
+                colors: [
+                    P::bot_button(),
+                    P::bot_button_hover(),
+                    P::bot_button_text(),
+                    P::bot_ripple(),
+                ],
                 corners: [small_corner(), small_corner(), right, left],
             },
             Self::Field => Look {
@@ -71,6 +78,7 @@ impl Under {
                     P::answer_button(),
                     P::answer_button_hover(),
                     P::answer_button_text(),
+                    P::answer_ripple(),
                 ],
                 corners: [Size::bubble_radius(); 4],
             },
@@ -102,7 +110,7 @@ pub fn bot_buttons(
     press: impl Fn(Stateful<Div>, [usize; 2]) -> Stateful<Div>,
 ) -> Div {
     let look = under.look();
-    let [fill, hovered, color] = look.colors;
+    let [fill, hovered, color, wave] = look.colors;
     let shown = rows.iter().enumerate().map(|(at, buttons)| {
         let shown = buttons.iter().enumerate().map(|(nth, button)| {
             let [size, margin] = ICON;
@@ -110,6 +118,17 @@ pub fn bot_buttons(
                 let mark = icon(path, size, color).absolute();
                 mark.top(px(margin)).right(px(margin))
             });
+            let round = corners(look.corners, [at, nth], rows.len(), buttons.len());
+            let [top_left, top_right, bottom_right, bottom_left] = round;
+            let waves = ripple_corners(
+                wave,
+                Corners {
+                    top_left,
+                    top_right,
+                    bottom_right,
+                    bottom_left,
+                },
+            );
             let shown = div()
                 .id(ElementId::Name(format!("{id}-{at}-{nth}").into()))
                 .role(Role::Button)
@@ -125,13 +144,13 @@ pub fn bot_buttons(
                 .bg(fill)
                 .hover(move |button| button.bg(hovered))
                 .cursor_pointer()
+                .children(waves)
                 .child(line(
                     button.label.clone(),
                     Face::from(look.text).bold(),
                     color,
                 ))
                 .children(mark);
-            let round = corners(look.corners, [at, nth], rows.len(), buttons.len());
             press(cornered(shown, round), [at, nth])
         });
         let columns = u16::try_from(buttons.len()).unwrap_or(u16::MAX);

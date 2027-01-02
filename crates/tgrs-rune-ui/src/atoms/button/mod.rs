@@ -2,7 +2,10 @@
 
 use rune::{Color, Cursor, El, el, row, tok::TextStyle};
 
-use super::label::{strong, text};
+use super::{
+    label::{strong, text},
+    ripple::{ripple, ripple_circle},
+};
 use crate::{
     icons::{icon, name},
     tokens::{Control, NightPalette as P, Size, Typeface},
@@ -120,6 +123,7 @@ pub fn panel_button(button: PanelButton, look: PanelLook) -> El {
         .radius(size)
         .fill(fill)
         .hover_fill(P::surface_elevated());
+    let icon_alone = words.is_none();
     // As high without an icon as with one
     let words = words.map(|words| text(words, Typeface::button(), color));
     let words = words.map(|words| row().min_h(size).items_center().child(words));
@@ -129,6 +133,12 @@ pub fn panel_button(button: PanelButton, look: PanelLook) -> El {
         None => part,
     });
     let element = style.on(element);
+    let wide = Size::icon_ripple();
+    let element = if icon_alone && wide > 0.0 {
+        ripple_circle(element, P::ripple(), wide)
+    } else {
+        ripple(element, P::ripple(), style.radius.unwrap_or(size))
+    };
     match hovered {
         Some(_) => element.hover_group(),
         None => element,
@@ -139,18 +149,26 @@ pub fn panel_button(button: PanelButton, look: PanelLook) -> El {
 /// A button saying `label`.
 pub fn text_button(label: impl Into<String>, kind: ButtonKind) -> El {
     let raised = (P::surface_elevated(), P::surface_elevated_hover());
-    let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::button(), P::button_hover())),
-        ButtonKind::Plain => (P::text_primary(), raised),
-        ButtonKind::Danger => (P::danger(), raised),
-        ButtonKind::Quiet => (P::accent_text(), (raised.0.alpha(0.0), raised.0)),
+    let (fg, (fill, hovered), wave) = match kind {
+        ButtonKind::Primary => {
+            let filled = (P::button(), P::button_hover());
+            (P::on_accent(), filled, P::button_ripple())
+        }
+        ButtonKind::Plain => (P::text_primary(), raised, P::ripple()),
+        ButtonKind::Danger => (P::danger(), raised, P::danger_ripple()),
+        ButtonKind::Quiet => {
+            let clear = (raised.0.alpha(0.0), raised.0);
+            (P::accent_text(), clear, P::ripple())
+        }
     };
     let style = Control::Button.style_unless(kind != ButtonKind::Plain);
     let button = pressable(el().px(12.0).py(6.0).radius(Size::radius()).center())
         .fill(fill)
         .hover_fill(hovered);
     let fg = style.foreground.unwrap_or(fg);
-    style.on(button).child(text(label, Typeface::button(), fg))
+    let radius = style.radius.unwrap_or_else(Size::radius);
+    let button = ripple(style.on(button), wave, radius);
+    button.child(text(label, Typeface::button(), fg))
 }
 
 /// The main thing to do on a page, as wide as there is space.
@@ -158,6 +176,7 @@ pub fn wide_button(label: impl Into<String>) -> El {
     let button = pressable(row().w_full().h(42.0).radius(Size::radius()).center())
         .fill(P::button())
         .hover_fill(P::button_hover());
+    let button = ripple(button, P::button_ripple(), Size::radius());
     let font = Typeface::scaled(14.0, 20.0);
     button.child(strong(label, font, P::on_accent()))
 }
@@ -182,11 +201,13 @@ pub fn chip_with_icon(
     label: impl Into<String>,
     active: bool,
 ) -> El {
-    let (fg, fill, hovered) = if active {
-        (P::on_accent(), P::accent(), P::accent_hover())
+    let (fg, fill, hovered, wave) = if active {
+        let wave = P::button_ripple();
+        (P::on_accent(), P::accent(), P::accent_hover(), wave)
     } else {
         let hovered = P::surface_elevated_hover();
-        (P::text_primary(), P::surface_elevated(), hovered)
+        let wave = P::ripple();
+        (P::text_primary(), P::surface_elevated(), hovered, wave)
     };
     let style = Control::Chip.style_unless(active);
     let chip = pressable(
@@ -201,7 +222,8 @@ pub fn chip_with_icon(
     .fill(fill)
     .hover_fill(hovered);
     let fg = style.foreground.unwrap_or(fg);
-    let mut chip = style.on(chip);
+    let radius = style.radius.unwrap_or_else(Size::pill);
+    let mut chip = ripple(style.on(chip), wave, radius);
     if let Some(path) = icon_path {
         chip = chip.child(icon(path, 12.0, fg));
     }
@@ -218,7 +240,9 @@ pub fn tab(label: impl Into<String>, active: bool) -> El {
     let style = Control::Tab.style_unless(active);
     let tab = pressable(el().px(8.0).py(5.0).center()).a11y_selected(active);
     let fg = style.foreground.unwrap_or(color);
-    let tab = style.on(tab).child(text(label, small_font(), fg));
+    let radius = style.radius.unwrap_or(0.0);
+    let tab = ripple(style.on(tab), P::ripple(), radius);
+    let tab = tab.child(text(label, small_font(), fg));
     if !active {
         return tab;
     }
@@ -242,7 +266,7 @@ pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, dang
     let style = Control::Menu.style();
     let hovered = style.hover.unwrap_or_else(P::surface_elevated);
     let [x, y] = menu_padding();
-    let mut entry = row()
+    let entry = row()
         .role("menuitem")
         .focusable(true)
         .cursor(Cursor::Pointer)
@@ -253,6 +277,7 @@ pub fn menu_item(icon_path: Option<&'static str>, label: impl Into<String>, dang
         .radius(Size::menu_entry_radius())
         .focus_highlight(hovered)
         .hover_fill(hovered);
+    let mut entry = ripple(entry, P::menu_ripple(), Size::menu_entry_radius());
     if let Some(path) = icon_path {
         let own = Some(P::menu_icon()).filter(|own| own.a > 0.0 && !danger);
         entry = entry.child(icon(path, Size::menu_icon_size(), own.unwrap_or(color)));

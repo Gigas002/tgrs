@@ -3,7 +3,12 @@
 use std::collections::HashMap;
 
 use gpui::{App, Pixels, SvgRenderer, Window, px, rgba};
-use tgrs_app::theme::{self, Theme, fonts::Element, forms::Fields, motion::Spinner};
+use tgrs_app::theme::{
+    self, Theme,
+    fonts::Element,
+    forms::Fields,
+    motion::{Press, Spinner},
+};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_gpui_ui::{
     icons::install_icons,
@@ -66,6 +71,7 @@ fn install_tokens(theme: &Theme, fonts: &mut Fonts) {
     form.install();
     let motion = Motion {
         breathing_spinner: theme.motion.spinner == Spinner::Breathing,
+        rippling: theme.motion.press == Press::Ripple,
     };
     motion.install();
 }

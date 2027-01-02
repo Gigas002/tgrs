@@ -7,12 +7,13 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{button, flex_row, zstack},
+    view::{flex_row, zstack},
 };
 
 use super::{
     line::{emoji_letter, line},
     pressable::{Fill, pressable},
+    push_button::button,
 };
 use crate::{
     classes::ClassExt,
@@ -84,6 +85,7 @@ pub fn pill<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         colors: [fill; 2],
         corners: [sizes.reaction_height / 2.0; 4],
         bar: None,
+        ripple: theme.ripple(color.multiply_alpha(0.1)),
     };
     pressable(inside, fill, Some(on_press))
 }

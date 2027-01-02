@@ -8,6 +8,7 @@ use crate::{
         avatar::{Avatar, avatar},
         button::{QR, icon, round_button},
         label::{line, text},
+        ripple::ripple,
     },
     tokens::{Face, Lettered, NightPalette as P, Typeface, faded},
 };
@@ -25,6 +26,7 @@ const STATUS_TOP: f32 = 134.0;
 const WORDS_SIDES: f32 = 48.0;
 /// Height of a button, and what is beside and under them all and between two.
 const BUTTON: f32 = 52.0;
+const BUTTON_RADIUS: f32 = 8.0;
 const BUTTONS_SIDES: f32 = 18.0;
 const BUTTONS_BOTTOM: f32 = 16.0;
 const BUTTONS_GAP: f32 = 10.0;
@@ -128,7 +130,7 @@ pub fn cover_button(
         .h(px(BUTTON))
         .pt(px(BUTTON_ICON_TOP))
         .px(px(4.0))
-        .rounded(px(8.0))
+        .rounded(px(BUTTON_RADIUS))
         .bg(P::profile_button())
         .hover(|button| button.bg(P::surface()))
         .cursor_pointer()
@@ -136,6 +138,7 @@ pub fn cover_button(
         .flex_col()
         .items_center()
         .gap(px(BUTTON_WORD_TOP - BUTTON_ICON_TOP - BUTTON_ICON))
+        .children(ripple(P::ripple(), px(BUTTON_RADIUS)))
         .child(icon(path, BUTTON_ICON, P::option_text()))
         .child(word.max_w_full())
 }
@@ -144,6 +147,7 @@ pub fn cover_button(
 pub fn cover_corner(id: impl Into<ElementId>, path: &'static str) -> Stateful<Div> {
     round_button(id, CORNER)
         .hover(|button| button.bg(faded(P::surface(), 0.3)))
+        .children(ripple(P::ripple(), px(CORNER / 2.0)))
         .child(icon(path, CORNER_ICON, P::option_text()))
 }
 

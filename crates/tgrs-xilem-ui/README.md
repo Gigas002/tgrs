@@ -17,6 +17,8 @@ May depend on: no workspace crate; restricted libraries: `image`, `masonry`, `xi
 | | `coming` | What comes and goes by and by |
 | atoms | `atoms` | One view per module, from plain values |
 | | `bubble` | What a message is in: as wide as its content up to a width, with a corner of its own |
+| | `push_button` | A button that can have a wave between its background and what is in it |
+| | `ripple` | The wave a press makes in a button |
 | | `pointer_area` | What the mouse does on an area with buttons in it, a message's row |
 | | `focus` | Giving a text box the focus, and hearing of it |
 | molecules | `molecules` | Views built from atoms, one per module |

@@ -3,7 +3,7 @@
 use xilem::{
     AnyWidgetView, TextAlign, WidgetView,
     masonry::{
-        kurbo::Size,
+        kurbo::{Point, Size},
         layout::{Dim, Length, UnitPoint},
         properties::{
             LineBreaking, Padding,
@@ -18,6 +18,7 @@ use crate::{
     atoms::{
         label::{label, lettered, paragraph},
         pressable::{Fill, pressable},
+        ripple::Over,
         scrolled::scrolled,
     },
     icons::svg_icon,
@@ -134,6 +135,8 @@ pub fn checkbox<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
     on_press: F,
 ) -> impl WidgetView<State> + use<State, F> {
     const SIZE: f64 = 22.0;
+    /// How far a wave goes over the square.
+    const AROUND: f64 = 8.0;
 
     let palette = theme.palette;
     let square = zstack((mark.map(|path| svg_icon(path, palette.accent_fg, 18.0)),))
@@ -150,7 +153,12 @@ pub fn checkbox<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
         .cross_axis_alignment(CrossAxisAlignment::Start)
         .gap(Length::px(12.0))
         .width(Dim::Stretch);
-    pressable(line, Fill::NONE, Some(on_press))
+    let square = Over::At(Point::new(-AROUND, -AROUND), SIZE + 2.0 * AROUND);
+    let fill = Fill {
+        ripple: theme.ripple(palette.ripple).over(square),
+        ..Fill::NONE
+    };
+    pressable(line, fill, Some(on_press))
 }
 
 /// `dialog` in the middle of the window, over all of it, which is darker behind it; a press

@@ -8,7 +8,7 @@ use tgrs_app::{
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
-    atoms::{button::icon, text_box::Look},
+    atoms::{button::icon, ripple::ripple, text_box::Look},
     molecules::dialog::{dialog, dialog_button, over_window},
     tokens::{Lettered, NightPalette, Size, Typeface},
 };
@@ -54,6 +54,7 @@ impl TelegramApp {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.dispatch(Action::PickAuthCountry(iso2), cx);
                 }))
+                .children(ripple(NightPalette::ripple(), Size::radius()))
                 .child(
                     div()
                         .flex()
@@ -128,6 +129,7 @@ impl TelegramApp {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.dispatch(Action::PickAuthCountry(iso2), cx);
                 }))
+                .children(ripple(NightPalette::ripple(), px(0.0)))
                 .child(
                     name.text_color(NightPalette::text_primary())
                         .child(row.name),

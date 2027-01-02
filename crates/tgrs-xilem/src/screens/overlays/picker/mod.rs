@@ -16,6 +16,7 @@ use tgrs_xilem_ui::{
         divider::h_divider,
         label::{label, muted_paragraph},
         picture::contained_under,
+        push_button::button,
         scrolled::scrolled,
         tab::tab,
     },
@@ -29,9 +30,7 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{
-        FlexExt, ScrollDirection, button, flex_col, flex_row, sized_box, virtual_scroll, zstack,
-    },
+    view::{FlexExt, ScrollDirection, flex_col, flex_row, sized_box, virtual_scroll, zstack},
 };
 
 use super::{Any, act, flow, tile};

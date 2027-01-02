@@ -8,6 +8,7 @@ use crate::{
         avatar::{Avatar, avatar},
         button::pressable,
         label::{line, paragraph, strong, strong_line, text},
+        ripple::ripple,
     },
     icons::icon,
     tokens::{NightPalette as P, Typeface},
@@ -26,6 +27,7 @@ const STATUS_TOP: f32 = 134.0;
 const WORDS_SIDES: f32 = 48.0;
 /// Height of a button, and what is beside and under them all and between two.
 const BUTTON: f32 = 52.0;
+const BUTTON_RADIUS: f32 = 8.0;
 const BUTTONS_SIDES: f32 = 18.0;
 const BUTTONS_BOTTOM: f32 = 16.0;
 const BUTTONS_GAP: f32 = 10.0;
@@ -112,13 +114,13 @@ pub fn profile_cover(
 /// A button of the cover: the SVG at `path` over a word.
 pub fn cover_button(path: &'static str, label: &str) -> El {
     let word = line(label, Typeface::scaled(11.0, 15.0), P::option_text());
-    pressable(
+    let button = pressable(
         col()
             .grow(1.0)
             .flex_basis(0.0)
             .min_w(0.0)
             .h(BUTTON)
-            .radius(8.0),
+            .radius(BUTTON_RADIUS),
     )
     .label(label)
     .fill(P::profile_button())
@@ -126,16 +128,17 @@ pub fn cover_button(path: &'static str, label: &str) -> El {
     .items_center()
     .pt(BUTTON_ICON_TOP)
     .px(4.0)
-    .gap(BUTTON_WORD_TOP - BUTTON_ICON_TOP - BUTTON_ICON)
-    .child(icon(path, BUTTON_ICON, P::option_text()))
-    .child(word.shrink())
+    .gap(BUTTON_WORD_TOP - BUTTON_ICON_TOP - BUTTON_ICON);
+    ripple(button, P::ripple(), BUTTON_RADIUS)
+        .child(icon(path, BUTTON_ICON, P::option_text()))
+        .child(word.shrink())
 }
 
 /// A round button at the top of the cover.
 pub fn cover_corner(path: &'static str) -> El {
-    pressable(el().size(CORNER, CORNER).radius(CORNER / 2.0).center())
-        .hover_fill(P::surface().alpha(0.3))
-        .child(icon(path, CORNER_ICON, P::option_text()))
+    let button = pressable(el().size(CORNER, CORNER).radius(CORNER / 2.0).center())
+        .hover_fill(P::surface().alpha(0.3));
+    ripple(button, P::ripple(), CORNER / 2.0).child(icon(path, CORNER_ICON, P::option_text()))
 }
 
 /// Something to know about a chat: `value` over `label`, which says what it is; what it does
@@ -176,10 +179,10 @@ pub fn with_button(field: El, button: El) -> El {
 
 /// The button for a QR code.
 pub fn qr_button(path: &'static str) -> El {
-    pressable(el().size(QR, QR).radius(QR / 2.0).center())
+    let button = pressable(el().size(QR, QR).radius(QR / 2.0).center())
         .label("QR")
-        .hover_fill(P::surface_elevated())
-        .child(icon(path, QR_ICON, P::option_value()))
+        .hover_fill(P::surface_elevated());
+    ripple(button, P::ripple(), QR / 2.0).child(icon(path, QR_ICON, P::option_value()))
 }
 
 /// What is over the members: the SVG at `path` and how many there are.

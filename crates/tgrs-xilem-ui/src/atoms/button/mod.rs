@@ -1,6 +1,6 @@
 //! Buttons, which look as [`default_properties`](crate::tokens::default_properties) says.
 
-use crate::atoms::{label::lettered, pointed::pointed};
+use crate::atoms::{label::lettered, pointed::pointed, push_button::button, ripple::Over};
 use xilem::{
     AnyWidgetView, Color, WidgetView,
     masonry::{
@@ -8,7 +8,7 @@ use xilem::{
         properties::{Dimensions, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{button, flex_row, sized_box},
+    view::{flex_row, sized_box},
 };
 
 use crate::{
@@ -87,9 +87,16 @@ pub fn panel_button<State: 'static, F: Fn(&mut State) + Send + Sync + 'static>(
             Length::px(panel.icon).into(),
         ))
     };
+    let circle = theme.spacing.icon_ripple;
+    let over = if look.text.is_none() && circle > 0.0 {
+        Over::Middle(circle)
+    } else {
+        Over::All
+    };
     let of = |inside: Box<AnyWidgetView<State>>| {
         button(inside, on_click)
             .with_class(class)
+            .prop(theme.ripple(palette.ripple).over(over))
             .padding(sides(style.padding.unwrap_or(panel.padding)))
             .corner_radius(Length::px(style.radius.unwrap_or(panel.icon)))
     };

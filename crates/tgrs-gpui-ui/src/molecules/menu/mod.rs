@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use crate::{
-    atoms::{button::icon, frame::frame, label::text},
+    atoms::{button::icon, frame::frame, label::text, ripple::ripple},
     tokens::{Control, NightPalette as P, Outlined, Size, Typeface, faded},
 };
 
@@ -215,6 +215,7 @@ pub fn menu_entry(id: impl Into<ElementId>, entry: MenuEntry) -> Stateful<Div> {
         })
         .rounded(Size::menu_entry_radius())
         .when(entry.reached, |shown| shown.bg(hovered))
+        .children(ripple(P::menu_ripple(), Size::menu_entry_radius()))
         .children(entry.icon.map(drawn))
         .child(text(entry.label, Typeface::button(), color))
         .children(arrow)

@@ -7,6 +7,8 @@ use std::cell::Cell;
 pub struct Motion {
     /// The ring that turns while something is waited for grows and shrinks.
     pub breathing_spinner: bool,
+    /// A press makes a wave.
+    pub rippling: bool,
 }
 
 thread_local! {
@@ -14,6 +16,7 @@ thread_local! {
     static MOTION: Cell<Motion> = const {
         Cell::new(Motion {
             breathing_spinner: false,
+            rippling: false,
         })
     };
 }

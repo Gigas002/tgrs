@@ -1314,3 +1314,22 @@ panic and no frame over 100 ms; the worst that was put together by hand takes 19
 
 **Price**: `tgrs-rune` has six more crates than before (ten come, four go), `tgrs-gpui` six;
 Xilem had them all.
+
+## 2027-01-03 The wave of a press
+
+**Decision**: `[motion] press = "ripple"` makes a wave in what is pressed, as in Telegram Desktop
+(`Ui::RippleAnimation` and the sizes and colors of its styles): a circle that grows in 650 ms from
+the pointer to the farthest corner and fades in 200 ms once the button is let go. It is part of
+`base = "tdesktop"`; by default a pressed button is only a little darker, as before. The keys
+make none, and who wants less motion sees it whole at once and gone at once.
+
+Each design system has an atom for it, `ripple`, for none of the three has one:
+
+- **Rune** builds what it draws anew each time, so the waves are kept beside it, by the path of
+  their button.
+- **GPUI** clips only to rectangles, so the circle is cut to the round button as a polygon.
+- **Xilem**: Masonry's button draws nothing between its background and what is in it, so
+  `tgrs-xilem-ui` has a button of its own, `push_button`, with the same properties.
+
+**Left out**: links, emoji and reactions to choose from, pictures and files have no wave.
+Telegram Desktop's have none either, or it wasn't found in its sources.

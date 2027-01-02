@@ -10,7 +10,7 @@ use super::{
     typeface::{Face, Faces},
     typography::Typography,
 };
-use crate::icons::Icons;
+use crate::{atoms::ripple::Ripple, icons::Icons};
 
 /// How the text boxes of forms look.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -76,6 +76,18 @@ impl Theme {
             self.palette.selected_sticker
         } else {
             Color::TRANSPARENT
+        }
+    }
+
+    /// The wave of this `color` a press makes, if the theme wants that.
+    pub fn ripple(&self, color: Color) -> Ripple {
+        if !self.motion.rippling {
+            return Ripple::NONE;
+        }
+        Ripple {
+            color,
+            still: self.motion.still,
+            ..Ripple::NONE
         }
     }
 

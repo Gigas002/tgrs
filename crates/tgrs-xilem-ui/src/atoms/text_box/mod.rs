@@ -9,11 +9,12 @@ use xilem::{
         properties::{LineBreaking, Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, TextInput, ZStackExt, button, flex_row, sized_box, text_input, zstack},
+    view::{FlexExt, TextInput, ZStackExt, flex_row, sized_box, text_input, zstack},
 };
 
 use super::label::lettered;
 use crate::{
+    atoms::push_button::button,
     classes::ClassExt,
     focus::focus_on,
     icons::svg_icon,

@@ -11,7 +11,7 @@ use xilem::{
             PlaceholderColor, SelectionColor, types::Gradient,
         },
         theme::default_property_set,
-        widgets::{Button, Label, Prose, TextArea, TextInput},
+        widgets::{Label, Prose, TextArea, TextInput},
     },
 };
 
@@ -23,6 +23,8 @@ use super::{
 use crate::{
     atoms::{
         button::{CHIP, LINK_LINE, link_face},
+        push_button::PushButton,
+        ripple::Ripple,
         scrolled::hide_bars,
     },
     molecules::action_row::AROUND,
@@ -36,6 +38,8 @@ struct Look {
     padding: [f64; 2],
     radius: f64,
     style: Style,
+    /// The wave a press makes.
+    wave: Color,
 }
 
 impl Look {
@@ -54,6 +58,7 @@ impl Look {
                 border: None,
                 border_width: None,
             },
+            wave: Color::TRANSPARENT,
         }
     }
 
@@ -73,7 +78,13 @@ impl Look {
             padding: style.padding.unwrap_or(self.padding),
             radius: style.radius.unwrap_or(self.radius),
             style,
+            ..self
         }
+    }
+
+    /// With such a wave where it is pressed.
+    const fn waving(self, wave: Color) -> Self {
+        Self { wave, ..self }
     }
 
     /// With `fill` where the pointer isn't over it.
@@ -107,11 +118,12 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 29] {
     let chat = Look::new([10.0, 0.0], 0.0);
     let icon = Look::new([7.0; 2], 18.0)
         .filled([clear, p.surface_elevated, p.surface_elevated_hover])
-        .themed(style(Control::IconButton));
+        .themed(style(Control::IconButton))
+        .waving(p.ripple);
     let round = theme.spacing.radius;
     let button = Look::new([14.0, 6.0], round);
     let chip = Look::new(CHIP, theme.spacing.pill);
-    let tab = Look::new([8.0, 5.0], 0.0);
+    let tab = Look::new([8.0, 5.0], 0.0).waving(p.ripple);
     let round_tab = theme.spacing.folder_radius;
     let folder = |rest: Color| {
         // One without a color of its own for that stays as it is
@@ -120,7 +132,9 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 29] {
         } else {
             rest
         };
-        Look::new([0.0; 2], round_tab).filled([rest, hovered, hovered])
+        Look::new([0.0; 2], round_tab)
+            .filled([rest, hovered, hovered])
+            .waving(p.folder_ripple)
     };
     let reaction = Look::new([7.0, 1.0], 10.0).filled([
         p.surface_elevated,
@@ -128,9 +142,18 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 29] {
         p.surface_selected_hover,
     ]);
     let reaction = reaction.themed(style(Control::Chip));
-    let strip = Look::new([0.0; 2], 10.0).filled([clear, p.surface_hover, p.surface_hover]);
+    let on_reaction = reaction.style.foreground.unwrap_or(p.text_primary);
+    let reaction = reaction.waving(on_reaction.multiply_alpha(0.1));
+    let strip = Look::new([0.0; 2], 10.0)
+        .filled([clear, p.surface_hover, p.surface_hover])
+        .waving(p.chat_ripple);
     [
-        ("chat-row", chat.filled(row).themed(style(Control::ChatRow))),
+        (
+            "chat-row",
+            chat.filled(row)
+                .themed(style(Control::ChatRow))
+                .waving(p.chat_ripple),
+        ),
         (
             "chat-row-selected",
             chat.filled([
@@ -138,75 +161,97 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 29] {
                 p.surface_selected_hover,
                 p.surface_selected,
             ])
-            .themed(style(Control::ChatRow).shape()),
+            .themed(style(Control::ChatRow).shape())
+            .waving(p.active_ripple),
         ),
         ("icon-btn", icon),
         ("icon-btn-active", icon.rest(p.icon_active)),
         (
             "button",
-            button.filled(raised).themed(style(Control::Button)),
+            button
+                .filled(raised)
+                .themed(style(Control::Button))
+                .waving(p.ripple),
         ),
         (
             "button-primary",
             button
                 .filled([p.button, p.button_hover, p.button_hover])
-                .themed(style(Control::Button).shape()),
+                .themed(style(Control::Button).shape())
+                .waving(p.button_ripple),
         ),
         (
             "button-wide",
-            Look::new([0.0; 2], round).filled([p.button, p.button_hover, p.button_hover]),
+            Look::new([0.0; 2], round)
+                .filled([p.button, p.button_hover, p.button_hover])
+                .waving(p.button_ripple),
         ),
         (
             "button-quiet",
-            Look::new([15.0, 0.0], round).filled([clear, p.dialog_hover, p.dialog_hover]),
+            Look::new([15.0, 0.0], round)
+                .filled([clear, p.dialog_hover, p.dialog_hover])
+                .waving(p.dialog_ripple),
         ),
         (
             "button-danger",
-            Look::new([15.0, 0.0], round).filled([
-                clear,
-                p.dialog_danger_hover,
-                p.dialog_danger_hover,
-            ]),
+            Look::new([15.0, 0.0], round)
+                .filled([clear, p.dialog_danger_hover, p.dialog_danger_hover])
+                .waving(p.danger_ripple),
         ),
         ("select", Look::new([0.0; 2], 0.0)),
         (
             "country",
-            Look::new([22.0, 0.0], 0.0).filled([clear, p.surface_elevated, p.surface_elevated]),
+            Look::new([22.0, 0.0], 0.0)
+                .filled([clear, p.surface_elevated, p.surface_elevated])
+                .waving(p.ripple),
         ),
-        ("chip", chip.filled(raised).themed(style(Control::Chip))),
+        (
+            "chip",
+            chip.filled(raised)
+                .themed(style(Control::Chip))
+                .waving(p.ripple),
+        ),
         (
             "chip-active",
-            chip.filled(blue).themed(style(Control::Chip).shape()),
+            chip.filled(blue)
+                .themed(style(Control::Chip).shape())
+                .waving(p.button_ripple),
         ),
         ("tab", tab.themed(style(Control::Tab))),
         ("tab-active", tab.themed(style(Control::Tab).shape())),
         (
             "action-row",
-            Look::new(AROUND, round).filled([clear, p.surface_hover, p.surface_hover]),
+            Look::new(AROUND, round)
+                .filled([clear, p.surface_hover, p.surface_hover])
+                .waving(p.ripple),
         ),
         (
             "option-row",
-            Look::new([0.0; 2], 0.0).filled([clear, p.surface_elevated, p.surface_elevated]),
+            Look::new([0.0; 2], 0.0)
+                .filled([clear, p.surface_elevated, p.surface_elevated])
+                .waving(p.ripple),
         ),
         (
             "round",
-            Look::new([0.0; 2], theme.spacing.pill).filled([
-                clear,
-                p.surface_elevated,
-                p.surface_elevated,
-            ]),
+            Look::new([0.0; 2], theme.spacing.pill)
+                .filled([clear, p.surface_elevated, p.surface_elevated])
+                .waving(p.ripple),
         ),
         (
             "cover-button",
-            Look::new([0.0; 2], 8.0).filled([p.profile_button, p.surface, p.surface]),
+            Look::new([0.0; 2], 8.0)
+                .filled([p.profile_button, p.surface, p.surface])
+                .waving(p.ripple),
         ),
         (
             "cover-corner",
-            Look::new([0.0; 2], theme.spacing.pill).filled([
-                clear,
-                p.surface.multiply_alpha(0.3),
-                p.surface.multiply_alpha(0.3),
-            ]),
+            Look::new([0.0; 2], theme.spacing.pill)
+                .filled([
+                    clear,
+                    p.surface.multiply_alpha(0.3),
+                    p.surface.multiply_alpha(0.3),
+                ])
+                .waving(p.ripple),
         ),
         (
             "to-down",
@@ -215,7 +260,8 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 29] {
                 .themed(Style {
                     border: Some(p.corner_border).filter(|line| line.components[3] > 0.0),
                     ..Style::default()
-                }),
+                })
+                .waving(p.corner_ripple),
         ),
         (
             "pinned",
@@ -224,7 +270,10 @@ fn looks(theme: &Theme) -> [(&'static str, Look); 29] {
         ("folder", folder(p.bg)),
         ("folder-active", folder(p.folder_active_bg)),
         ("strip-chat", strip),
-        ("strip-chat-active", strip.rest(p.surface_selected)),
+        (
+            "strip-chat-active",
+            strip.rest(p.surface_selected).waving(p.active_ripple),
+        ),
         (
             "file",
             Look::new([8.0, 5.0], round).filled([
@@ -264,14 +313,14 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     let p = theme.palette;
     let mut properties = default_property_set();
 
-    properties.insert::<Button, _>(sides([12.0, 6.0]));
-    properties.insert::<Button, _>(CornerRadius {
+    properties.insert::<PushButton, _>(sides([12.0, 6.0]));
+    properties.insert::<PushButton, _>(CornerRadius {
         radius: Length::px(theme.spacing.radius),
     });
-    properties.insert::<Button, _>(BorderWidth {
+    properties.insert::<PushButton, _>(BorderWidth {
         width: Length::ZERO,
     });
-    properties.insert::<Button, _>(Background::Color(Color::TRANSPARENT));
+    properties.insert::<PushButton, _>(Background::Color(Color::TRANSPARENT));
     let mut buttons = PropertyStack::new();
     let hovered = |selector: Selector| selector.with_hovered(true);
     let active = |selector: Selector| selector.with_active(true);
@@ -281,6 +330,13 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     for (class, look) in looks(&theme) {
         let (width, color) = look.style.line(&p);
         let [rest, under_pointer, pressed] = look.fills;
+        let ripple = theme.ripple(look.wave);
+        // The wave shows that it is pressed
+        let pressed = if ripple == Ripple::NONE {
+            pressed
+        } else {
+            under_pointer
+        };
         let of = || Selector::classes(&[class]);
         let shape = PropertySet::one(fill(rest))
             .with(sides(look.padding))
@@ -290,7 +346,8 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
             .with(BorderWidth {
                 width: Length::px(width),
             })
-            .with(BorderColor { color });
+            .with(BorderColor { color })
+            .with(ripple);
         buttons.push_layer(of(), shape);
         buttons.push_layer(hovered(of()), fill(under_pointer));
         buttons.push_layer(active(of()), fill(pressed));
@@ -304,7 +361,7 @@ pub fn default_properties(theme: Theme) -> DefaultProperties {
     buttons.push_layer(bare(), around);
     buttons.push_layer(hovered(bare()), underline(&theme));
     buttons.push_layer(active(bare()), underline(&theme));
-    properties.insert_stack::<Button>(buttons);
+    properties.insert_stack::<PushButton>(buttons);
 
     hide_bars(&mut properties);
 

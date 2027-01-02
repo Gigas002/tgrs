@@ -9,6 +9,7 @@ use crate::{
     atoms::{
         button::icon,
         label::{text, width_of},
+        ripple::ripple,
     },
     tokens::{NightPalette as P, Typeface},
 };
@@ -55,6 +56,7 @@ pub fn share_button(
         .flex()
         .items_center()
         .justify_center()
+        .children(ripple(P::file_in_wave(), size / 2.0))
         .child(icon(path, image.into(), P::service_color()));
     let room = || div().flex_grow(1.0);
     div()

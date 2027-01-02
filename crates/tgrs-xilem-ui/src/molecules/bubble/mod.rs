@@ -191,6 +191,11 @@ where
         Behind::Bar => shades([0.12, 0.18]),
         Behind::Panel => shades([0.0, 0.06]),
     };
+    let wave = match behind {
+        Behind::Plain => palette.ripple,
+        Behind::Bar => bar.multiply_alpha(0.12),
+        Behind::Panel => bar.multiply_alpha(0.06),
+    };
     let fill = Fill {
         colors,
         corners: [sizes.quote_radius; 4],
@@ -199,6 +204,7 @@ where
             color,
             is_edge: behind != Behind::Plain,
         }),
+        ripple: theme.ripple(wave),
     };
     let margin = if behind == Behind::Panel {
         0.0

@@ -27,6 +27,7 @@ use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
         button::{chip, icon_button, tab},
+        ripple::ripple,
         text_box::composer,
     },
     molecules::strip::{self, strip_button},
@@ -199,6 +200,7 @@ impl TelegramApp {
                 .text_size(Size::small())
                 .text_color(NightPalette::accent_text())
                 .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::BotStart, cx)))
+                .children(ripple(NightPalette::ripple(), px(0.0)))
                 .child(tgrs_i18n::t!("composer-bot-start"))
         });
         #[cfg(feature = "bot-keyboards")]
@@ -383,16 +385,18 @@ impl TelegramApp {
         } else {
             let results = results.into_iter().map(|r| {
                 let send = run(Action::SendInlineResult(r.index), cx);
+                let radius = px(6.0);
                 div()
                     .id(("inline-res", r.index))
                     .px(px(12.))
                     .py(px(7.))
-                    .rounded(px(6.))
+                    .rounded(radius)
                     .hover(|s| s.bg(NightPalette::surface_hover()))
                     .cursor_pointer()
                     .flex()
                     .flex_col()
                     .on_click(send)
+                    .children(ripple(NightPalette::ripple(), radius))
                     .child(
                         div()
                             .text_size(Size::body())

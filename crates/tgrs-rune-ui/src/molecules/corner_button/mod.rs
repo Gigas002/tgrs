@@ -3,7 +3,7 @@
 use rune::{El, el, row};
 
 use crate::{
-    atoms::{button::pressable, label::strong, tag},
+    atoms::{button::pressable, label::strong, ripple::ripple, tag},
     icons::icon,
     tokens::{NightPalette as P, Size},
 };
@@ -56,6 +56,7 @@ pub fn corner_button(look: CornerButton) -> El {
         .fill(P::to_down())
         .hover_fill(P::corner_hover())
         .border(1.0, P::corner_border());
+    let button = ripple(button, P::corner_ripple(), size / 2.0);
     let hovered = P::icon_hover();
     let button = if hovered.a > 0.0 {
         button.hover_group().child(face.group_color(hovered))

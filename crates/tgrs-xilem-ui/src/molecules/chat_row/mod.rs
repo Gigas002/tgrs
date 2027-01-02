@@ -9,7 +9,7 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, button, flex_col, flex_row, sized_box, zstack},
+    view::{FlexExt, flex_col, flex_row, sized_box, zstack},
 };
 
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
         line::{Part, line, line_of},
         message_time::{Marks, check_marks},
         picture::photo,
+        push_button::button,
     },
     classes::ClassExt,
     icons::svg_icon,

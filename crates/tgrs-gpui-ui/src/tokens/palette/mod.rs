@@ -224,6 +224,28 @@ palette! {
     icon_hover = "iconButton.hoverIcon",
     /// Behind such a button while what it opens is open.
     icon_active = "iconButton.activeBg",
+    /// The wave a press makes in a button or a line.
+    ripple = "ripple.plain",
+    /// That in the main button of a page.
+    button_ripple = "ripple.button",
+    /// That in a button of a box.
+    dialog_ripple = "ripple.dialog",
+    /// That in one that destroys something.
+    danger_ripple = "ripple.danger",
+    /// That in an entry of a menu.
+    menu_ripple = "ripple.menu",
+    /// That in a chat of the list.
+    chat_ripple = "ripple.chat",
+    /// That in the open one.
+    active_ripple = "ripple.activeChat",
+    /// That in a folder.
+    folder_ripple = "ripple.folder",
+    /// That in a button of a bot under its message.
+    bot_ripple = "ripple.botButton",
+    /// That in a button to answer a bot with.
+    answer_ripple = "ripple.answerButton",
+    /// That in a round button over the messages.
+    corner_ripple = "ripple.cornerButton",
     /// The button that sends.
     send = "composer.send",
     /// Behind the open folder.

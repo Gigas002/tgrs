@@ -12,6 +12,7 @@ pub mod picture;
 pub mod qr_code;
 pub mod reaction;
 pub mod reveal;
+pub mod ripple;
 pub mod spinner;
 pub mod switch;
 pub mod tag;

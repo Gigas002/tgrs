@@ -21,7 +21,10 @@ use tgrs_app::{
 };
 use tgrs_client::{model::MessageEntry, store::Store};
 use tgrs_xilem_ui::{
-    atoms::{line::LineWidget, message_text::MessageTextWidget, notice::NoticeWidget},
+    atoms::{
+        line::LineWidget, message_text::MessageTextWidget, notice::NoticeWidget,
+        push_button::PushButton,
+    },
     icons::DrawingWidget,
     tokens::{default_properties, font::DOTS_FILE},
 };
@@ -43,7 +46,7 @@ use xilem::{
         },
         kurbo::{Point, Rect, Vec2},
         testing::{TestHarness, TestHarnessParams},
-        widgets::{Button, Label, Passthrough, TextArea},
+        widgets::{Label, Passthrough, TextArea},
     },
 };
 
@@ -337,6 +340,12 @@ impl Window {
         self.settle();
     }
 
+    /// Lets `key` go where the focus is.
+    pub(crate) fn releases(&mut self, key: Key) {
+        self.harness.process_text_event(TextEvent::key_up(key));
+        self.settle();
+    }
+
     /// Presses `Escape`: what has the focus hears of it first, and then the app.
     pub(crate) fn escapes(&mut self) {
         self.presses(Key::Named(NamedKey::Escape));
@@ -383,12 +392,22 @@ impl Window {
 
     /// Drags what is at `from` to `to`.
     pub(crate) fn drags(&mut self, from: Point, to: Point) {
-        self.harness.mouse_move(from);
+        self.holds(from);
+        self.harness.mouse_move(to);
+        self.settle();
+        self.lets_go();
+    }
+
+    /// Presses what is at `place`, and goes on.
+    pub(crate) fn holds(&mut self, place: Point) {
+        self.harness.mouse_move(place);
         self.harness
             .mouse_button_press(Some(PointerButton::Primary));
         self.settle();
-        self.harness.mouse_move(to);
-        self.settle();
+    }
+
+    /// Doesn't any more.
+    pub(crate) fn lets_go(&mut self) {
         self.harness
             .mouse_button_release(Some(PointerButton::Primary));
         self.settle();
@@ -461,7 +480,7 @@ impl Window {
     pub(crate) fn buttons(&self) -> Vec<Rect> {
         let mut places = Vec::new();
         self.each(&mut |widget| {
-            let button = widget.downcast::<Button>().is_some();
+            let button = widget.downcast::<PushButton>().is_some();
             places.extend(button.then(|| place_of(widget)));
         });
         places

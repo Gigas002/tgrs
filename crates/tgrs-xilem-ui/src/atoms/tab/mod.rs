@@ -7,11 +7,14 @@ use xilem::{
         properties::Dimensions,
     },
     style::Style,
-    view::{ZStackExt, button, sized_box, zstack},
+    view::{ZStackExt, sized_box, zstack},
 };
 
 use crate::{
-    atoms::label::{label, lettered},
+    atoms::{
+        label::{label, lettered},
+        push_button::button,
+    },
     classes::ClassExt,
     tokens::{Control, Theme},
 };

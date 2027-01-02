@@ -7,7 +7,7 @@ use super::{
     sliding,
 };
 use crate::{
-    atoms::{button::pressable, label::text},
+    atoms::{button::pressable, label::text, ripple::ripple},
     icons::icon,
     tokens::{NightPalette as P, Typeface},
 };
@@ -47,8 +47,9 @@ pub fn share_button(
     let button = pressable(el().size(size, size).center())
         .label(says)
         .radius(size / 2.0)
-        .fill(P::date_pill())
-        .child(icon(path, image, P::service_color()));
+        .fill(P::date_pill());
+    let button = ripple(button, P::file_in_wave(), size / 2.0);
+    let button = button.child(icon(path, image, P::service_color()));
     let room = || el().grow(1.0);
     col()
         .key("beside")

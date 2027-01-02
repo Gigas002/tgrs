@@ -4,7 +4,7 @@ use xilem::{
     AnyWidgetView, Color, WidgetView,
     masonry::layout::{Length, UnitPoint},
     style::Style,
-    view::{ZStackExt, button, sized_box, transformed, zstack},
+    view::{ZStackExt, sized_box, transformed, zstack},
 };
 
 use crate::{
@@ -12,6 +12,7 @@ use crate::{
         badge::{badge, unread_colors},
         line::line,
         pointed::pointed,
+        push_button::button,
     },
     classes::ClassExt,
     icons::svg_icon,

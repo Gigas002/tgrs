@@ -339,6 +339,8 @@ sizes! {
     corner_count = "cornerButton.countHeight",
     /// Its text there.
     corner_count_text = "cornerButton.countTextSize",
+    /// The circle a press fills in a button with an icon alone; all of the button if 0.
+    icon_ripple = "iconButton.ripple",
     /// A line of its text, for each pixel of the text.
     message_line = "message.lineHeight",
     /// Between a picture from edge to edge of its bubble and what is over or under it.

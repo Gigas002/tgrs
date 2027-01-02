@@ -19,6 +19,8 @@ use xilem::{
     },
 };
 
+use super::ripple::{Ripple, Waves};
+
 /// The bar at the left of a [`Fill`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bar {
@@ -39,6 +41,8 @@ pub struct Fill {
     pub corners: [f64; 4],
     /// The bar at its left.
     pub bar: Option<Bar>,
+    /// What a press makes in it.
+    pub ripple: Ripple,
 }
 
 impl Fill {
@@ -47,6 +51,7 @@ impl Fill {
         colors: [Color::TRANSPARENT; 2],
         corners: [0.0; 4],
         bar: None,
+        ripple: Ripple::NONE,
     };
 }
 
@@ -60,6 +65,7 @@ pub struct PressableWidget {
     fill: Fill,
     /// A press does something.
     works: bool,
+    waves: Waves,
 }
 
 impl PressableWidget {
@@ -86,9 +92,26 @@ impl Widget for PressableWidget {
     fn property_changed(&mut self, _ctx: &mut UpdateCtx<'_>, _property_type: TypeId) {}
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
-        if let Update::HoveredChanged(_) = event {
-            ctx.request_paint_only();
+        match event {
+            Update::HoveredChanged(_) => ctx.request_paint_only(),
+            Update::ActiveChanged(false) => {
+                self.waves.release();
+                ctx.request_anim_frame();
+            }
+            _ => {}
         }
+    }
+
+    fn on_anim_frame(
+        &mut self,
+        ctx: &mut UpdateCtx<'_>,
+        _props: &mut PropertiesMut<'_>,
+        interval: u64,
+    ) {
+        if self.waves.pass(interval as f64 * 1e-9) {
+            ctx.request_anim_frame();
+        }
+        ctx.request_paint_only();
     }
 
     fn on_pointer_event(
@@ -105,6 +128,10 @@ impl Widget for PressableWidget {
                 ctx.capture_pointer();
                 // Not a press on what it is in too
                 ctx.set_handled();
+                if self.fill.ripple != Ripple::NONE {
+                    self.waves.press(ctx.local_position(event.state.position));
+                    ctx.request_anim_frame();
+                }
             }
             PointerEvent::Up(event) if primary(event.button) && ctx.is_active() => {
                 ctx.set_handled();
@@ -144,6 +171,7 @@ impl Widget for PressableWidget {
         ctx.run_layout(&mut self.child, child_size);
         ctx.place_child(&mut self.child, Point::ZERO);
         ctx.derive_baselines(&self.child);
+        ctx.set_paint_insets(self.fill.ripple.beyond(size));
     }
 
     fn paint(
@@ -158,6 +186,10 @@ impl Widget for PressableWidget {
         let [top_left, top_right, bottom_right, bottom_left] = self.fill.corners;
         let shape = whole.to_rounded_rect((top_left, top_right, bottom_right, bottom_left));
         painter.fill(shape, color).draw();
+        let Fill {
+            ripple, corners, ..
+        } = &self.fill;
+        self.waves.draw(ripple, whole, *corners, painter);
         let Some(bar) = self.fill.bar else {
             return;
         };
@@ -243,6 +275,7 @@ where
             child: child.new_widget.erased().to_pod(),
             fill: self.fill,
             works: self.on_press.is_some(),
+            waves: Waves::default(),
         };
         (ctx.with_action_widget(|ctx| ctx.create_pod(widget)), state)
     }
@@ -257,6 +290,8 @@ where
     ) {
         if self.fill != prev.fill {
             element.widget.fill = self.fill;
+            // The wave of another look may go farther
+            element.ctx.request_layout();
             element.ctx.request_render();
         }
         if self.on_press.is_some() != prev.on_press.is_some() {

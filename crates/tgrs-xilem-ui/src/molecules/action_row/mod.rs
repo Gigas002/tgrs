@@ -7,11 +7,14 @@ use xilem::{
         properties::{LineBreaking, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{button, flex_col, flex_row, sized_box},
+    view::{flex_col, flex_row, sized_box},
 };
 
 use crate::{
-    atoms::label::{lettered, muted_paragraph},
+    atoms::{
+        label::{lettered, muted_paragraph},
+        push_button::button,
+    },
     classes::ClassExt,
     icons::svg_icon,
     tokens::{Theme, sides},

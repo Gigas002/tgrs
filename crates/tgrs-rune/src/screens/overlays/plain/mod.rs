@@ -14,6 +14,7 @@ use tgrs_rune_ui::{
     atoms::{
         button::{icon_button, pressable},
         label::{line, strong_line},
+        ripple::ripple,
     },
     icons::icon,
     molecules::option_row::{OptionRow, Place, option_divider, option_row},
@@ -153,11 +154,12 @@ impl TelegramApp {
             P::option_text(),
         );
         let qr = me.qr.map(|action| {
-            pressable(el().size(QR, QR).radius(QR / 2.0).center())
+            let button = pressable(el().size(QR, QR).radius(QR / 2.0).center())
                 .key("settings-qr")
                 .label("QR")
                 .hover_fill(P::surface_elevated())
-                .pin(None, Some((COVER - QR) / 2.0), Some(QR_RIGHT), None)
+                .pin(None, Some((COVER - QR) / 2.0), Some(QR_RIGHT), None);
+            ripple(button, P::ripple(), QR / 2.0)
                 .child(icon(Icon::QrCode.path(), QR_ICON, P::option_value()))
                 .on_press(run(action))
         });

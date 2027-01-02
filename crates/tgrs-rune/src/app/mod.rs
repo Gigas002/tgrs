@@ -51,7 +51,7 @@ use tgrs_rune_ui::{
         text_box::{Look, composer, text_box, underlined},
     },
     molecules::pages::Turn,
-    tokens::{NightPalette, Size},
+    tokens::{Motion, NightPalette, Size},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
@@ -981,6 +981,7 @@ pub(crate) fn view(app: &TelegramApp, cx: &mut Cx<TelegramApp>) -> El {
     // As everywhere else on Linux, and not only Space
     cx.press_on_return();
     app.still.set(cx.is_reduced_motion());
+    Motion::keep_still(cx.is_reduced_motion());
     let (width, height) = cx.window_size();
     let mut toast = app.status_toast(width);
     let over_messages = toast.take_if(|(at, _)| *at == ToastAt::Messages);

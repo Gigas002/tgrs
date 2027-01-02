@@ -7,11 +7,11 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, button, flex_row, sized_box},
+    view::{FlexExt, flex_row, sized_box},
 };
 
 use crate::{
-    atoms::{label::label, line::line, switch::switch},
+    atoms::{label::label, line::line, push_button::button, switch::switch},
     classes::ClassExt,
     icons::svg_icon,
     tokens::Theme,

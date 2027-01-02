@@ -5,6 +5,7 @@ use rune::{Color, El, el, row};
 use super::{
     button::pressable,
     label::{strong, text},
+    ripple::ripple,
 };
 use crate::{
     icons::icon,
@@ -59,10 +60,11 @@ pub fn reaction(reaction: &Reaction<'_>) -> El {
         .radius(Size::reaction_height() / 2.0)
         .shrink_by(0.0)
         .items_center();
-    pressable(pill)
+    let pill = pressable(pill)
         .label(format!("{} {count}", reaction.emoji))
         .a11y_selected(reaction.chosen)
-        .fill(fill)
+        .fill(fill);
+    ripple(pill, color.alpha(0.1), Size::reaction_height() / 2.0)
         .child(image)
         .child(strong(count, Typeface::scaled(13.0, 18.0), color))
 }

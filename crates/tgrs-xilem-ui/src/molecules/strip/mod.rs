@@ -10,13 +10,14 @@ use xilem::{
         properties::{Padding, types::CrossAxisAlignment},
     },
     style::Style,
-    view::{FlexExt, ZStackExt, button, canvas, flex_col, flex_row, sized_box, zstack},
+    view::{FlexExt, ZStackExt, canvas, flex_col, flex_row, sized_box, zstack},
 };
 
 use crate::{
     atoms::{
         button::{PanelButton, PanelLook, panel_button},
         line::line,
+        push_button::button,
     },
     classes::ClassExt,
     icons::svg_icon,

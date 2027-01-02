@@ -10,6 +10,7 @@ use tgrs_xilem_ui::{
         button::chip,
         line::line,
         pressable::{Fill, pressable},
+        ripple::Ripple,
     },
     tokens::{Theme, sides},
 };
@@ -63,6 +64,7 @@ pub(super) fn suggestions(vm: AutocompleteVm, theme: Theme) -> Any {
             colors: [usual, palette.surface_hover],
             corners: [theme.spacing.radius; 4],
             bar: None,
+            ripple: Ripple::NONE,
         };
         let accept = act(Action::AcceptAutocomplete(Some(item.index)));
         pressable(words, fill, Some(accept)).boxed()

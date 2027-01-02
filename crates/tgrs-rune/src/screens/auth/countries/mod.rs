@@ -11,6 +11,7 @@ use tgrs_rune_ui::{
     atoms::{
         button::pressable,
         label::{line, strong},
+        ripple::ripple,
         text_box::Look,
     },
     icons::icon,
@@ -72,12 +73,13 @@ impl TelegramApp {
         let search = row().w_full().items_center().px(16.0).gap(12.0);
         let rows = country.matches.iter().map(|c| {
             let font = Typeface::scaled(13.0, 18.0);
-            pressable(row().w_full().h(36.0).shrink_by(0.0))
+            let country = pressable(row().w_full().h(36.0).shrink_by(0.0))
                 .items_center()
                 .px(22.0)
                 .gap(8.0)
                 .hover_fill(P::surface_elevated())
-                .a11y_selected(c.selected)
+                .a11y_selected(c.selected);
+            ripple(country, P::ripple(), 0.0)
                 .child(strong(c.name, font, P::text_primary()))
                 .child(line(format!("+{}", c.code), font, P::text_secondary()).shrink())
                 .key(c.iso2)

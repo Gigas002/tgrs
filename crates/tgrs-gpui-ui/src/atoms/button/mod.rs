@@ -8,6 +8,7 @@ use gpui_component::{
     button::{Button, ButtonCustomVariant, ButtonVariants},
 };
 
+use super::ripple::{Ripple, ripple, ripple_circle};
 use crate::{
     icons,
     tokens::{Control, Face, Lettered, NightPalette as P, Outlined, Size, Style, Typeface, clear},
@@ -59,8 +60,19 @@ impl Look {
         }
     }
 
-    /// An empty button looking so.
-    fn button(self, id: impl Into<ElementId>, cx: &App) -> Button {
+    /// The waves of this `color` a press makes in such a button.
+    fn ripple(&self, color: Rgba) -> Option<Ripple> {
+        ripple(color, self.radius)
+    }
+
+    /// A button looking so, with `waves` behind what is in it.
+    fn button(
+        self,
+        id: impl Into<ElementId>,
+        waves: Option<Ripple>,
+        inside: Div,
+        cx: &App,
+    ) -> Button {
         let border = self.style.line().map_or_else(clear, |(_, color)| color);
         let colors = ButtonCustomVariant::new(cx)
             // Of the border: what is behind the button is set below
@@ -72,11 +84,13 @@ impl Look {
         Button::new(id)
             .custom(colors)
             .h_auto()
-            .px(x)
-            .py(y)
+            .p_0()
             .rounded(self.radius)
             .bg(self.fill)
             .outlined(&self.style)
+            .children(waves)
+            // gpui-component cuts off what is beside what is in it
+            .child(div().px(x).py(y).child(inside))
     }
 }
 
@@ -170,6 +184,7 @@ pub fn panel_button(
         let icon = icon(path, panel.icon.into(), color);
         icon.group_hover(GROUP, move |icon| icon.text_color(hovered))
     });
+    let icon_alone = button.text.is_none();
     let words = button.text.map(|text| {
         let words = words(text, Typeface::button()).text_color(color);
         words.group_hover(GROUP, move |words| words.text_color(hovered))
@@ -181,11 +196,16 @@ pub fn panel_button(
         .gap(px(6.0))
         .children(icon)
         .children(words);
-    look.button(id, cx)
+    let circle = Size::icon_ripple();
+    let waves = if icon_alone && circle > px(0.0) {
+        ripple_circle(P::ripple(), circle)
+    } else {
+        look.ripple(P::ripple())
+    };
+    look.button(id, waves, inside, cx)
         .group(GROUP)
         .selected(active)
         .when_some(name, Button::accessibility_label)
-        .child(inside)
 }
 
 /// A button saying `label`.
@@ -196,11 +216,14 @@ pub fn text_button(
     cx: &App,
 ) -> Button {
     let raised = (P::surface_elevated(), P::surface_elevated_hover());
-    let (fg, (fill, hovered)) = match kind {
-        ButtonKind::Primary => (P::on_accent(), (P::button(), P::button_hover())),
-        ButtonKind::Plain => (P::text_primary(), raised),
-        ButtonKind::Danger => (P::danger(), raised),
-        ButtonKind::Quiet => (P::accent_text(), (clear(), raised.0)),
+    let (fg, (fill, hovered), wave) = match kind {
+        ButtonKind::Primary => {
+            let fills = (P::button(), P::button_hover());
+            (P::on_accent(), fills, P::button_ripple())
+        }
+        ButtonKind::Plain => (P::text_primary(), raised, P::ripple()),
+        ButtonKind::Danger => (P::danger(), raised, P::danger_ripple()),
+        ButtonKind::Quiet => (P::accent_text(), (clear(), raised.0), P::dialog_ripple()),
     };
     let look = Look {
         fg,
@@ -212,10 +235,10 @@ pub fn text_button(
     };
     let style = Control::Button.style_unless(kind != ButtonKind::Plain);
     let label = label.into();
-    look.themed(style)
-        .button(id, cx)
-        .accessibility_label(label.clone())
-        .child(words(label, Typeface::button()))
+    let inside = words(label.clone(), Typeface::button());
+    let look = look.themed(style);
+    look.button(id, look.ripple(wave), inside, cx)
+        .accessibility_label(label)
 }
 
 /// The main thing to do on a page, as wide as there is space.
@@ -229,20 +252,20 @@ pub fn wide_button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx:
         style: Style::default(),
     };
     let label = label.into();
-    look.button(id, cx)
+    let inside = words(label.clone(), Typeface::scaled(14.0, 20.0).bold());
+    look.button(id, look.ripple(P::button_ripple()), inside, cx)
         .w_full()
         .h(px(42.0))
-        .accessibility_label(label.clone())
-        .child(words(label, Typeface::scaled(14.0, 20.0).bold()))
+        .accessibility_label(label)
 }
 
 /// A button saying `label` in `face` and the first of `colors`, with nothing around it until the
-/// pointer is over it: then the second is behind it.
+/// pointer is over it: then the second is behind it, and a press makes a wave of the third.
 pub(crate) fn quiet_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     face: Face,
-    [fg, hovered]: [Rgba; 2],
+    [fg, hovered, wave]: [Rgba; 3],
     padding: Pixels,
     cx: &App,
 ) -> Button {
@@ -255,9 +278,9 @@ pub(crate) fn quiet_button(
         style: Style::default(),
     };
     let label = label.into();
-    look.button(id, cx)
-        .accessibility_label(label.clone())
-        .child(words(label, face))
+    let inside = words(label.clone(), face);
+    look.button(id, look.ripple(wave), inside, cx)
+        .accessibility_label(label)
 }
 
 /// Another thing to do, as a line of text with a line under it while the mouse is over it.
@@ -275,10 +298,9 @@ pub fn link(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) 
         .border_b_1()
         .border_color(clear())
         .group_hover(label.clone(), |line| line.border_color(P::accent_text()));
-    look.button(id, cx)
+    look.button(id, None, line, cx)
         .group(label.clone())
         .accessibility_label(label)
-        .child(line)
 }
 
 /// The buttons' font, as small as the small text.
@@ -296,14 +318,13 @@ pub fn chip(
     active: bool,
     cx: &App,
 ) -> Button {
-    let (fg, fill, hovered) = if active {
-        (P::on_accent(), P::accent(), P::accent_hover())
+    let (fg, fill, hovered, wave) = if active {
+        let wave = P::button_ripple();
+        (P::on_accent(), P::accent(), P::accent_hover(), wave)
     } else {
-        (
-            P::text_primary(),
-            P::surface_elevated(),
-            P::surface_elevated_hover(),
-        )
+        let hovered = P::surface_elevated_hover();
+        let wave = P::ripple();
+        (P::text_primary(), P::surface_elevated(), hovered, wave)
     };
     let look = Look {
         fg,
@@ -314,10 +335,10 @@ pub fn chip(
         style: Style::default(),
     };
     let label = label.into();
-    look.themed(Control::Chip.style_unless(active))
-        .button(id, cx)
-        .accessibility_label(label.clone())
-        .child(words(label, small_button_font()))
+    let inside = words(label.clone(), small_button_font());
+    let look = look.themed(Control::Chip.style_unless(active));
+    look.button(id, look.ripple(wave), inside, cx)
+        .accessibility_label(label)
 }
 
 /// A tab of a bar, underlined while it is shown.
@@ -341,17 +362,15 @@ pub fn tab(
     };
     let label = label.into();
     let line = if active { P::accent_text() } else { clear() };
-    look.themed(Control::Tab.style_unless(active))
-        .button(id, cx)
-        .accessibility_label(label.clone())
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(3.0))
-                .child(words(label, small_button_font()))
-                .child(div().h(px(2.0)).bg(line)),
-        )
+    let inside = div()
+        .flex()
+        .flex_col()
+        .gap(px(3.0))
+        .child(words(label.clone(), small_button_font()))
+        .child(div().h(px(2.0)).bg(line));
+    let look = look.themed(Control::Tab.style_unless(active));
+    look.button(id, look.ripple(P::ripple()), inside, cx)
+        .accessibility_label(label)
 }
 
 /// Something round to press, `size` wide, for what is put in it.
@@ -377,6 +396,7 @@ pub fn qr_button(id: impl Into<ElementId>, path: &'static str) -> Stateful<Div> 
         .aria_label("QR")
         .occlude()
         .hover(|button| button.bg(P::surface_elevated()))
+        .children(ripple(P::ripple(), px(QR / 2.0)))
         .child(icon(path, 24.0, P::option_value()))
 }
 

@@ -5,8 +5,9 @@ use gpui::{Div, ElementId, Rgba, Role, SharedString, Stateful, div, prelude::*, 
 use super::{
     button::icon,
     label::{line, text},
+    ripple::ripple,
 };
-use crate::tokens::{Control, Face, NightPalette as P, Outlined, Size, Style, Typeface};
+use crate::tokens::{Control, Face, NightPalette as P, Outlined, Size, Style, Typeface, faded};
 
 /// A reaction to a message.
 #[derive(Debug, Clone)]
@@ -67,6 +68,7 @@ pub fn reaction(id: impl Into<ElementId>, reaction: &Reaction) -> Stateful<Div> 
         .rounded(Size::reaction_height() / 2.0)
         .cursor_pointer()
         .bg(fill)
+        .children(ripple(faded(color, 0.1), Size::reaction_height() / 2.0))
         .child(image)
         .child(text(count, Typeface::scaled(13.0, 18.0).bold(), color))
 }
@@ -97,6 +99,7 @@ pub fn reaction_chip(
     let style = Control::Chip.style_unless(chosen);
     let [color, fill, hovered] = chip_colors(chosen, &style);
     let [x, y] = style.padding.unwrap_or([px(7.0), px(1.0)]);
+    let radius = style.radius.unwrap_or(px(10.0));
     div()
         .id(id)
         .flex()
@@ -104,11 +107,12 @@ pub fn reaction_chip(
         .gap(px(4.0))
         .px(x)
         .py(y)
-        .rounded(style.radius.unwrap_or(px(10.0)))
+        .rounded(radius)
         .outlined(&style)
         .bg(fill)
         .hover(move |chip| chip.bg(hovered))
         .cursor_pointer()
+        .children(ripple(faded(color, 0.1), radius))
         .children(path.map(|path| icon(path, 12.0, color)))
         .child(line(words, Size::small(), color))
 }

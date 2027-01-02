@@ -11,6 +11,7 @@ use crate::{
         label::{line, strong_line, text},
         message_time::Marks,
         picture::cover,
+        ripple::ripple,
         tag::{badge, unread_colors},
     },
     icons::icon,
@@ -244,23 +245,26 @@ pub fn chat_row(chat: &ChatRow<'_>) -> El {
         .px(10.0)
         .gap(Size::chat_gap())
         .items_center();
-    let line = match chat.avatar {
-        Some(face) if chat.selected => {
-            let face = Avatar {
-                dot: face.dot.map(|_| [P::active_online(), P::active_ring()]),
-                ..face
-            };
-            line.child(avatar(face, Size::chat_avatar()))
-        }
-        Some(face) => line.child(avatar(face, Size::chat_avatar())),
-        None => line,
-    };
+    let face = chat.avatar.map(|face| {
+        let dot = if chat.selected {
+            face.dot.map(|_| [P::active_online(), P::active_ring()])
+        } else {
+            face.dot
+        };
+        avatar(Avatar { dot, ..face }, Size::chat_avatar())
+    });
     let line = pressable(line)
         .label(chat.title)
         .a11y_selected(chat.selected)
         .fill(bg)
         .hover_fill(hovered);
-    style.on(line).child(words)
+    let wave = if chat.selected {
+        P::active_ripple()
+    } else {
+        P::chat_ripple()
+    };
+    let line = ripple(style.on(line), wave, style.radius.unwrap_or(0.0));
+    line.children(face).child(words)
 }
 
 /// `primary` over `secondary` (left out when empty), after the SVG at `path`; `clickable`
@@ -281,18 +285,20 @@ pub fn two_line_row(
         .px(12.0)
         .py(8.0)
         .gap(2.0)
-        .radius(Size::radius())
-        .child(first);
+        .radius(Size::radius());
+    if clickable {
+        let pressed = pressable(lines)
+            .label(primary)
+            .hover_fill(P::surface_hover());
+        lines = ripple(pressed, P::ripple(), Size::radius());
+    } else {
+        lines = lines.cursor(Cursor::Default);
+    }
+    lines = lines.child(first);
     if !secondary.is_empty() {
         lines = lines.child(line(secondary, Size::small(), P::text_secondary()));
     }
-    if clickable {
-        pressable(lines)
-            .label(primary)
-            .hover_fill(P::surface_hover())
-    } else {
-        lines.cursor(Cursor::Default)
-    }
+    lines
 }
 
 /// A person: the avatar, the name over the status, and what they are in the group.

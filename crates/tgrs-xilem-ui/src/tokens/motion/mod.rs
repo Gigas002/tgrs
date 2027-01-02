@@ -9,4 +9,6 @@ pub struct Motion {
     pub breathing_spinner: bool,
     /// Floating notices fade in and out.
     pub fading_notices: bool,
+    /// A press makes a wave.
+    pub rippling: bool,
 }

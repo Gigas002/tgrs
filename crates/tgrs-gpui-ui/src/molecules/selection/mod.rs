@@ -1,9 +1,13 @@
 //! What there is while messages are selected: a mark beside each, and the buttons for them.
 
-use gpui::{Div, ElementId, Pixels, SharedString, Stateful, div, prelude::*, px};
+use gpui::{Corners, Div, ElementId, Pixels, SharedString, Stateful, div, prelude::*, px};
 
 use crate::{
-    atoms::{button::icon, label::line},
+    atoms::{
+        button::icon,
+        label::line,
+        ripple::{ripple, ripple_corners},
+    },
     tokens::{Face, NightPalette as P, Size},
 };
 
@@ -57,12 +61,19 @@ pub fn selection_button(
         }
     };
     let [left, right] = [first, last].map(corner);
+    let corners = Corners {
+        top_left: left,
+        top_right: right,
+        bottom_right: right,
+        bottom_left: left,
+    };
     button(id, Size::selection_padding())
         .gap(Size::selection_count_gap())
         .rounded_l(left)
         .rounded_r(right)
         .bg(P::button())
         .hover(|button| button.bg(P::button_hover()))
+        .children(ripple_corners(P::button_ripple(), corners))
         .child(line(label, face(), P::on_accent()))
         .child(line(count, face(), P::selection_count()))
 }
@@ -72,6 +83,7 @@ pub fn selection_cancel(id: impl Into<ElementId>, label: impl Into<SharedString>
     button(id, Size::selection_cancel_padding())
         .rounded(Size::selection_radius())
         .hover(|button| button.bg(P::surface_hover()))
+        .children(ripple(P::dialog_ripple(), Size::selection_radius()))
         .child(line(label, face(), P::accent_text()))
 }
 

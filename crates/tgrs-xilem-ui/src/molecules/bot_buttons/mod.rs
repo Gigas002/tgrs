@@ -52,8 +52,9 @@ struct Look {
     raised: f64,
     /// Behind them, and behind the one under the pointer.
     colors: [Color; 2],
-    /// Of what they say.
+    /// Of what they say, and of the wave of a press.
     color: Color,
+    wave: Color,
     /// How round the corners of all of them are, clockwise from the top left one.
     corners: [f64; 4],
 }
@@ -76,6 +77,7 @@ impl Under {
                 raised: RAISED,
                 colors: [palette.bot_button, palette.bot_button_hover],
                 color: palette.bot_button_text,
+                wave: palette.bot_ripple,
                 corners: [small, small, right, left],
             },
             Self::Field => Look {
@@ -86,6 +88,7 @@ impl Under {
                 raised: 0.0,
                 colors: [palette.answer_button, palette.answer_button_hover],
                 color: palette.answer_button_text,
+                wave: palette.answer_ripple,
                 corners: [sizes.bubble_radius; 4],
             },
         }
@@ -142,6 +145,7 @@ where
                 colors: look.colors,
                 corners: corners(look.corners, small, [at, nth], rows.len(), buttons.len()),
                 bar: None,
+                ripple: theme.ripple(look.wave),
             };
             let button = pressable(button.dims(whole), fill, Some(press([at, nth])));
             Item::new(Place::Whole, button)

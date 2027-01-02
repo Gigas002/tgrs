@@ -68,6 +68,7 @@ where
             colors: [theme.palette.date_pill; 2],
             corners: [size / 2.0; 4],
             bar: None,
+            ripple: theme.ripple(theme.palette.file_in_wave),
         };
         keep_clicks(pressable(image, fill, Some(on_press)))
     });

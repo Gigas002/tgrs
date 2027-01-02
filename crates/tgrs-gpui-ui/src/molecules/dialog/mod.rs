@@ -2,12 +2,15 @@
 
 use gpui::{
     AnyElement, App, Div, ElementId, KeyBinding, Rgba, Role, SharedString, Stateful, Toggled, div,
-    prelude::*, px,
+    point, prelude::*, px,
 };
 use gpui_component::{button::Button, scroll::ScrollableElement};
 
 use crate::{
-    atoms::button::{icon, quiet_button},
+    atoms::{
+        button::{icon, quiet_button},
+        ripple::ripple_at,
+    },
     tokens::{Lettered, NightPalette as P, Typeface},
 };
 
@@ -146,6 +149,8 @@ pub fn checkbox(
     mark: Option<&'static str>,
 ) -> Stateful<Div> {
     const SIZE: f32 = 22.0;
+    /// How far a wave goes over the square.
+    const AROUND: f32 = 8.0;
 
     let square = div()
         .size(px(SIZE))
@@ -162,6 +167,8 @@ pub fn checkbox(
     };
     let label = SharedString::from(label.to_owned());
     let words = div().flex_1().min_w_0().child(label.clone());
+    let at = point(px(-AROUND), px(-AROUND));
+    let waves = ripple_at(P::ripple(), at, px(SIZE + 2.0 * AROUND));
     div()
         .id(id)
         .role(Role::CheckBox)
@@ -171,25 +178,29 @@ pub fn checkbox(
         .flex()
         .gap(px(12.0))
         .cursor_pointer()
+        .children(waves)
         .child(square)
         .child(words)
 }
 
 /// A button of a [`dialog`], and of a page where Telegram Desktop has the same one.
 pub fn dialog_button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
-    sized(id, label, [P::accent_text(), P::dialog_hover()], cx)
+    let colors = [P::accent_text(), P::dialog_hover(), P::dialog_ripple()];
+    sized(id, label, colors, cx)
 }
 
 /// A button of a [`question`] that destroys something.
 pub fn danger_button(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Button {
-    sized(id, label, [P::danger(), P::dialog_danger_hover()], cx)
+    let colors = [P::danger(), P::dialog_danger_hover(), P::danger_ripple()];
+    sized(id, label, colors, cx)
 }
 
-/// A button of a box, in these `colors`: of its label, and behind that under the pointer.
+/// A button of a box, in these `colors`: of its label, behind that under the pointer, and of the
+/// wave a press makes.
 fn sized(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    colors: [Rgba; 2],
+    colors: [Rgba; 3],
     cx: &App,
 ) -> Button {
     let font = Typeface::scaled(14.0, 20.0).bold();

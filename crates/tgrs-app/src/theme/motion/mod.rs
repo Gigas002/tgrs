@@ -16,6 +16,8 @@ pub struct Motion {
     pub notices: Notices,
     /// What is only there at times in a chat.
     pub chat: Chat,
+    /// What is pressed.
+    pub press: Press,
 }
 
 /// How one page of signing in takes the place of another.
@@ -70,6 +72,18 @@ pub enum Chat {
 
 const CHATS: [(&str, Chat); 2] = [("plain", Chat::Plain), ("slide", Chat::Slide)];
 
+/// What a press with the pointer does in a button or a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Press {
+    /// Nothing more than the pointer over it does.
+    #[default]
+    Plain,
+    /// A wave of another color goes from there over all of it, as in Telegram Desktop.
+    Ripple,
+}
+
+const PRESSES: [(&str, Press); 2] = [("plain", Press::Plain), ("ripple", Press::Ripple)];
+
 impl Motion {
     /// Lays `[motion]` over these.
     pub(super) fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
@@ -89,6 +103,9 @@ impl Motion {
                 }
                 "chat" => {
                     self.chat = reader.choice(&entry, value, &CHATS).unwrap_or(self.chat);
+                }
+                "press" => {
+                    self.press = reader.choice(&entry, value, &PRESSES).unwrap_or(self.press);
                 }
                 _ => reader.skip(&entry, "is unknown"),
             }

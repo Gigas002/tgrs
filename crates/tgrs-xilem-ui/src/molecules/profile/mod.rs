@@ -11,9 +11,7 @@ use xilem::{
         },
     },
     style::Style,
-    view::{
-        FlexExt, FlexSpacer, ZStackExt, button, flex_col, flex_row, sized_box, transformed, zstack,
-    },
+    view::{FlexExt, FlexSpacer, ZStackExt, flex_col, flex_row, sized_box, transformed, zstack},
 };
 
 use crate::{
@@ -22,6 +20,7 @@ use crate::{
         button::QR,
         label::paragraph,
         line::line,
+        push_button::button,
     },
     classes::ClassExt,
     icons::svg_icon,

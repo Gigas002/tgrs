@@ -3,7 +3,7 @@
 use rune::{Color, El, Shape, canvas, col, el, row};
 
 use crate::{
-    atoms::button::pressable,
+    atoms::{button::pressable, ripple::ripple},
     tokens::{Control, NightPalette as P, Size, Style},
 };
 
@@ -177,6 +177,16 @@ pub fn quote(clickable: bool, bar: Color, behind: Behind, content: El) -> El {
         .pt(Size::quote_top())
         .pb(Size::quote_bottom());
     let quote = row().shrink().radius(Size::quote_radius());
+    let quote = if clickable {
+        let wave = match behind {
+            Behind::Plain => P::ripple(),
+            Behind::Bar => bar.alpha(0.12),
+            Behind::Panel => bar.alpha(0.06),
+        };
+        ripple(quote, wave, Size::quote_radius())
+    } else {
+        quote
+    };
     let edge = el().w(Size::quote_bar()).fill(bar.alpha(0.9));
     let quote = match behind {
         Behind::Plain => {
