@@ -1,4 +1,7 @@
-use tgrs_core::model::{InlineBotResult, InlineQueryResponse, InlineResultKind, ReportStep};
+use tgrs_core::model::{
+    FileProgress, InlineBotResult, InlineQueryResponse, InlineResultKind, Media, MediaFile,
+    MediaKind, MessageEntry, ReportStep, TdMessageSender, TransferPurpose, TransferState,
+};
 
 use super::*;
 use crate::bridge::demo::{CHAT_ALICE, CHAT_ARCHIVE, CHAT_DESIGN, CHAT_RUST};
@@ -175,7 +178,7 @@ fn inline_bot_queries_go_out_and_results_send() {
         [BackendCommand::Typing, BackendCommand::QueryInlineBot { chat_id: CHAT_ALICE, bot_username, query, .. }]
             if bot_username == "gif" && query == "cat"
     ));
-    h.act(Action::Backend(BackendEvent::InlineResultsLoaded(
+    let fx = h.act(Action::Backend(BackendEvent::InlineResultsLoaded(
         InlineQueryResponse {
             query_id: 7,
             bot_username: "gif".into(),
@@ -185,12 +188,16 @@ fn inline_bot_queries_go_out_and_results_send() {
                 kind: InlineResultKind::Gif,
                 title: String::new(),
                 description: String::new(),
-                preview: None,
+                preview: Some(MediaFile {
+                    id: 70,
+                    ..MediaFile::default()
+                }),
                 animation: None,
             }],
             next_offset: String::new(),
         },
     )));
+    assert_eq!(wanted(&fx), [70], "its picture");
     let fx = h.act(Action::SendInlineResult(0));
     assert!(matches!(
         fx.commands.as_slice(),
@@ -480,13 +487,15 @@ fn unread_messages_are_told_in_the_title() {
 #[test]
 fn more_chats_are_asked_for_once_per_page() {
     let mut h = Harness::new();
-    let action = h.session.chat_shown(0).expect("the list is short");
+    let mut actions = h.session.chats_shown(0..1);
+    let action = actions.next().expect("the list is short");
     let fx = h.act(action);
     assert!(matches!(
         fx.commands.as_slice(),
         [BackendCommand::LoadMoreChats(false)]
     ));
-    assert!(h.session.chat_shown(0).is_none());
+    let mut actions = h.session.chats_shown(0..1);
+    assert!(!actions.any(|action| matches!(action, Action::LoadMoreChats)));
 }
 
 /// The status bar reports a failure.
@@ -734,6 +743,394 @@ fn ctrl_clicks_and_drags_select_messages() {
 }
 
 #[test]
+fn while_messages_are_selected_a_press_selects_instead_of_opening() {
+    let mut h = Harness::new();
+    let text = |message_id, at| Action::TextPress {
+        message_id,
+        at,
+        clicks: 1,
+    };
+    // Nothing is selected: the text is, and the picture opens
+    h.act(text(1, 0));
+    assert!(h.session.timeline.text_selection.is_some());
+    h.act(Action::TextRelease);
+    let opened = |fx: &Effects| matches!(fx.commands[..], [BackendCommand::OpenMedia(3)]);
+    assert!(opened(&h.act(Action::MediaPress(3))));
+    assert!(h.session.timeline.selected.is_empty());
+
+    h.act(Action::ToggleSelect(4));
+    h.act(text(1, 0));
+    assert!(h.session.timeline.text_selection.is_none());
+    // On to the message under it with the button down
+    h.act(Action::MessageDrag(2));
+    h.act(Action::TextRelease);
+    h.act(Action::MessageDrag(5));
+    assert_eq!(h.session.timeline.selected_ids(), [1, 2, 4]);
+    let fx = h.act(Action::MediaPress(3));
+    assert!(fx.commands.is_empty(), "{:?}", fx.commands);
+    assert_eq!(h.session.timeline.selected_ids(), [1, 2, 3, 4]);
+    h.act(Action::MediaPress(3));
+    assert_eq!(h.session.timeline.selected_ids(), [1, 2, 4]);
+}
+
+#[test]
+fn a_link_opens_while_messages_are_selected() {
+    let mut h = Harness::new();
+    h.act(Action::OpenChat(CHAT_RUST));
+    h.backend_opens(CHAT_RUST);
+    let look = h.session.config.media_look();
+    let messages = &h.session.timeline.messages;
+    let links = messages.iter().find_map(|m| {
+        let len = text_vm(m, look).text.len();
+        let at = (0..len).find(|&at| body_entity_at_byte(m, look, at).is_some())?;
+        Some((m.id(), at))
+    });
+    let (message_id, at) = links.expect("a message with a link");
+    h.act(Action::ToggleSelect(1));
+    h.act(Action::TextPress {
+        message_id,
+        at,
+        clicks: 1,
+    });
+    let fx = h.act(Action::TextRelease);
+    assert_eq!(fx.commands.len(), 1, "{:?}", fx.commands);
+    assert_eq!(h.session.timeline.selected_ids(), [1]);
+}
+
+#[test]
+fn an_album_is_deleted_as_a_whole() {
+    let mut h = Harness::new();
+    let sender = TdMessageSender::User(CHAT_ALICE);
+    let photo = |id: i64| {
+        let media = Media {
+            kind: MediaKind::Photo,
+            ..Media::default()
+        };
+        let photo = MessageEntry::with_media(id, sender, media, 1_797_314_000);
+        photo.with_media_album_id(Some(7))
+    };
+    let mut messages = h.session.store.open_chat_messages();
+    messages.insert_messages([91, 92, 93].map(photo));
+    drop(messages);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    }));
+    let deleted = |fx: Effects| match &fx.commands[..] {
+        [BackendCommand::DeleteMessages { message_ids, .. }] => message_ids.clone(),
+        other => panic!("nothing is deleted: {other:?}"),
+    };
+    // From its menu, and by a press on it
+    h.act(Action::Message(MessageOp::Select, 91));
+    assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
+    h.act(press(91, 1, true));
+    assert_eq!(deleted(h.act(Action::DeleteSelected(false))), [91, 92, 93]);
+}
+
+#[test]
+fn a_press_on_what_is_being_loaded_stops_that_where_a_ring_shows_it() {
+    let mut h = Harness::new();
+    let pdf = Media {
+        kind: MediaKind::Document,
+        file: MediaFile {
+            id: 40,
+            size: 1_572_864,
+            ..MediaFile::default()
+        },
+        ..Media::default()
+    };
+    let sender = TdMessageSender::User(CHAT_ALICE);
+    let message = MessageEntry::with_media(91, sender, pdf.clone(), 1_797_314_000);
+    let mut messages = h.session.store.open_chat_messages();
+    messages.insert_messages([message]);
+    drop(messages);
+    h.act(Action::Backend(BackendEvent::StoreUpdated {
+        sidebar: false,
+        timeline: true,
+    }));
+    let press = |h: &mut Harness| h.act(Action::MediaPress(91)).commands;
+    let seen = |h: &Harness| {
+        let message = h.session.timeline.message(91).unwrap();
+        let media = h.session.message_vm(message, false, true, false).media;
+        media.map(|media| (media.loading, media.file.map(|file| file.note)))
+    };
+    let note = |text: &str| Some(text.to_owned());
+    h.session.config.files = Files::Circle;
+    h.session.config.amounts = Amounts::Long;
+    h.session.config.loading = Loading::Ring;
+    assert_eq!(seen(&h), Some((None, note("1.5 MB"))));
+    assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
+
+    h.session.store.start_transfer(&pdf, TransferPurpose::Open);
+    h.session.store.apply_file_progress(&FileProgress {
+        file_id: 40,
+        downloaded_size: 786_432,
+        size: 0,
+        expected_size: 0,
+        local_path: String::new(),
+        is_downloading_completed: false,
+    });
+    assert_eq!(seen(&h), Some((Some(0.5), note("0.7 / 1.5 MB"))));
+    assert_eq!(h.session.loaded(), [(91, 0.5)].into());
+    let stopped = press(&mut h);
+    assert!(
+        matches!(stopped[..], [BackendCommand::CancelTransfer(40)]),
+        "{stopped:?}"
+    );
+
+    // Where only the list of downloads shows it, a press is no surprise
+    h.session.config.loading = Loading::List;
+    assert_eq!(seen(&h), Some((None, note("1.5 MB"))));
+    assert!(h.session.loaded().is_empty());
+    assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
+    // One that has stopped goes on
+    h.session.config.loading = Loading::Ring;
+    let store = &h.session.store;
+    store.set_transfer_state(40, TransferState::Paused);
+    assert_eq!(seen(&h), Some((None, note("1.5 MB"))));
+    assert!(matches!(press(&mut h)[..], [BackendCommand::OpenMedia(91)]));
+}
+
+/// Regression: what messages say of their files is as old as they are, so one that was downloaded
+/// still looked as if it had to be.
+#[test]
+fn a_file_is_shown_as_here_once_it_is_downloaded() {
+    let mut h = Harness::new();
+    let pdf = Media {
+        kind: MediaKind::Document,
+        file: MediaFile {
+            id: 40,
+            ..MediaFile::default()
+        },
+        ..Media::default()
+    };
+    let message = MessageEntry::with_media(91, TdMessageSender::User(CHAT_ALICE), pdf, 0);
+    h.session.config.files = Files::Circle;
+    let is_here = |h: &Harness| {
+        let media = h.session.message_vm(&message, false, true, false).media;
+        media.and_then(|media| media.file).unwrap().here
+    };
+    assert!(!is_here(&h));
+    h.session.store.set_files([40], true);
+    assert!(is_here(&h));
+    h.session.store.set_files([40], false);
+    assert!(!is_here(&h));
+}
+
+/// The files that are asked for.
+fn wanted(fx: &Effects) -> Vec<i32> {
+    let commands = fx.commands.iter();
+    commands
+        .filter_map(|command| match command {
+            BackendCommand::EnsureFileDownloaded { file_id, .. } => Some(*file_id),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn pictures_of_older_messages_are_loaded_when_they_are_seen() {
+    let mut h = Harness::new();
+    let me = TdMessageSender::User(h.session.store.me());
+    // Files are numbered like their messages
+    let photo = |id: i64| {
+        let media = Media {
+            kind: MediaKind::Photo,
+            preview: Some(MediaFile {
+                id: id as i32,
+                ..MediaFile::default()
+            }),
+            ..Media::default()
+        };
+        MessageEntry::with_media(id, me, media, 1_797_314_000)
+    };
+    let mut messages = h.session.store.open_chat_messages();
+    messages.insert_messages((1001..=1100).map(photo));
+    drop(messages);
+    let updated = || {
+        Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        })
+    };
+    assert_eq!(wanted(&h.act(updated())), (1077..=1100).collect::<Vec<_>>());
+    let seen = |h: &Harness, id| {
+        let row = h.session.timeline.row_of(id).unwrap();
+        h.session.row_shown(row)
+    };
+    assert!(seen(&h, 1080).is_none(), "it is on its way");
+    let action = seen(&h, 1050).expect("it has no picture");
+    assert_eq!(wanted(&h.act(action)), (1038..=1062).collect::<Vec<_>>());
+    assert!(seen(&h, 1050).is_none());
+    h.session.config.media.auto_download_previews = false;
+    assert!(seen(&h, 1020).is_none(), "the user doesn't want it");
+}
+
+#[test]
+fn stickers_and_gifs_that_move_are_loaded_and_played() {
+    let mut h = Harness::new();
+    let file = |id, size| MediaFile {
+        id,
+        size,
+        ..MediaFile::default()
+    };
+    let me = TdMessageSender::User(h.session.store.me());
+    // Each file is ten more than the still picture of it
+    let sent = |id: i32, kind, mime_type: &str, size| {
+        let media = Media {
+            kind,
+            mime_type: mime_type.to_owned(),
+            file: file(id + 10, size),
+            preview: Some(file(id, 100)),
+            ..Media::default()
+        };
+        MessageEntry::with_media(i64::from(id), me, media, 1_797_314_000)
+    };
+    let (sticker, gif) = (MediaKind::Sticker, MediaKind::Animation);
+    let messages = [
+        sent(1001, sticker, "application/x-tgsticker", 9_000),
+        sent(1002, sticker, "video/webm", 90_000),
+        sent(1003, sticker, "image/webp", 9_000),
+        sent(1004, gif, "video/mp4", 900_000),
+        sent(1005, gif, "video/mp4", 90_000_000),
+        sent(1006, MediaKind::VideoNote, "video/mp4", 900_000),
+    ];
+    h.session
+        .store
+        .open_chat_messages()
+        .insert_messages(messages.clone());
+    h.session.config.media.autoplay = true;
+    let updated = || {
+        Action::Backend(BackendEvent::StoreUpdated {
+            sidebar: false,
+            timeline: true,
+        })
+    };
+    let expected = [1001, 1011, 1002, 1012, 1003, 1004, 1014, 1005, 1006];
+    assert_eq!(wanted(&h.act(updated())), expected);
+    for file_id in expected {
+        let path = PathBuf::from(file_id.to_string());
+        h.act(Action::Backend(BackendEvent::FileReady { file_id, path }));
+    }
+    let played = |h: &Harness| {
+        let shown = messages.iter().filter_map(|msg| {
+            let vm = h.session.message_vm(msg, false, true, true);
+            let media = vm.media.unwrap();
+            let still = msg.media().unwrap().preview.as_ref().unwrap().id;
+            assert_eq!(media.image, Some(PathBuf::from(still.to_string())));
+            media.moving
+        });
+        shown.collect::<Vec<_>>()
+    };
+    assert_eq!(played(&h), ["1011", "1012", "1014"].map(PathBuf::from));
+    h.session.config.media.autoplay = false;
+    assert!(played(&h).is_empty());
+}
+
+#[test]
+fn stickers_to_choose_from_move_too() {
+    let mut h = Harness::new();
+    h.session.config.media.autoplay = true;
+    let file = |id| {
+        Some(MediaFile {
+            id,
+            ..MediaFile::default()
+        })
+    };
+    h.act(Action::TogglePicker);
+    let set = StickerSetEntry {
+        id: 7,
+        title: "Cats".to_owned(),
+        size: 1,
+        stickers: vec![StickerEntry {
+            preview: file(80),
+            moving: file(90),
+            ..StickerEntry::default()
+        }],
+    };
+    let mut only_name = set.clone();
+    only_name.stickers.clear();
+    h.act(Action::Backend(BackendEvent::StickerSetsLoaded(vec![
+        only_name,
+    ])));
+    let fx = h.act(Action::Backend(BackendEvent::StickerSetLoaded(set)));
+    assert_eq!(wanted(&fx), [80, 90]);
+    let path = PathBuf::from("cat.tgs");
+    h.act(Action::Backend(BackendEvent::FileReady {
+        file_id: 90,
+        path: path.clone(),
+    }));
+    let picker = h.session.composer_vm().picker.unwrap();
+    assert_eq!(picker.stickers[0].moving, Some(path));
+}
+
+#[test]
+fn a_status_goes_away() {
+    let mut h = Harness::new();
+    assert_eq!(h.session.next_change(), None);
+    h.session.set_status("Copied", false);
+    assert_eq!(h.session.next_change(), Some(Duration::from_secs(5)));
+    h.wait(Duration::from_secs(4));
+    assert_eq!(h.session.next_change(), Some(Duration::from_secs(1)));
+    // Each has its own time
+    h.session.set_status("Pasted", false);
+    h.wait(Duration::from_secs(4));
+    assert_eq!(h.session.status.as_ref().unwrap().text, "Pasted");
+    // What was asked once still waits for the answer
+    let confirm = Action::Confirm {
+        key: "leave".to_owned(),
+        action: Box::new(Action::Disarm),
+    };
+    h.act(confirm);
+    h.wait(Duration::from_secs(1));
+    assert!(h.session.status.is_none());
+    assert_eq!(h.session.armed.as_deref(), Some("leave"));
+    assert_eq!(h.session.next_change(), None);
+}
+
+#[test]
+fn a_status_stays_as_long_as_the_theme_says() {
+    let mut h = Harness::new();
+    let mut theme = Theme::default();
+    theme.panels.status_time = Duration::from_millis(1500);
+    h.session
+        .tell_theme(&Change::Theme(Box::new(theme), Vec::new()));
+    assert_eq!(h.session.next_change(), Some(Duration::from_millis(1500)));
+}
+
+/// What a frontend can't draw isn't told so.
+#[test]
+fn a_theme_changes_the_parts_that_are_drawn() {
+    let file = "base = 'tdesktop'".parse().unwrap();
+    let (theme, _) = crate::theme::parse(&file, "".as_ref(), "".as_ref());
+    let basic = SessionConfig::default().drawing(&[], &theme);
+    let usual = SessionConfig {
+        media_max_width: basic.media_max_width,
+        group_gap: basic.group_gap,
+        status_time: basic.status_time,
+        ..SessionConfig::default()
+    };
+    assert_eq!(basic, usual);
+
+    let signs_in = SessionConfig::default().drawing(&[Part::SignIn], &theme);
+    assert_eq!(signs_in.sign_in, theme.sign_in);
+    assert_eq!((signs_in.qr, &signs_in.menus), (basic.qr, &basic.menus));
+    assert_ne!(
+        (signs_in.qr, signs_in.sign_in),
+        (theme.qr.style(&theme.tokens), basic.sign_in)
+    );
+
+    // Each of them changes something there
+    for (at, part) in Part::ALL.iter().enumerate() {
+        let one = SessionConfig {
+            parts: &[],
+            ..SessionConfig::default().drawing(&Part::ALL[at..=at], &theme)
+        };
+        assert_ne!(one, basic, "{part:?}");
+    }
+}
+
+#[test]
 fn the_status_bar_tells_what_became_of_the_theme() {
     let mut h = Harness::new();
     let mut told = |change| {
@@ -938,6 +1335,7 @@ fn replace_media_routes_next_picked_file_to_edit_message_media() {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     };
     let own_media =
         MessageEntry::with_media(99, TdMessageSender::User(h.session.store.me()), media, 1000);
@@ -1277,6 +1675,8 @@ fn scheduled_messages_prompt_list_and_local_stash_work() {
 #[cfg(feature = "bot-keyboards")]
 #[test]
 fn bot_inline_keyboards_callbacks_reply_keyboard_and_start_work() {
+    use crate::{session::view_model::message::button_mark, theme::chat::BotButtons};
+    use tgrs_assets::Icon;
     use tgrs_core::model::{CallbackAnswer, InlineButton, InlineButtonAction, ReplyMarkup};
     let mut h = Harness::new();
 
@@ -1303,6 +1703,16 @@ fn bot_inline_keyboards_callbacks_reply_keyboard_and_start_work() {
     ]])));
     let last_msg = h.session.message_vm(&kb_msg, false, true, false);
     assert_eq!(last_msg.inline_keyboard[0].len(), 3);
+    assert!(last_msg.has_buttons_inside() && last_msg.has_more_under_media());
+    h.session.config.bot_buttons = BotButtons::Wide;
+    let below = h.session.message_vm(&kb_msg, false, true, false);
+    assert!(below.buttons_below && !below.has_buttons_inside());
+    assert!(!last_msg.buttons_below);
+    let marks = below.inline_keyboard[0]
+        .iter()
+        .map(|b| button_mark(&b.action));
+    let expected = [None, Some(Icon::ButtonCopy), Some(Icon::ButtonLink)];
+    assert!(marks.eq(expected));
     h.session.timeline.messages.push(kb_msg);
 
     // Pressing Callback emits PressBotCallback and BotCallbackAnswered shows status + opens URL.
@@ -1402,11 +1812,12 @@ fn extended_profile_web_sessions_qr_birthday_accent_and_phone_mask_work() {
         [BackendCommand::DisconnectWebSession(99)]
     ));
 
-    // Profile QR drawer generates non-empty QR lines and copy action.
+    // The profile's QR code is of the link under the heading, and goes with it.
     h.act(Action::Open(Open::ProfileQr(CHAT_ALICE)));
     let d = h.session.drawer_vm().unwrap();
-    assert!(!d.lines.is_empty());
-    assert!(!d.subtitle.is_empty());
+    assert_eq!(d.qr.unwrap().link(), d.subtitle);
+    h.act(Action::CloseOverlay);
+    assert_eq!(h.session.qr(), None);
 
     // Extended profile editor parses birthday and dispatches UpdateBirthday.
     h.act(Action::Open(Open::ExtendedProfileEditor));
@@ -1531,4 +1942,23 @@ fn dismiss_closes_overlay_before_composer_and_logged_out_wipes_session_state() {
     assert!(h.session.sidebar.chats.is_empty());
     assert!(h.session.composer.reply_to.is_none());
     assert_eq!(h.session.unread, 0);
+}
+
+#[test]
+fn the_chat_is_covered_by_what_is_opened_over_it() {
+    let mut h = Harness::new();
+    assert!(!h.session.is_chat_covered());
+
+    h.act(Action::Open(Open::SearchMessages));
+    assert!(h.session.is_chat_covered(), "a panel");
+    h.act(Action::Dismiss);
+    assert!(!h.session.is_chat_covered());
+
+    h.act(Action::TogglePicker);
+    assert!(h.session.is_chat_covered(), "what stickers are chosen from");
+    h.act(Action::TogglePicker);
+    assert!(!h.session.is_chat_covered());
+
+    h.act(Action::SetComposerText("@gif cat".into()));
+    assert!(h.session.is_chat_covered(), "the results of a bot");
 }

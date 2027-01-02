@@ -1,12 +1,17 @@
 //! The backend for frontends that run their own event loop: TDLib on a thread of its own,
 //! talked to over channels.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
-#[cfg(feature = "media-preview")]
-use qrcode::Color as QrColor;
-use qrcode::QrCode;
-use tgrs_client::{Authenticator, Detour, Login, LoginDetails, Unattended, store::Store};
+use tgrs_client::{
+    Authenticator, ConnectionState, Detour, Login, LoginDetails, Unattended, store::Store,
+};
 use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender},
     oneshot,
@@ -15,6 +20,7 @@ use tokio::sync::{
 use super::{
     backend::{Backend, BackendConfig, Changed},
     connect::{ConnectError, Connection},
+    outside::{self, OwnFiles},
     types::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent},
 };
 use crate::settings::SharedSettings;
@@ -100,11 +106,30 @@ pub fn spawn_backend(settings: SharedSettings, store: Arc<Store>, demo: bool) ->
             runtime.block_on(async move {
                 if demo {
                     tokio::select! {
-                        () = super::demo::run_demo_backend(store, cmd_rx, ev_tx) => {}
+                        () = super::demo::run_demo_backend_with_sounds(
+                            store,
+                            cmd_rx,
+                            ev_tx,
+                            settings.theme.sounds.clone(),
+                        ) => {}
                         _ = quit_rx => {}
                     }
                 } else {
-                    run_live_backend(settings, store, cmd_rx, ev_tx, quit_rx).await;
+                    let config = BackendConfig::from(&settings);
+                    let open = async || {
+                        Ok(Live {
+                            connection: connection(&settings, Arc::clone(&store)).await?,
+                            store: Arc::clone(&store),
+                            config: config.clone(),
+                        })
+                    };
+                    let ends = Ends {
+                        commands: cmd_rx,
+                        events: ev_tx,
+                        quit: quit_rx,
+                        files: OwnFiles::from(&settings),
+                    };
+                    run_accounts(open, ends).await;
                 }
             });
             // A download may still be waiting for the network
@@ -130,6 +155,10 @@ struct ChannelAuthenticator {
     detour: Option<Detour>,
     /// A QR code is shown, and nothing is asked.
     shows_qr: bool,
+    /// The program ends: nobody waits for anything any more.
+    quitting: Arc<AtomicBool>,
+    /// What the frontend knows of the connection.
+    connection: ConnectionState,
 }
 
 /// What `answer` is while something else than how to log in is asked.
@@ -143,6 +172,30 @@ fn detour(answer: AuthAnswer) -> Result<Detour, AuthAnswer> {
 }
 
 impl ChannelAuthenticator {
+    fn new(
+        ev_tx: UnboundedSender<BackendEvent>,
+        answers: std::sync::mpsc::Receiver<AuthAnswer>,
+        quitting: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            ev_tx,
+            answers,
+            closed: false,
+            detour: None,
+            shows_qr: false,
+            quitting,
+            connection: ConnectionState::Connecting,
+        }
+    }
+
+    /// Tells the frontend that the connection is in this `state` now.
+    fn connection_is(&mut self, state: ConnectionState) {
+        if self.connection != state {
+            self.connection = state;
+            let _ = self.ev_tx.send(BackendEvent::ConnectionState(state));
+        }
+    }
+
     fn ask(&mut self, prompt: AuthPrompt) -> AuthAnswer {
         self.shows_qr = false;
         let _ = self.ev_tx.send(BackendEvent::AuthPrompt(prompt));
@@ -173,7 +226,7 @@ impl ChannelAuthenticator {
 
 impl Authenticator for ChannelAuthenticator {
     fn can_answer(&self) -> bool {
-        !self.closed
+        !self.closed && !self.quitting.load(Ordering::Relaxed)
     }
 
     fn login(&mut self) -> Login {
@@ -213,7 +266,19 @@ impl Authenticator for ChannelAuthenticator {
         }
     }
 
+    fn sign_in_needed(&mut self, details: LoginDetails) {
+        let _ = self.ev_tx.send(BackendEvent::SignInNeeded(details));
+    }
+
+    fn unreachable(&mut self, message: &str) -> bool {
+        tracing::warn!("can't reach Telegram: {message}");
+        self.connection_is(ConnectionState::WaitingForNetwork);
+        self.can_answer()
+    }
+
     fn told(&mut self, details: LoginDetails) {
+        // Telegram answered
+        self.connection_is(ConnectionState::Connected);
         let _ = self.ev_tx.send(BackendEvent::AuthDetails(details));
     }
 
@@ -236,14 +301,10 @@ impl Authenticator for ChannelAuthenticator {
 
     fn confirm_link(&mut self, link: &str) {
         self.shows_qr = true;
-        let qr_png = QrCode::new(link.as_bytes())
-            .map(|code| render_qr_png(&code))
-            .unwrap_or_default();
         let _ = self
             .ev_tx
             .send(BackendEvent::AuthPrompt(AuthPrompt::QrCode {
                 link: link.to_owned(),
-                qr_png,
             }));
     }
 
@@ -254,109 +315,142 @@ impl Authenticator for ChannelAuthenticator {
     }
 }
 
-/// Renders a crisp high-DPI PNG of `code` (4-module white quiet zone, `#0E1621` modules).
-pub(crate) fn render_qr_png(code: &QrCode) -> Vec<u8> {
-    #[cfg(feature = "media-preview")]
-    {
-        let width = code.width();
-        let quiet = 4usize;
-        let scale = 8usize;
-        let total = (width + quiet * 2) * scale;
-        let mut img =
-            image::RgbImage::from_pixel(total as u32, total as u32, image::Rgb([0xFF, 0xFF, 0xFF]));
-        for (idx, color) in code.to_colors().into_iter().enumerate() {
-            if color == QrColor::Dark {
-                let mx = (idx % width) + quiet;
-                let my = (idx / width) + quiet;
-                for dy in 0..scale {
-                    for dx in 0..scale {
-                        img.put_pixel(
-                            (mx * scale + dx) as u32,
-                            (my * scale + dy) as u32,
-                            image::Rgb([0x0E, 0x16, 0x21]),
-                        );
-                    }
-                }
-            }
-        }
-        let mut bytes = std::io::Cursor::new(Vec::new());
-        if img.write_to(&mut bytes, image::ImageFormat::Png).is_ok() {
-            return bytes.into_inner();
-        }
-    }
-    let _ = code;
-    Vec::new()
+/// The backend's ends of its channels.
+struct Ends {
+    commands: UnboundedReceiver<BackendCommand>,
+    events: UnboundedSender<BackendEvent>,
+    quit: oneshot::Receiver<()>,
+    files: OwnFiles,
 }
 
-async fn run_live_backend(
-    settings: SharedSettings,
-    store: Arc<Store>,
-    mut cmd_rx: UnboundedReceiver<BackendCommand>,
-    ev_tx: UnboundedSender<BackendEvent>,
-    mut quit: oneshot::Receiver<()>,
-) {
-    let _ = ev_tx.send(BackendEvent::ConnectionState(
-        tgrs_client::ConnectionState::Connecting,
-    ));
-    let mut connection = match connection(&settings, Arc::clone(&store)).await {
-        Ok(connection) => connection,
-        Err(e) => {
-            let _ = ev_tx.send(BackendEvent::ConnectionState(
-                tgrs_client::ConnectionState::Connected,
-            ));
-            let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
-            return;
-        }
-    };
-    let config = BackendConfig::from(&settings);
+/// Somebody's connection to Telegram, from opening the database to closing it.
+trait Account {
+    /// Asks `auth` until somebody is signed in.
+    async fn sign_in(&mut self, auth: &mut ChannelAuthenticator) -> Result<(), ConnectError>;
 
-    // While signing in, only its answers get through
+    /// Does what is asked for, until the program ends or they sign out.
+    async fn serve(&mut self, ends: &mut Ends) -> Ended;
+
+    async fn close(self, auth: &mut ChannelAuthenticator);
+}
+
+/// An [`Account`] of the configured backend.
+struct Live {
+    connection: Connection,
+    store: Arc<Store>,
+    config: BackendConfig,
+}
+
+impl Account for Live {
+    async fn sign_in(&mut self, auth: &mut ChannelAuthenticator) -> Result<(), ConnectError> {
+        self.connection.sign_in(auth, &self.config).await
+    }
+
+    async fn serve(&mut self, ends: &mut Ends) -> Ended {
+        serve(
+            &mut self.connection,
+            Arc::clone(&self.store),
+            self.config.clone(),
+            &mut ends.commands,
+            ends.events.clone(),
+            &mut ends.quit,
+        )
+        .await
+    }
+
+    async fn close(self, auth: &mut ChannelAuthenticator) {
+        self.connection.close(auth).await;
+    }
+}
+
+/// Runs the accounts that `open` gives, one after the other: whoever signs out can sign in
+/// again.
+async fn run_accounts<A: Account>(
+    mut open: impl AsyncFnMut() -> Result<A, ConnectError>,
+    mut ends: Ends,
+) {
+    loop {
+        let connecting = BackendEvent::ConnectionState(ConnectionState::Connecting);
+        let _ = ends.events.send(connecting);
+        let account = match open().await {
+            Ok(account) => account,
+            Err(e) => {
+                let connected = BackendEvent::ConnectionState(ConnectionState::Connected);
+                let _ = ends.events.send(connected);
+                let _ = ends.events.send(BackendEvent::Status(e.to_string(), true));
+                return;
+            }
+        };
+        match run_account(account, ends).await {
+            Some(again) => ends = again,
+            None => return,
+        }
+    }
+}
+
+/// Signs in to `account` and serves it. Gives the channels back if it is signed out, and
+/// nothing when the program ends.
+async fn run_account(mut account: impl Account, ends: Ends) -> Option<Ends> {
+    // While signing in, only its answers get through, and what needs no account
     let (answer_tx, answers) = std::sync::mpsc::channel::<AuthAnswer>();
-    let mut authenticator = ChannelAuthenticator {
-        ev_tx: ev_tx.clone(),
-        answers,
-        closed: false,
-        detour: None,
-        shows_qr: false,
-    };
+    let quits = Arc::new(AtomicBool::new(false));
+    let events = ends.events.clone();
+    let mut authenticator = ChannelAuthenticator::new(events.clone(), answers, Arc::clone(&quits));
     let (signed_in, mut sign_in_done) = oneshot::channel::<()>();
     let forward = tokio::spawn(async move {
+        let mut ends = ends;
         let quitting = loop {
             tokio::select! {
                 _ = &mut sign_in_done => break false,
-                _ = &mut quit => break true,
-                command = cmd_rx.recv() => match command {
+                _ = &mut ends.quit => break true,
+                command = ends.commands.recv() => match command {
                     Some(BackendCommand::Auth(answer)) => {
                         let _ = answer_tx.send(answer);
                     }
-                    Some(_) => {}
+                    Some(command) => {
+                        let (events, files) = (ends.events.clone(), ends.files.clone());
+                        tokio::spawn(async move {
+                            if let Some(event) = outside::open(&command, &files).await {
+                                let _ = events.send(event);
+                            }
+                        });
+                    }
                     None => break true,
                 }
             }
         };
-        (cmd_rx, quit, quitting)
+        quits.store(quitting, Ordering::Relaxed);
+        (ends, quitting)
     });
-    let result = connection.sign_in(&mut authenticator, &config).await;
+    let result = account.sign_in(&mut authenticator).await;
     let _ = signed_in.send(());
-    let Ok((cmd_rx, quit, quitting)) = forward.await else {
-        return;
+    let Ok((mut ends, quitting)) = forward.await else {
+        return None;
     };
     if let Err(e) = result {
-        let _ = ev_tx.send(BackendEvent::Status(e.to_string(), true));
-        connection.close(&mut authenticator).await;
-        return;
+        let _ = events.send(BackendEvent::Status(e.to_string(), true));
+        account.close(&mut authenticator).await;
+        return None;
     }
     if quitting {
-        connection.close(&mut authenticator).await;
-        return;
+        account.close(&mut authenticator).await;
+        return None;
     }
 
-    let _ = ev_tx.send(BackendEvent::ConnectionState(
-        tgrs_client::ConnectionState::Connected,
-    ));
-    let _ = ev_tx.send(BackendEvent::AuthPrompt(AuthPrompt::Ready));
-    serve(&mut connection, store, config, cmd_rx, ev_tx, quit).await;
-    connection.close(&mut authenticator).await;
+    let _ = events.send(BackendEvent::ConnectionState(ConnectionState::Connected));
+    let _ = events.send(BackendEvent::AuthPrompt(AuthPrompt::Ready));
+    let ended = account.serve(&mut ends).await;
+    account.close(&mut authenticator).await;
+    (ended == Ended::SignedOut).then_some(ends)
+}
+
+/// Why [`serve`] came to its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// The account was signed out, and its session and database key are gone.
+    SignedOut,
+    /// The program ends, or the connection did.
+    Stopped,
 }
 
 /// Runs `commands` on the signed-in `connection` and tells what comes of them, and of
@@ -365,10 +459,10 @@ pub async fn serve(
     connection: &mut Connection,
     store: Arc<Store>,
     config: BackendConfig,
-    mut commands: UnboundedReceiver<BackendCommand>,
+    commands: &mut UnboundedReceiver<BackendCommand>,
     events: UnboundedSender<BackendEvent>,
-    mut quit: oneshot::Receiver<()>,
-) {
+    quit: &mut oneshot::Receiver<()>,
+) -> Ended {
     let trims_cache = config.media.trims_cache();
     let backend = Backend::new(connection.client.requests(), store, config, events.clone());
     if trims_cache {
@@ -383,23 +477,23 @@ pub async fn serve(
     };
     loop {
         tokio::select! {
-            _ = &mut quit => break,
+            _ = &mut *quit => break Ended::Stopped,
             notification = connection.notifications.recv() => match notification {
                 Some(notification) => {
                     let new = backend.notify(notification);
                     changed.sidebar |= new.sidebar;
                     changed.timeline |= new.timeline;
                 }
-                None => break,
+                None => break Ended::Stopped,
             },
             command = commands.recv() => match command {
                 Some(BackendCommand::LogOut) => {
                     connection.log_out_session().await;
                     let _ = events.send(BackendEvent::LoggedOut);
-                    break;
+                    break Ended::SignedOut;
                 }
                 Some(command) => backend.run(command),
-                None => break,
+                None => break Ended::Stopped,
             },
             _ = flush.tick(), if changed != Changed::default() => {
                 let Changed { sidebar, timeline } = std::mem::take(&mut changed);
@@ -408,3 +502,6 @@ pub async fn serve(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -33,7 +33,7 @@ fn a_button_whose_color_says_something_keeps_it() {
         radius: Some(px(9.0)),
         ..Style::default()
     };
-    let look = plain().themed(unless(true, style));
+    let look = plain().themed(style.shape());
     assert_eq!((look.fill, look.radius), (rgba(2), px(9.0)));
-    assert_eq!(plain().themed(unless(false, style)).fill, rgba(9));
+    assert_eq!(plain().themed(style).fill, rgba(9));
 }

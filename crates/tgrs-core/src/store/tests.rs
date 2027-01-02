@@ -76,6 +76,14 @@ fn chat_list_orders_by_position_and_separates_archive() {
 fn topic_updates_and_file_progress_work_without_tdlib() {
     let store = Store::default();
     store.set_open_chat_id_i64(50);
+    assert!(!store.is_last(3));
+    let last_message = MessageEntry::plain(3, TdMessageSender::User(1), "hi", 0);
+    store.upsert_chat(ChatRecord {
+        id: 50,
+        last_message: Some(last_message),
+        ..ChatRecord::default()
+    });
+    assert!(store.is_last(3) && !store.is_last(2));
     store.set_open_chat_is_forum(true);
     store.set_open_chat_topics(vec![TopicEntry {
         chat_id: 50,
@@ -114,7 +122,9 @@ fn topic_updates_and_file_progress_work_without_tdlib() {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     };
+    assert!(!store.has_file(&media.file));
     store.start_transfer(&media, TransferPurpose::Save);
     assert!(store.apply_file_progress(&FileProgress {
         file_id: 7,
@@ -127,6 +137,38 @@ fn topic_updates_and_file_progress_work_without_tdlib() {
     let transfer = store.transfer(7).unwrap();
     assert_eq!(transfer.state, TransferState::Done);
     assert!(transfer.media.file.is_downloaded);
+    assert!(store.has_file(&media.file));
+    store.set_files([7], false);
+    assert!(!store.has_file(&media.file));
+}
+
+#[test]
+fn a_cancelled_download_starts_from_nothing() {
+    let store = Store::default();
+    let media = Media {
+        file: MediaFile {
+            id: 7,
+            size: 1000,
+            ..MediaFile::default()
+        },
+        ..Media::default()
+    };
+    let half = FileProgress {
+        file_id: 7,
+        downloaded_size: 500,
+        size: 1000,
+        expected_size: 1000,
+        local_path: String::new(),
+        is_downloading_completed: false,
+    };
+    // A paused one goes on from where it was
+    for (stopped, left) in [(TransferState::Paused, 500), (TransferState::Cancelled, 0)] {
+        store.start_transfer(&media, TransferPurpose::Save);
+        store.apply_file_progress(&half);
+        store.set_transfer_state(7, stopped);
+        store.start_transfer(&media, TransferPurpose::Save);
+        assert_eq!(store.transfer(7).unwrap().downloaded, left);
+    }
 }
 
 #[test]

@@ -7,6 +7,10 @@
 #
 # A color is "#RRGGBB", "#RRGGBBAA" or a name of [palette]; sizes are in logical pixels.
 
+# The look this file changes: "tgrs", or "tdesktop" for one like Telegram Desktop's. What this
+# file doesn't set is as the base has it. It has to come before every [section].
+# base = "tgrs"
+
 # Names for colors, to use below:
 # [palette]
 #   blue = "#89b4fa"
@@ -24,8 +28,15 @@
 # "surface.activeHover" = "#2e5a85"         # hover of the open chat
 # "surface.border" = "#101921"              # hairline between panes
 # "surface.popoverBorder" = "#2b3948"       # border of menus and popovers
+# "surface.dim" = "#0e16218c"               # over the window behind a box; of surface.bg unless set
 # "text.primary" = "#f5f5f5"                # windowFg / dialogsNameFg
 # "text.secondary" = "#7f91a4"              # dialogsTextFg
+# "text.caret" = "#00000000"                # the caret of a text box; if transparent, as the text in
+# "dialog.buttonHover" = "#232e3c"          # a button of a box under the pointer; surface.elevated unless set
+# "dialog.dangerHover" = "#232e3c"          # one that destroys something; surface.elevated unless set
+# "dialog.check" = "#7f91a4"                # around what can be checked in a box; text.secondary unless set
+#                                            # tgrs-rune and accent.text elsewhere
+# "text.placeholder" = "#7f91a4"            # in an empty text box; text.secondary unless set
 # "text.date" = "#8696a8"                   # dialogsDateFg
 # "text.accent" = "#6ab3f3"                 # windowActiveTextFg
 # "text.sidebar" = "#768c9e"                # sideBarTextFg
@@ -33,12 +44,27 @@
 # "text.onAccent" = "#ffffff"               # windowFgActive / dialogsUnreadFg
 # "accent.primary" = "#5288c1"              # windowBgActive / historySendIconFg
 # "accent.button" = "#2f6ea5"               # activeButtonBg
+# "accent.buttonHover" = "#5288c1"          # hover of accent.button; accent.primary unless set
 # "accent.unread" = "#4082bc"               # dialogsUnreadBg
 # "accent.unreadMuted" = "#3e546a"          # dialogsUnreadBgMuted
 # "accent.online" = "#63b6ff"               # dialogsOnlineBadgeFg
 # "accent.draft" = "#ff525d"                # dialogsDraftFg
 # "accent.danger" = "#ec3942"               # attentionButtonFg
 # "accent.primaryHover" = "#5e94ce"         # hover of accent.primary
+# "field.line" = "#313c49"                  # inputBorderFg: under a field of a form
+# "field.lineActive" = "#5288c1"            # under the field typed in; accent.primary unless set
+# "field.cell" = "#232e3c"                  # a cell for a digit of a code; surface.elevated unless set
+# "field.cellLine" = "#313c49"              # around it; field.line unless set
+# "field.cellActive" = "#5288c1"            # around the one that is typed in; field.lineActive unless set
+# "field.error" = "#ec3942"                 # around those of a wrong code; accent.danger unless set
+# "signIn.title" = "#f5f5f5"                # titles of the screens to sign in with; text.primary unless set
+# "signIn.text" = "#7f91a4"                 # the text under them; text.secondary unless set
+# "signIn.error" = "#ec3942"                # what went wrong there; accent.danger unless set
+# "signIn.coverTop" = "#124a82"             # introCoverTopBg: the top of the start page's cover
+# "signIn.coverBottom" = "#23659f"          # introCoverBottomBg: its bottom
+# "signIn.coverArt" = "#3b7cbd"             # introCoverIconsFg: the clouds on it
+# "qr.code" = "#0e1621"                     # a QR code, on white
+# "qr.mark" = "#5288c1"                     # behind the mark in it; accent.primary unless set
 # "message.inBg" = "#182533"                # msgInBg
 # "message.outBg" = "#2b5278"               # msgOutBg
 # "message.inDate" = "#6d7f8f"              # msgInDateFg
@@ -51,6 +77,13 @@
 # "message.replyBg" = "#0e162160"           # behind a quote inside a bubble
 # "message.codeBg" = "#0e162188"            # behind code inside a bubble
 # "message.spoiler" = "#3d4c5c"             # over a hidden spoiler
+# "message.sent" = "#7da8d3"                # the check marks after the time; message.outDate unless set
+# "message.inLink" = "#6ab3f3"              # links and mentions in an incoming message; text.accent unless set
+# "message.inFrom" = "#6ab3f3"              # who an incoming message is forwarded from, or replies to; text.accent unless set
+# "message.inCode" = "#00000000"            # code in an incoming message; clear for the color of the text around it
+# "message.outLink" = "#6ab3f3"             # links and mentions in an outgoing message; text.accent unless set
+# "message.outFrom" = "#6ab3f3"             # who an outgoing message is forwarded from, or replies to; text.accent unless set
+# "message.outCode" = "#00000000"           # code in an outgoing message; clear for the color of the text around it
 # "peer.1" = "#fb6169"                      # historyPeer1NameFg
 # "peer.2" = "#85de85"                      # historyPeer2NameFg
 # "peer.3" = "#f3bc5c"                      # historyPeer3NameFg
@@ -59,6 +92,138 @@
 # "peer.6" = "#ff5694"                      # historyPeer6NameFg
 # "peer.7" = "#62d4e3"                      # historyPeer7NameFg
 # "peer.8" = "#faa357"                      # historyPeer8NameFg
+# "toast.bg" = "#232e3c"                    # a floating notice; surface.elevated unless set
+# "toast.text" = "#f5f5f5"                  # its text; text.primary unless set
+# "toast.errorBg" = "#ec3942"               # one that tells what went wrong; accent.danger unless set
+# "toast.errorText" = "#ffffff"             # its text; text.onAccent unless set
+# "toast.border" = "#2b3948"                # around a notice; surface.popoverBorder unless set
+# "toast.shadow" = "#0e162180"              # behind it; surface.bg unless set
+# "avatar.1" = "#fb6169"                    # the top of a picture without a photo, for the color 1; peer.1 unless set
+# "avatar.2" = "#85de85"                    # the top of a picture without a photo, for the color 2; peer.2 unless set
+# "avatar.3" = "#f3bc5c"                    # the top of a picture without a photo, for the color 3; peer.3 unless set
+# "avatar.4" = "#65bdf3"                    # the top of a picture without a photo, for the color 4; peer.4 unless set
+# "avatar.5" = "#b48bf2"                    # the top of a picture without a photo, for the color 5; peer.5 unless set
+# "avatar.6" = "#ff5694"                    # the top of a picture without a photo, for the color 6; peer.6 unless set
+# "avatar.7" = "#62d4e3"                    # the top of a picture without a photo, for the color 7; peer.7 unless set
+# "avatar.8" = "#faa357"                    # the top of a picture without a photo, for the color 8; peer.8 unless set
+# "avatar.archive" = "#3e546a"              # behind the icon of the archive, as a row over the chats; accent.unreadMuted unless set
+# "avatarEnd.1" = "#fb6169"                 # its bottom, for the color 1; avatar.1 unless set
+# "avatarEnd.2" = "#85de85"                 # its bottom, for the color 2; avatar.2 unless set
+# "avatarEnd.3" = "#f3bc5c"                 # its bottom, for the color 3; avatar.3 unless set
+# "avatarEnd.4" = "#65bdf3"                 # its bottom, for the color 4; avatar.4 unless set
+# "avatarEnd.5" = "#b48bf2"                 # its bottom, for the color 5; avatar.5 unless set
+# "avatarEnd.6" = "#ff5694"                 # its bottom, for the color 6; avatar.6 unless set
+# "avatarEnd.7" = "#62d4e3"                 # its bottom, for the color 7; avatar.7 unless set
+# "avatarEnd.8" = "#faa357"                 # its bottom, for the color 8; avatar.8 unless set
+# "chatList.sent" = "#8696a8"               # the check marks of the last message; text.date unless set
+# "chatList.pin" = "#7f91a4"                # the mark of a pinned chat; text.secondary unless set
+# "chatList.author" = "#6ab3f3"             # who wrote it, or what kind of media it is; text.accent unless set
+# "chatList.activeName" = "#f5f5f5"         # the open chat's name; text.primary unless set
+# "chatList.activeText" = "#f5f5f5"         # its last message, and who wrote it; text.primary unless set
+# "chatList.activeDate" = "#7da8d3"         # the time of that; message.outDate unless set
+# "chatList.activeSent" = "#7da8d3"         # its check marks; message.outDate unless set
+# "chatList.activePin" = "#7da8d3"          # its mark if it is pinned; message.outDate unless set
+# "chatList.activeDraft" = "#ff525d"        # the word before its draft; accent.draft unless set
+# "chatList.activeUnreadMuted" = "#ffffff"  # behind its count of unread messages when it is muted; text.onAccent unless set
+# "chatList.activeOnline" = "#63b6ff"       # the dot when its person is online; accent.online unless set
+# "chatList.activeRing" = "#17212b"         # around that dot; surface.window unless set
+# "service.text" = "#f5f5f5"                # days between messages; text.primary unless set
+# "unreadBar.text" = "#6ab3f3"              # its text; text.accent unless set
+# "unreadBar.bg" = "#17212b"                # behind it; surface.window unless set
+# "quote.text" = "#7f91a4"                  # what a message quotes; text.secondary unless set
+# "reaction.inBg" = "#232e3c"               # behind a reaction to an incoming message, as a pill; surface.elevated unless set
+# "reaction.inText" = "#f5f5f5"             # how many chose it; text.primary unless set
+# "reaction.inChosen" = "#5288c1"           # behind it if the user did; accent.primary unless set
+# "reaction.outBg" = "#232e3c"              # behind a reaction to an outgoing message, as a pill; surface.elevated unless set
+# "reaction.outText" = "#f5f5f5"            # how many chose that; text.primary unless set
+# "reaction.outChosen" = "#5288c1"          # behind that if the user did; accent.primary unless set
+# "reaction.chosenText" = "#ffffff"         # how many chose what the user did; text.onAccent unless set
+# "botButton.bg" = "#232e3c"                # a button of a bot under its message ([chat] bot_buttons); surface.elevated unless set
+# "botButton.hoverBg" = "#2d3b4d"           # such a button under the pointer; surface.elevatedHover unless set
+# "botButton.text" = "#f5f5f5"              # what it says; text.primary unless set
+# "answerButton.bg" = "#232e3c"             # a button to answer a bot with, under the text to send; surface.elevated unless set
+# "answerButton.hoverBg" = "#2d3b4d"        # such a button under the pointer; surface.elevatedHover unless set
+# "answerButton.text" = "#f5f5f5"           # what it says; text.primary unless set
+# "cornerButton.hoverBg" = "#202b36"        # a round button over the messages under the pointer; surface.hover unless set
+# "cornerButton.border" = "#101921"         # the line around it; surface.border unless set
+# "cornerButton.icon" = "#f5f5f5"           # what is on it; text.primary unless set
+# "selected.inBg" = "#2e70a5"               # a selected message of someone else, with [chat] selection = "bubbles"
+# "selected.outBg" = "#2e70a5"              # one of the user's own; selected.inBg unless set
+# "selected.text" = "#ffffff"               # the text of a selected message, and what it quotes; text.onAccent unless set
+# "selected.date" = "#ffffff"               # its time and its check marks; text.onAccent unless set
+# "selected.link" = "#aadcff"               # links and mentions in it
+# "selected.from" = "#ffffff"               # who it is from, forwarded from or replies to; text.onAccent unless set
+# "selected.code" = "#a3cdf7"               # code in it
+# "selected.inFile" = "#6ab4f4"             # the circle of a file in one of someone else
+# "selected.outFile" = "#58abf3"            # the same in one of the user's own
+# "selected.wave" = "#6fa5d4"               # the waveform in it
+# "selected.inReaction" = "#6ab4f41f"       # behind a reaction to one of someone else, as a pill
+# "selected.outReaction" = "#58abf32e"      # behind a reaction to one of the user's own
+# "selected.picture" = "#3585d44c"          # over a picture in it
+# "selected.pictureTime" = "#204f7887"      # behind the time on such a picture
+# "selected.service" = "#2e7ab4"            # behind the time of one without a bubble
+# "selected.sticker" = "#3585d47f"          # over a sticker in one without a bubble, where that is not transparent
+# "check.bg" = "#213040d5"                  # the circle at the right of the messages while some are selected; message.serviceBg unless set
+# "check.on" = "#5288c1"                    # it beside a selected one; accent.primary unless set
+# "check.line" = "#17212b"                  # the line around it; surface.window unless set
+# "check.mark" = "#ffffff"                  # the mark in it; text.onAccent unless set
+# "selectionBar.count" = "#9abfe7"          # how many messages are selected, on a button with [chat] selection_bar = "filled"
+# "iconButton.hoverIcon" = "#00000000"      # the icon of a button under the pointer; clear for its usual color
+# "iconButton.activeBg" = "#232e3c"         # behind such a button while what it opens is open; surface.elevated unless set
+# "ripple.plain" = "#2d3b4d"                # the wave a press makes in a button or a line ([motion] press = "ripple"); surface.elevatedHover unless set
+# "ripple.button" = "#5e94ce"               # that in the main button of a page; accent.primaryHover unless set
+# "ripple.dialog" = "#2d3b4d"               # that in a button of a box; ripple.plain unless set
+# "ripple.danger" = "#2d3b4d"               # that in one that destroys something; ripple.dialog unless set
+# "ripple.menu" = "#2d3b4d"                 # that in an entry of a menu; ripple.plain unless set
+# "ripple.chat" = "#232e3c"                 # that in a chat of the list; surface.elevated unless set
+# "ripple.activeChat" = "#2f6ea5"           # that in the open one; accent.button unless set
+# "ripple.folder" = "#2d3b4d"               # that in a folder; ripple.plain unless set
+# "ripple.botButton" = "#ffffff14"          # that in a button of a bot under its message
+# "ripple.answerButton" = "#ffffff14"       # that in a button to answer a bot with; ripple.botButton unless set
+# "ripple.cornerButton" = "#2d3b4d"         # that in a round button over the messages; ripple.plain unless set
+# "windowTitle.bg" = "#17212b"              # the bar at the top of the window ([window] frame = "own"); surface.window unless set
+# "windowTitle.inactiveBg" = "#17212b"      # that while another window is used; windowTitle.bg unless set
+# "windowTitle.icon" = "#7f91a4"            # its buttons; text.secondary unless set
+# "windowTitle.hoverIcon" = "#f5f5f5"       # one under the pointer; text.primary unless set
+# "windowTitle.hoverBg" = "#2d3b4d"         # behind it; surface.elevatedHover unless set
+# "windowTitle.closeIcon" = "#ffffff"       # that to close the window under the pointer; text.onAccent unless set
+# "windowTitle.closeBg" = "#ec3942"         # behind it; accent.danger unless set
+# "composer.send" = "#6ab3f3"               # the button that sends; text.accent unless set
+# "menu.icon" = "#00000000"                 # the icons in a menu; as the text if transparent
+# "reactionStrip.bg" = "#17212b"            # behind the reactions over a menu ([menus] reactions); surface.window unless set
+# "reactionStrip.moreBg" = "#232e3c"        # behind the arrow for more of them; surface.elevated unless set
+# "reactionStrip.more" = "#7f91a4"          # that arrow; text.secondary unless set
+# "option.text" = "#f5f5f5"                 # a line of the main menu, of Settings or of a profile; text.primary unless set
+# "option.icon" = "#7f91a4"                 # the icon before it; text.secondary unless set
+# "option.hint" = "#7f91a4"                 # what explains it; text.secondary unless set
+# "option.value" = "#6ab3f3"                # what it is set to, at its right; text.accent unless set
+# "option.on" = "#5288c1"                   # a switch that is on; accent.primary unless set
+# "option.off" = "#7f91a4"                  # a switch that is off; text.secondary unless set
+# "option.divider" = "#232e3c"              # what is between two kinds of settings; surface.elevated unless set
+# "drawer.border" = "#2b3948"               # the line around a box over the window; surface.popoverBorder unless set
+# "profile.cover" = "#232e3c"               # behind the picture and the name of a profile in sections; option.divider unless set
+# "profile.button" = "#17212bd6"            # its buttons there; surface.window unless set
+# "strip.text" = "#7f91a4"                  # what a message says in the line over the text being written, and in that of pinned ones; text.secondary unless set
+# "strip.icon" = "#2f6ea5"                  # the icon of a reply or an edit in the first of them; accent.button unless set
+# "strip.button" = "#00000000"              # the icons of their buttons; #00000000 for that of other icon buttons
+# "pinned.bg" = "#17212b"                   # the strip of pinned messages; surface.window unless set
+# "pinned.bar" = "#6ab3f3"                  # the bar at its left; text.accent unless set
+# "picture.timeBg" = "#00000054"            # behind the time on a picture and the button that plays a video
+# "picture.timeText" = "#fffffff2"          # that time and that button
+# "file.inBg" = "#5288c1"                   # the circle of a file in an incoming message; accent.primary unless set
+# "file.outBg" = "#5288c1"                  # the same in an outgoing message; accent.primary unless set
+# "file.icon" = "#ffffff"                   # the icon in such a circle; text.onAccent unless set
+# "file.inPress" = "#6ab3f3"                # what a press on an incoming document with a picture does; text.accent unless set
+# "file.outPress" = "#6ab3f3"               # the same of an outgoing one; text.accent unless set
+# "file.inWave" = "#6d7f8f"                 # the waveform of an incoming voice message; message.inDate unless set
+# "file.outWave" = "#7da8d3"                # that of an outgoing one; message.outDate unless set
+# "folder.activeBg" = "#232e3c"             # behind the open folder; surface.elevated unless set
+# "folder.activeIcon" = "#64b9fa"           # its icon; text.sidebarActive unless set
+# "folder.hoverBg" = "#202b36"              # behind a folder under the pointer; #00000000 for nothing; surface.hover unless set
+# "folder.badge" = "#3e546a"                # behind the count of a folder; accent.unreadMuted unless set
+# "folder.badgeActive" = "#4082bc"          # behind that of the open one; accent.unread unless set
+# "folder.badgeMuted" = "#3e546a"           # behind that of one with muted chats only; accent.unreadMuted unless set
+# "folder.button" = "#00000000"             # the icons of the rail's buttons; #00000000 for that of other icon buttons
 
 # Texts not in [fonts] use the text.* sizes, which follow [fonts] size unless set here.
 # [sizes]
@@ -68,6 +233,24 @@
 # "message.paddingY" = 8          # st::msgPadding vertical (chat.style)
 # "message.radiusLarge" = 16      # st::bubbleRadiusLarge (chat.style)
 # "message.radiusSmall" = 6       # grouped / tail corner radius
+# "message.gap" = 8               # over the first message of a group; space.sm unless set
+# "message.groupGap" = 2          # over the others of a group
+# "message.gapBelow" = 1          # under each message
+# "message.listBottom" = 6        # under the last message of a chat
+# "message.margin" = 16           # at the side of a message where it stands; space.lg unless set
+# "message.farMargin" = 16        # at its other side, the least there is; space.lg unless set
+# "message.avatarGap" = 8         # between the picture of a person and a message
+# "message.lineHeight" = 1.43     # a line of its text, for each pixel of the text
+# "message.nameHeight" = 1.25     # the line of its name, for each pixel of that
+# "message.partGap" = 3           # between what is in a message
+# "message.timeHeight" = 1.25     # a line of the time, for each pixel of its text
+# "message.timeGap" = 12          # between the last line of a text and the time in it
+# "message.timeRight" = 0         # how far the time is out of what else is in a message, to the right
+# "message.timeDown" = 0          # the same to the bottom
+# "message.markSize" = 13         # the check marks after the time
+# "message.markGap" = 3           # between the time and them
+# "message.sentRoom" = 13         # the room for one check mark; message.markSize unless set
+# "message.readRoom" = 13         # the room for two; message.markSize unless set
 # "space.xs" = 4                  # inside a control
 # "space.sm" = 8                  # between related items
 # "space.md" = 12                 # padding of a panel
@@ -79,14 +262,187 @@
 # "text.body" = 14                # messages and names; [fonts] size sets it and scales the others
 # "text.heading" = 16             # titles of panes and panels
 # "text.title" = 22               # the sign-in screen
+# "toast.radius" = 18             # corners of a floating notice
+# "toast.paddingX" = 14           # at the sides of its text
+# "toast.paddingY" = 8            # over and under its text
+# "avatar.letters" = 0.36         # the letters in a picture, as a part of its width
+# "avatar.onlineSize" = 7         # the dot of someone online, without the ring around it
+# "avatar.onlineRight" = 2        # from the dot to the picture's right
+# "badge.minWidth" = 18           # the narrowest a count gets
+# "chatList.avatarSize" = 44      # a picture in the chat list
+# "chatList.gap" = 11             # between it and the text beside it
+# "chatList.lineGap" = 2          # between a name and the last message
+# "chatList.markSize" = 13        # the check marks before the time
+# "chatList.markGap" = 4          # between them and the time
+# "chatList.kindSize" = 16        # the icon before the names of groups, channels and bots
+# "chatList.pictureSize" = 16     # a small picture before a last message
+# "chatList.pinSize" = 14         # the mark of a pinned chat
+# "chatList.sentRoom" = 13        # the room for one check mark; chatList.markSize unless set
+# "chatList.readRoom" = 13        # the room for two; chatList.markSize unless set
+# "search.paddingX" = 14          # at the sides of the text in the search box
+# "search.paddingY" = 7           # over and under it
+# "search.marginLeft" = 12        # from the search box of the chat list to its edge
+# "search.marginRight" = 12       # the same at its right
+# "search.buttonGap" = 2          # between it and the buttons beside it
+# "search.buttonPadding" = 7      # around the icons of those
+# "splitter.width" = 4            # between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is
+# "service.textSize" = 12.5       # the text of days between messages; text.small unless set
+# "service.paddingX" = 12         # at the sides of that text
+# "service.paddingTop" = 3        # over it
+# "service.paddingBottom" = 3     # under it
+# "service.marginTop" = 8         # over a day between messages
+# "service.marginBottom" = 8      # under it
+# "unreadBar.textSize" = 12.5     # the text of the line over new messages; text.small unless set
+# "unreadBar.paddingY" = 5        # over and under it
+# "unreadBar.marginTop" = 6       # over that line
+# "unreadBar.marginBottom" = 6    # under it
+# "quote.barWidth" = 2            # the bar beside a quote
+# "quote.radius" = 6              # the corners of a quote
+# "quote.paddingLeft" = 7         # between the bar and the text
+# "quote.paddingRight" = 8        # at the right of the text
+# "quote.paddingTop" = 3          # over it
+# "quote.paddingBottom" = 4       # under it
+# "quote.lineGap" = 1             # between who is quoted and what they said
+# "quote.margin" = 0              # over and under a quote
+# "quote.textSize" = 12.5         # the text of a quote; text.small unless set
+# "reaction.gap" = 4              # between reactions
+# "reaction.margin" = 0           # over the reactions to a message
+# "reaction.height" = 22          # a reaction as a pill
+# "reaction.image" = 18           # the space for its emoji
+# "reaction.imageGap" = 3         # between the emoji and how many chose it
+# "reaction.paddingLeft" = 5      # at the left of the emoji
+# "reaction.paddingRight" = 7     # at the right of how many chose it
+# "reaction.inset" = 0            # how far the reactions stand out at the left
+# "botButton.height" = 36         # a button of a bot under its message ([chat] bot_buttons)
+# "botButton.gap" = 2             # between them, and over the first
+# "botButton.padding" = 10        # at the sides of what they say
+# "answerButton.height" = 38      # a button to answer a bot with, under the text to send
+# "answerButton.gap" = 10         # between them
+# "answerButton.padding" = 10     # at the sides of what they say
+# "answerButton.textSize" = 15    # what they say
+# "answerButton.marginLeft" = 10  # at the left of all of them
+# "answerButton.marginRight" = 14 # at their right
+# "answerButton.marginY" = 6      # over and under all of them
+# "cornerButton.size" = 38        # a round button over the messages
+# "cornerButton.gap" = 10         # between those
+# "cornerButton.iconSize" = 20    # the icon on it
+# "cornerButton.marginRight" = 16 # between it and the edge of the messages
+# "cornerButton.marginBottom" = 12 # under the lowest
+# "cornerButton.after" = 24       # the one to the end is there once the messages are scrolled this far up
+# "cornerButton.countUp" = 5      # how far how many are unread stands out over it
+# "cornerButton.countHeight" = 22 # how high that is with [chat] corner_buttons = "icons"
+# "cornerButton.countTextSize" = 13 # its text there
+# "windowTitle.height" = 24       # the bar at the top of the window ([window] frame = "own")
+# "windowTitle.buttonWidth" = 36  # one of its buttons
+# "iconButton.ripple" = 0         # the circle a press fills in a button with an icon alone ([motion] press = "ripple"); 0 for all of the button
+# "check.size" = 20               # the circle at the right of the messages while some are selected
+# "check.lineWidth" = 2           # the line around it
+# "check.marginRight" = 14        # between it and the edge of the messages
+# "check.marginBottom" = 5        # between it and the bottom of the bubble
+# "check.room" = 43               # beside the user's own messages for it, the least there is
+# "selectionBar.height" = 34      # a button for the selected messages with [chat] selection_bar = "filled"
+# "selectionBar.gap" = 10         # between those, and at the sides of all of them
+# "selectionBar.padding" = 17     # at the sides of what they say
+# "selectionBar.cancelPadding" = 9 # the same of the last one
+# "selectionBar.countGap" = 7     # between what they say and how many are selected
+# "selectionBar.radius" = 4       # the corners of those
+# "selectionBar.outerRadius" = 8  # the corners at the sides of all of them
+# "selectionBar.textSize" = 14    # what they say; text.body unless set
+# "header.paddingLeft" = 14       # before the open chat's name
+# "header.paddingRight" = 14      # after its last button
+# "header.lineGap" = 1            # between the name and what is under it
+# "header.iconSize" = 20          # the icons of its buttons
+# "header.buttonPadding" = 7      # around those
+# "header.menuPadding" = 7        # beside that of the menu
+# "header.buttonGap" = 2          # between the buttons
+# "composer.paddingX" = 10        # at the sides of where messages are written
+# "composer.paddingY" = 8         # over and under it
+# "composer.iconSize" = 20        # the icons of its buttons
+# "composer.buttonPadding" = 7    # around those
+# "composer.buttonGap" = 4        # between the buttons; space.xs unless set
+# "composer.textPadding" = 4      # beside the text
+# "menu.minWidth" = 200           # the narrowest menu
+# "menu.paddingX" = 6             # between the sides of a menu and its entries
+# "menu.paddingY" = 6             # over the first entry and under the last
+# "menu.entryRadius" = 8          # the corners of an entry under the pointer; radius.control unless set
+# "menu.iconSize" = 15            # the icons in a menu
+# "menu.iconGap" = 8              # between an icon and its text
+# "menu.line" = 1                 # how thick a line between entries is
+# "menu.lineGap" = 4              # over and under it
+# "reactionStrip.height" = 40     # the strip of reactions over a menu
+# "reactionStrip.tile" = 32       # the space for each of them
+# "reactionStrip.image" = 26      # their emoji
+# "reactionStrip.padding" = 7     # at the sides of all of them
+# "reactionStrip.right" = 39      # how far the strip stands out at the right of the menu
+# "reactionStrip.gap" = 9         # between it and the menu
+# "drawer.width" = 440            # a box of settings, of a search and of what else opens over the window
+# "drawer.height" = 520           # its height; 0 for that of what is in it
+# "drawer.radius" = 12            # its corners
+# "drawer.top" = 0                # from the top of the window to it; 0 for the middle
+# "strip.textSize" = 12.5         # the text of the lines about a message: a reply or an edit, and pinned ones; text.small unless set
+# "strip.buttonSize" = 20         # the icons of their buttons
+# "strip.buttonPadding" = 7       # around those
+# "strip.paddingBottom" = 0       # under their text, besides what centers it
+# "banner.height" = 0             # the line of a reply or an edit; 0 for that of its text
+# "banner.paddingLeft" = 14       # before what is in it
+# "banner.paddingRight" = 14      # after its button
+# "banner.paddingY" = 4           # over and under it
+# "banner.iconSize" = 0           # its icon of a reply or an edit; 0 for none
+# "banner.gap" = 8                # between the text and the button
+# "banner.lineGap" = 1            # between whom it is to and what they said
+# "banner.iconGap" = 8            # between the icon and the text
+# "edge.out" = 0                  # how far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1
+# "pinned.paddingLeft" = 14       # before that bar
+# "pinned.paddingRight" = 14      # after the button
+# "pinned.barWidth" = 3           # the bar
+# "pinned.barHeight" = 28         # its height
+# "pinned.barGap" = 10            # between it and the text
+# "pinned.gap" = 10               # between the text and the button
+# "pinned.lineGap" = 0            # between the title and what the message says
+# "pinned.listSize" = 20          # the icon of the button that lists them; strip.buttonSize unless set
+# "picture.gap" = 5               # between a picture from edge to edge of its bubble and what is over or under it
+# "picture.tileGap" = 4           # between the pictures of an album from edge to edge
+# "picture.timeMargin" = 4        # between the edges of such a picture and the time on it
+# "picture.timePaddingX" = 8      # at the sides of that time
+# "picture.timePaddingY" = 2      # over and under it
+# "file.size" = 44                # the circle of a file
+# "file.picture" = 72             # the picture of a document in its place
+# "file.icon" = 24                # the icon in the circle
+# "file.indent" = 1               # at the left of a file
+# "file.gap" = 11                 # between the circle and what is beside it
+# "file.textTop" = 4              # how much lower than the circle the name of a file begins
+# "file.lineGap" = 4              # between that name and the size
+# "file.marginTop" = 7            # over a file under something else
+# "file.marginBottom" = 13        # under a file with something else under it
+# "file.albumMargin" = 5          # over and under a file beside others, or beside its text there
+# "file.minWidth" = 246           # the least width of what is in a message with a file
+# "sticker.size" = 224            # the largest sticker, where they float ([chat] bare)
+# "largeEmoji.size" = 36          # each of two or three emoji without a text there
+# "largeEmoji.alone" = 112        # one alone there
+# "roundVideo.size" = 240         # a round video message there
+# "folder.height" = 50            # a folder in the rail
+# "folder.gap" = 4                # between two of them
+# "folder.paddingX" = 5           # at their sides
+# "folder.listGap" = 4            # between them and the buttons of the rail
+# "folder.radius" = 10            # corners of a folder
+# "folder.barWidth" = 3           # the bar at the left of the open one; 0 for none
+# "folder.iconSize" = 20          # a folder's icon
+# "folder.iconHeight" = 20        # the space it is in the middle of; folder.iconSize unless set
+# "folder.textGap" = 3            # between that and the name
+# "folder.badgeTop" = 3           # over the count of a folder
+# "folder.badgeRight" = 3         # at its right
+# "folder.badgeRoom" = 0          # the narrowest space it is at the left of
+# "folder.badgeHeight" = 0        # its height; 0 for that of other counts
+# "folder.badgePaddingX" = 4      # at the sides of its digits if folder.badgeHeight is set
+# "folder.badgeRing" = 0          # cut out around it
 
 # [fonts]
 # family = "sans-serif"
-# The fonts for what a family has no character for, in this order; no other font of the
-# system is looked at, and a character none of these has is an empty box. "monospace" is
-# what code is written in. Add a family for each script you read, e.g. "Noto Sans CJK JP".
-# tgrs-xilem can't draw fonts whose signs are pictures, such as "Noto Color Emoji".
-# fallback = ["sans-serif", "monospace", "emoji"]
+# The fonts for what a family has no character for, in this order. "monospace" is what code
+# is written in, and "system" any other font of the system that has the character, after all
+# of the list; without it, no other is looked at, and what none has is an empty box. For a
+# certain font for a script, name it, e.g. "Noto Sans CJK JP".
+# fallback = ["sans-serif", "monospace", "emoji", "system"]
 # The size of messages, from 10 to 28; the other texts follow it.
 # size = 14
 
@@ -130,6 +486,35 @@
 # bold = false
 #   family = "JetBrains Mono"
 
+# Other pictures for the icons: the name of another one, or an SVG file whose
+# parts are drawn in currentColor; ~ is your home, and a relative path is from this file's
+# directory. The names are those of assets/icons, without .svg: about, add_contact, advanced,
+# archive, attach, attach_light, back, bell, bell_off, birthday, block, bot, button_copy,
+# button_link, button_query, calendar, chat, check, check_double, check_double_light,
+# check_light, checkbox_off, checkbox_on, circle, clear, close, code, contacts, copy, delete,
+# devices, down, down_light, download, download_arrow, edit, edit_filled, emoji, emoji_light,
+# expand, expand_light, eye, eye_off, file, file_filled, folder, folder_all, folder_all_filled,
+# folder_archive,
+# folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
+# folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
+# folder_unread_filled, forward, forward_filled, gif, globe, heart_light, info, jump, keyboard,
+# leave, link, lock, mark, marker, members, mention_light, menu, menu_light, more, more_horizontal,
+# more_large, move_down, move_up, music, mute_for, night, online, palette, paste, pause, photo,
+# pin, pin_filled, pinned_list, play, profile, qr_code, question, quote, read, replace, reply,
+# reply_filled, report, return, saved, schedule, search, search_light, select, send, settings,
+# star, stash, storage, submenu, timer, topics, unpin, unread, username, video, voice,
+# window_close, window_maximize, window_minimize, window_restore.
+# [icons]
+# Each thing in a menu has an icon of its own; without it some share one, such as the pin for
+# saved messages.
+# own = false
+# Directory scanned for <icon_name>.svg drop-ins; per-icon keys below take precedence over it.
+#   dir = "./icons"
+# How wide the lines of the icons without an entry here are, in one 24 wide (drawn: about 1.9).
+#   line_width = 1.5
+#   pin = "pin_filled"
+#   send = "~/Pictures/plane.svg"
+
 # Behind the messages, over the color surface.bg.
 # [background]
 # The picture's path; it may start with ~ or be relative to this file. PNG, JPEG, GIF or
@@ -140,6 +525,29 @@
 # How much of the picture is seen, from 0 to 1.
 # opacity = 1
 
+# Up to 16 click-through static or animated overlays (PNG, JPEG, WebP, GIF, TGS, WebM, MP4)
+# drawn behind or above panes in the graphical frontends; animated files use tgrs's player.
+#   [[decorations]]
+#   image = "./bust.gif"
+#   target = "chat"            # chat, chats, folders, or window
+#   layer = "behind"           # behind or above
+#   anchor = "bottom-right"    # top-left, top-right, bottom-left, bottom-right, center, or fill
+#   fit = "contain"            # cover, contain, stretch, tile, or center
+#   size = 140                 # number or [width, height] in logical pixels
+#   offset = [-16, -16]        # [x, y] in logical pixels
+#   opacity = 0.9
+
+# Custom sound pack (WAV, OGG, FLAC, MP3) played when tgrs is built with `--features theme-sounds`.
+# When receive or mention is set here, the OS notification daemon sound is suppressed for that
+# alert; silent messages and muted chats stay silent. Set an event to "none" to mute it from dir.
+#   [sounds]
+#   dir = "./sounds"           # scans receive, send, mention, click (.wav/.ogg/.flac/.mp3)
+#   volume = 0.8               # 0 to 1
+#   receive = "./chime.ogg"
+#   send = "./send.wav"
+#   mention = "./mention.ogg"
+#   click = "none"
+
 # [chat]
 # Round pictures of people and chats.
 # avatars = true
@@ -147,10 +555,110 @@
 # compact = false
 # The widest a picture in a message gets, in a bubble as wide as message.maxWidth above.
 # media_max_width = 340
+# Where pictures are in a bubble: inside, with space around them and what they are under them, or
+# edges, from one edge of it to the other, with the time on them where no text follows.
+# media = "inside"
+# Where the pictures of an album are: rows, with as many in each as there are pictures for it, or
+# mosaic, beside or under each other so that as little as possible is cut off of them.
+# albums = "rows"
 # Subtle tail / sharpened corner on the last bubble of a group.
 # bubble_tails = true
+# Its shape: corner, or curve for a tip that stands out of the bubble.
+# tail_shape = "corner"
 # Consecutive messages from one sender within this many seconds group together (0 disables grouping).
 # group_window_secs = 600
+# How days are written: short (Dec 29, 2026 or Today, and 2026-12-29 in lists) or long
+# (December 29, with its year when that is another one, and 29.12.26 in lists).
+# dates = "short"
+# The letters in a picture without a photo, of the words of a name: first_two or first_and_last.
+# initials = "first_two"
+# Which of the colors peer.* and avatar.* people and chats have: a list of their numbers, which
+# their IDs go through again and again.
+# peer_colors = [1, 2, 3, 4, 5, 6, 7, 8]
+# Where a message tells who it is from: always, or only in groups.
+# sender_names = "always"
+# How the status under the name of an open chat begins: capital (Online) or small (online).
+# statuses = "capital"
+# Where the time of a message is: below its text or inline, at the end of the last line if there
+# is room.
+# time = "below"
+# How links are drawn, besides their color: underlined or plain.
+# links = "underlined"
+# The first link of a message without a preview once more, in a row under the text.
+# link_row = true
+# Behind quotes, replies and previews: plain (the color message.replyBg) or colored, like the
+# bar beside them, which has the color of who a reply is to.
+# quotes = "plain"
+# In the place of a hidden spoiler: bar (the color message.spoiler) or dust, dots in the color of
+# the text that come and go; they stand still when the system asks for less motion.
+# spoilers = "bar"
+# Reactions to a message: chips, small buttons like others ([controls.chip]), or pills, with
+# larger emoji and the colors and sizes reaction.*.
+# reactions = "chips"
+# The strip of pinned messages: numbered from the newest on, or parts, with a part of its bar for
+# each of them, numbered from the oldest on; one alone can then be hidden, until another is
+# pinned.
+# pinned = "numbered"
+# How long something takes and how large it is, on pictures and files: short (0:12, 1.2 MiB) or
+# long (00:12, 1.2 MB, which is the same).
+# amounts = "short"
+# Files, songs and voice messages: strip (one with a button, and what they are among the text) or
+# circle (a round button, and beside it their name or their waveform, with the colors and sizes
+# file.*).
+# files = "strip"
+# Where it is seen how much of a file or a picture is loaded: list, in the list of downloads, or
+# ring, in its message, too: in numbers, and by a ring around a cross. A press stops it then.
+# loading = "list"
+# What stands for a picture until it is loaded: plain (the tiny one that came with it) or blurred.
+# previews = "plain"
+# What has no bubble: stickers (180 large at most, with the time under them) or floating (those as
+# large as sticker.size, round video messages of roundVideo.size and messages that are one to three
+# emoji, of largeEmoji.*, with the time at their corner).
+# bare = "stickers"
+# When the time is seen that is on a picture, or beside what has no bubble: always, or pointed, while
+# the pointer is over the message (and always for the last message of a chat if it is your own, for
+# your own large emoji and for stickers in channels).
+# picture_time = "always"
+# Where the buttons of bots are: chips, small buttons like others ([controls.chip]) in the bubble of
+# a message and over the text to send, or wide, rows from side to side under the bubble and under
+# the text to send, with the colors and sizes botButton.* and answerButton.*. tgrs-gpui has rows for
+# both.
+# bot_buttons = "chips"
+# The round buttons over the corner of the messages: signs, an arrow, @ and ♥ with how many are
+# unread in the corner of the button, or icons, down_light, mention_light and heart_light with that
+# at the middle of its top.
+# corner_buttons = "signs"
+# Buttons beside a message, for what its menu does, too: share, to forward a post of a channel or
+# what a bot sent, with the icon forward_filled; and while the pointer is over a message, reply at
+# its upper corner, in groups, and react at the lower one, which opens to more reactions.
+# beside = []
+# How selected messages are told from the others: rows, by the color message.selectionOverlay behind
+# each, or bubbles, by the colors selected.* of the bubble and what is in it, and by a mark at the
+# right of every message (check.*, the icon picked) while some are selected.
+# selection = "rows"
+# The buttons for them in place of the header: chips, small buttons like others, or filled, in the
+# color accent.button with capitals and the sizes selectionBar.*. Those don't have one to copy the
+# texts, which Ctrl+C does in both.
+# selection_bar = "chips"
+# A bubble is as wide as the longest line in it, not as wide as allowed as soon as its text has
+# more than one.
+# fit_text = false
+
+# What the rows of the chat list tell.
+# [chat_list]
+# An icon before the names of groups, channels and bots.
+# kinds = false
+# Who wrote the last message of a group.
+# authors = false
+# What stands for a photo, a video and the like: emoji (📷 Photo), colored (Photo, in the
+# color chatList.author) or pictures (that with a small picture or an icon before it, and an album
+# as a whole: up to three pictures and 4 photos, or its words).
+# media = "emoji"
+# The most letters of a last message, from 8 to 400; it is cut where the row ends as well.
+# snippet = 32
+# Where the archive is: folder (among the folders) or row (over the chats, while there is
+# something in it).
+# archive = "folder"
 
 # The look of controls: button, icon_button, chip, tab, input, bubble_in, bubble_out, badge,
 # chat_row, menu. What isn't set follows the colors and the sizes above, whose names these
@@ -164,9 +672,118 @@
 #   border = "accent.primary"
 #   border_width = 1
 
-# The panels. side is left or right for folders, chats and info, and top or bottom for the
-# others, which are over or under the messages; status is over or under everything. Of the
-# panels at a side, the one with the lowest order is at the edge. size is the width or the height.
+# The screens to sign in with.
+# [sign_in]
+# card (in the middle of the window) or page (all over it, with Telegram Desktop's words, and
+# its way back from the phone number: to the QR code, then to the start page).
+# layout = "card"
+# The form's width; without it 420 on the card (440 in tgrs-xilem) and 300 on the page.
+#   width = 420
+# A colored cover at the top of the start page, with tgrs's mark.
+# cover = false
+# A picture (SVG, PNG, JPEG...) instead of that mark, on the cover and in QR codes; ~ is your
+# home, and a relative path is from this file's directory.
+#   logo = "~/Pictures/logo.svg"
+# Whoever has to sign in can start before there is a connection: what they choose is sent as
+# soon as there is one. Until then a ring turns where the QR code will be, and the connection
+# is told in the corner of the window instead of at its top.
+# start_at_once = false
+# joined (the phone number in one field) or split (the calling code in its own, with spaces put
+# into the rest while it is typed).
+# phone = "joined"
+# The countries to choose from: list (under what opens it) or box (over the window).
+# countries = "list"
+# How a code is typed: field (a text box) or cells (one for each digit; the last one sends it).
+# code = "field"
+# The main button is as wide as the form, and the other things to do are links under it.
+# wide_buttons = false
+# What to do with a QR code is a numbered list.
+# numbered_steps = false
+# A button at the top right, on every page after the first, for what can be set before signing
+# in: where config.toml and this file are, the shortcuts and Telegram's FAQ.
+# settings = false
+
+# The text boxes of forms, such as signing in and editing the profile.
+# [forms]
+# filled (a box of another color) or underlined (a line under the text; what the field is
+# for moves over it once something is there).
+# fields = "filled"
+# The size of what is typed; without it that of [fonts.input].
+#   text_size = 16
+# A password has a button that shows it.
+# reveal = true
+
+# Every QR code, such as those to sign in and of a profile.
+# [qr]
+# tgrs's mark in the middle of it.
+# mark = false
+# The most it can be wide. With a margin, the space between the code and the edge of its white
+# plate, it may be less: every line is then a whole number of pixels wide.
+# size = 220
+#   margin = 12
+# radius = 12
+
+# What moves.
+# [motion]
+# How a page of signing in takes the place of another: fade or slide (from the side, and the
+# start page's cover goes up).
+# pages = "fade"
+# The ring that turns while something is waited for: steady (always as long) or breathing (it
+# grows and shrinks).
+# spinner = "steady"
+# How floating notices come and go: pop (at once) or fade.
+# notices = "pop"
+# How the bar for selected messages, the marks beside them and the buttons over the corner of a
+# chat come and go: plain (as everything else) or slide (to their places).
+# chat = "plain"
+# What a press does in a button or a line: plain (nothing more than the pointer over it does)
+# or ripple (a wave of another color goes from there over all of it).
+# press = "plain"
+
+# The window itself.
+# [window]
+# What is around it: system (the title bar and the edges of the desktop, as of other programs) or
+# own (a bar with buttons by tgrs; a desktop that insists keeps its own, and so does macOS).
+# tgrs-rune, and tgrs-gpui on Windows, heed a change when they are started again.
+# frame = "system"
+
+# What is in the menus.
+# [menus]
+# The main menu: page (like Settings) or drawer (from the left edge of the window).
+# main = "page"
+# Turning a chat's sound off: apart (an entry for good and one for a while) or together (one
+# entry that opens a menu with both).
+# mute = "apart"
+# The reactions to choose from in the menu of a message: inside, over its entries, or strip, on
+# their own over the menu, with an arrow for more in place of an entry.
+# reactions = "inside"
+# What can't be undone, in Settings too: again (a second press does it) or box (a question over
+# the window, which asks for whom to delete or to pin as well).
+# confirm = "again"
+# What the entries say: own words, or those of telegram (Desktop).
+# words = "own"
+# Only entries that fit the message are in its menu: no link where messages have none, no file
+# name of a photo, quoting in place of replying while some of its text is selected.
+# fitting = false
+# Forwarding, deleting and reporting in the menu of an album: part (the message under the
+# pointer) or whole.
+# albums = "part"
+# The entries in order: one that isn't listed isn't shown, and "line" draws a line between two.
+# The menu of a message; there are also copy_phone, for the number of a contact, and delete.
+# message = ["reply", "quote", "copy_selected", "copy_text", "copy_code", "spoiler", "edit",
+# "replace_media", "forward", "go_to_reply", "open_link", "pin", "select", "copy_link",
+# "more_reactions", "open_media", "save_media", "copy_image", "copy_filename", "show_in_folder",
+# "report", "seen_by", "contact_chat", "add_contact", "delete_for_me", "delete_for_everyone"]
+# The menu of a chat in the chat list, and of the open one from the button over its messages.
+# chat = ["profile", "mute_for", "auto_delete", "mute", "archive", "pin", "move_pinned", "read",
+# "block", "report", "clear_history", "clear_history_for_everyone", "remove"]
+# open_chat = ["profile", "mute_for", "auto_delete", "mute", "archive", "pin", "move_pinned",
+# "read", "block", "report", "clear_history", "clear_history_for_everyone", "remove"]
+
+# The panels. side is left or right for folders and info, any of left/right/top/bottom for
+# chats (top or bottom renders a horizontal strip), and top or bottom for the others, which are
+# over or under the messages; status is over or under everything. Of the panels at a side, the
+# one with the lowest order is at the edge. size is the width or the height.
 # left and right list the panel's buttons in order: one that isn't listed isn't shown.
 # [panels.folders]  # left is above the folders, right below them
 # visible = true
@@ -190,6 +807,12 @@
 # order = 2
 # modal keeps profiles here and opens other overlays in a centered dimmed modal; panel opens all here.
 # mode = "modal"
+# explained: what a setting does is under it; plain: each is one line, with what is set at its right.
+# rows = "explained"
+# fields: a profile is its fields, over one kind of its media; sections: a cover with what there is to
+# do, its fields, how many media of each kind there are, and the members.
+# profile = "fields"
+# ids = true  # a profile tells the ID Telegram knows it by
 # [panels.header]  # the open chat's name
 # visible = true
 # side = "top"
@@ -215,18 +838,25 @@
 # size = 24
 # toast shows floating transient notices; bar shows a full-width status bar.
 # style = "toast"
+# Where a floating one is: bottom (over the last messages) or middle (of the window).
+# place = "bottom"
+# For how many seconds, from 0.5 to 60.
+# seconds = 5
 
 # Buttons of your own for the lists above, and another icon or text for tgrs's. icon is the
 # name of a file of assets/icons, without .svg. action is one of: focus_search,
 # global_search, find_chat, saved_messages, toggle_archive, next_chat, previous_chat,
 # next_folder, previous_folder, mark_read, next_mention, next_reaction, scroll_down, downloads,
 # sessions, storage, privacy, blocked, edit_profile, notification_settings, shortcuts.
+# when is always, channel (only there in channels) or typed (the button to send has its color
+# only once something is written).
 #   [buttons.archive]
 #   icon = "folder_archive"
 #   text = "Archive"
 #   action = "toggle_archive"
 #   [buttons.send]
 #   text = "Send"
+#   when = "typed"
 
 ## The terminal
 #

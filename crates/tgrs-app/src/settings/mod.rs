@@ -275,6 +275,8 @@ pub struct Media {
     pub auto_download_previews: bool,
     /// Bytes above which a preview isn't loaded automatically; 0 for no limit.
     pub max_preview_size: i64,
+    /// Stickers and GIFs move by themselves (never without the feature `playback`).
+    pub autoplay: bool,
     /// Bytes the file cache is trimmed to at startup; 0 to keep it all.
     pub cache_max_size: i64,
     /// Seconds after which unused cached files are deleted at startup; 0 to keep them.
@@ -300,6 +302,7 @@ impl Media {
         Media {
             auto_download_previews: file.auto_download_previews.unwrap_or(true),
             max_preview_size: bytes(file.max_preview_size_mb),
+            autoplay: cfg!(feature = "playback") && file.autoplay.unwrap_or(true),
             cache_max_size: bytes(file.cache_max_size_mb),
             cache_max_age: i32::try_from(
                 file.cache_max_age_days.unwrap_or(0).saturating_mul(86_400),
@@ -435,6 +438,9 @@ impl SharedSettings {
         let mut media = Media::resolve(&file.media);
         if app.low_memory && file.media.auto_download_previews.is_none() {
             media.auto_download_previews = false;
+        }
+        if app.low_memory && file.media.autoplay.is_none() {
+            media.autoplay = false;
         }
 
         Ok(Self {

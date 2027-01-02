@@ -12,11 +12,14 @@
       "elevatedHover": { "$type": "color", "$value": "#2d3b4d", "$description": "hover of what is drawn on surface.elevated" },
       "activeHover": { "$type": "color", "$value": "#2e5a85", "$description": "hover of the open chat" },
       "border": { "$type": "color", "$value": "#101921", "$description": "hairline between panes" },
-      "popoverBorder": { "$type": "color", "$value": "#2b3948", "$description": "border of menus and popovers" }
+      "popoverBorder": { "$type": "color", "$value": "#2b3948", "$description": "border of menus and popovers" },
+      "dim": { "$type": "color", "$value": "{color.surface.bg}8c", "$description": "over the window behind a box" }
     },
     "text": {
       "primary": { "$type": "color", "$value": "#f5f5f5", "$description": "windowFg / dialogsNameFg" },
       "secondary": { "$type": "color", "$value": "#7f91a4", "$description": "dialogsTextFg" },
+      "placeholder": { "$type": "color", "$value": "{color.text.secondary}", "$description": "in an empty text box" },
+      "caret": { "$type": "color", "$value": "#00000000", "$description": "the caret of a text box; if transparent, as the text in tgrs-rune and accent.text elsewhere" },
       "date": { "$type": "color", "$value": "#8696a8", "$description": "dialogsDateFg" },
       "accent": { "$type": "color", "$value": "#6ab3f3", "$description": "windowActiveTextFg" },
       "sidebar": { "$type": "color", "$value": "#768c9e", "$description": "sideBarTextFg" },
@@ -26,12 +29,33 @@
     "accent": {
       "primary": { "$type": "color", "$value": "#5288c1", "$description": "windowBgActive / historySendIconFg" },
       "button": { "$type": "color", "$value": "#2f6ea5", "$description": "activeButtonBg" },
+      "buttonHover": { "$type": "color", "$value": "{color.accent.primary}", "$description": "hover of accent.button" },
       "unread": { "$type": "color", "$value": "#4082bc", "$description": "dialogsUnreadBg" },
       "unreadMuted": { "$type": "color", "$value": "#3e546a", "$description": "dialogsUnreadBgMuted" },
       "online": { "$type": "color", "$value": "#63b6ff", "$description": "dialogsOnlineBadgeFg" },
       "draft": { "$type": "color", "$value": "#ff525d", "$description": "dialogsDraftFg" },
       "danger": { "$type": "color", "$value": "#ec3942", "$description": "attentionButtonFg" },
       "primaryHover": { "$type": "color", "$value": "#5e94ce", "$description": "hover of accent.primary" }
+    },
+    "field": {
+      "line": { "$type": "color", "$value": "#313c49", "$description": "inputBorderFg: under a field of a form" },
+      "lineActive": { "$type": "color", "$value": "{color.accent.primary}", "$description": "under the field that is typed in" },
+      "cell": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a cell for a digit of a code" },
+      "cellLine": { "$type": "color", "$value": "{color.field.line}", "$description": "around it" },
+      "cellActive": { "$type": "color", "$value": "{color.field.lineActive}", "$description": "around the one that is typed in" },
+      "error": { "$type": "color", "$value": "{color.accent.danger}", "$description": "around those of a wrong code" }
+    },
+    "signIn": {
+      "title": { "$type": "color", "$value": "{color.text.primary}", "$description": "titles of the screens to sign in with" },
+      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the text under them" },
+      "error": { "$type": "color", "$value": "{color.accent.danger}", "$description": "what went wrong there" },
+      "coverTop": { "$type": "color", "$value": "#124a82", "$description": "introCoverTopBg" },
+      "coverBottom": { "$type": "color", "$value": "#23659f", "$description": "introCoverBottomBg" },
+      "coverArt": { "$type": "color", "$value": "#3b7cbd", "$description": "introCoverIconsFg" }
+    },
+    "qr": {
+      "code": { "$type": "color", "$value": "#0e1621", "$description": "a QR code, on white" },
+      "mark": { "$type": "color", "$value": "{color.accent.primary}", "$description": "behind tgrs's mark in the middle of a QR code" }
     },
     "message": {
       "inBg": { "$type": "color", "$value": "#182533", "$description": "msgInBg" },
@@ -45,7 +69,14 @@
       "textSelection": { "$type": "color", "$value": "#5288c170", "$description": "selected text" },
       "replyBg": { "$type": "color", "$value": "#0e162160", "$description": "behind a quote inside a bubble" },
       "codeBg": { "$type": "color", "$value": "#0e162188", "$description": "behind code inside a bubble" },
-      "spoiler": { "$type": "color", "$value": "#3d4c5c", "$description": "over a hidden spoiler" }
+      "spoiler": { "$type": "color", "$value": "#3d4c5c", "$description": "over a hidden spoiler" },
+      "sent": { "$type": "color", "$value": "{color.message.outDate}", "$description": "the check marks after the time" },
+      "inLink": { "$type": "color", "$value": "{color.text.accent}", "$description": "links and mentions in an incoming message" },
+      "inFrom": { "$type": "color", "$value": "{color.text.accent}", "$description": "who an incoming message is forwarded from, or replies to" },
+      "inCode": { "$type": "color", "$value": "#00000000", "$description": "code in an incoming message; clear for the color of the text around it" },
+      "outLink": { "$type": "color", "$value": "{color.text.accent}", "$description": "links and mentions in an outgoing message" },
+      "outFrom": { "$type": "color", "$value": "{color.text.accent}", "$description": "who an outgoing message is forwarded from, or replies to" },
+      "outCode": { "$type": "color", "$value": "#00000000", "$description": "code in an outgoing message; clear for the color of the text around it" }
     },
     "peer": {
       "1": { "$type": "color", "$value": "#fb6169", "$description": "historyPeer1NameFg" },
@@ -56,6 +87,199 @@
       "6": { "$type": "color", "$value": "#ff5694", "$description": "historyPeer6NameFg" },
       "7": { "$type": "color", "$value": "#62d4e3", "$description": "historyPeer7NameFg" },
       "8": { "$type": "color", "$value": "#faa357", "$description": "historyPeer8NameFg" }
+    },
+    "toast": {
+      "bg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a floating notice" },
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "its text" },
+      "errorBg": { "$type": "color", "$value": "{color.accent.danger}", "$description": "one that tells what went wrong" },
+      "errorText": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "its text" },
+      "border": { "$type": "color", "$value": "{color.surface.popoverBorder}", "$description": "around a notice" },
+      "shadow": { "$type": "color", "$value": "{color.surface.bg}80", "$description": "behind it" }
+    },
+    "avatar": {
+      "1": { "$type": "color", "$value": "{color.peer.1}", "$description": "the top of a picture without a photo, for the color 1" },
+      "2": { "$type": "color", "$value": "{color.peer.2}", "$description": "the top of a picture without a photo, for the color 2" },
+      "3": { "$type": "color", "$value": "{color.peer.3}", "$description": "the top of a picture without a photo, for the color 3" },
+      "4": { "$type": "color", "$value": "{color.peer.4}", "$description": "the top of a picture without a photo, for the color 4" },
+      "5": { "$type": "color", "$value": "{color.peer.5}", "$description": "the top of a picture without a photo, for the color 5" },
+      "6": { "$type": "color", "$value": "{color.peer.6}", "$description": "the top of a picture without a photo, for the color 6" },
+      "7": { "$type": "color", "$value": "{color.peer.7}", "$description": "the top of a picture without a photo, for the color 7" },
+      "8": { "$type": "color", "$value": "{color.peer.8}", "$description": "the top of a picture without a photo, for the color 8" },
+      "archive": { "$type": "color", "$value": "{color.accent.unreadMuted}", "$description": "behind the icon of the archive, as a row over the chats" }
+    },
+    "avatarEnd": {
+      "1": { "$type": "color", "$value": "{color.avatar.1}", "$description": "its bottom, for the color 1" },
+      "2": { "$type": "color", "$value": "{color.avatar.2}", "$description": "its bottom, for the color 2" },
+      "3": { "$type": "color", "$value": "{color.avatar.3}", "$description": "its bottom, for the color 3" },
+      "4": { "$type": "color", "$value": "{color.avatar.4}", "$description": "its bottom, for the color 4" },
+      "5": { "$type": "color", "$value": "{color.avatar.5}", "$description": "its bottom, for the color 5" },
+      "6": { "$type": "color", "$value": "{color.avatar.6}", "$description": "its bottom, for the color 6" },
+      "7": { "$type": "color", "$value": "{color.avatar.7}", "$description": "its bottom, for the color 7" },
+      "8": { "$type": "color", "$value": "{color.avatar.8}", "$description": "its bottom, for the color 8" }
+    },
+    "chatList": {
+      "sent": { "$type": "color", "$value": "{color.text.date}", "$description": "the check marks of the last message" },
+      "pin": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the mark of a pinned chat" },
+      "author": { "$type": "color", "$value": "{color.text.accent}", "$description": "who wrote it, or what kind of media it is" },
+      "activeName": { "$type": "color", "$value": "{color.text.primary}", "$description": "the open chat's name" },
+      "activeText": { "$type": "color", "$value": "{color.text.primary}", "$description": "its last message, and who wrote it" },
+      "activeDate": { "$type": "color", "$value": "{color.message.outDate}", "$description": "the time of that" },
+      "activeSent": { "$type": "color", "$value": "{color.message.outDate}", "$description": "its check marks" },
+      "activePin": { "$type": "color", "$value": "{color.message.outDate}", "$description": "its mark if it is pinned" },
+      "activeDraft": { "$type": "color", "$value": "{color.accent.draft}", "$description": "the word before its draft" },
+      "activeUnreadMuted": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "behind its count of unread messages when it is muted" },
+      "activeOnline": { "$type": "color", "$value": "{color.accent.online}", "$description": "the dot when its person is online" },
+      "activeRing": { "$type": "color", "$value": "{color.surface.window}", "$description": "around that dot" }
+    },
+    "service": {
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "days between messages" }
+    },
+    "unreadBar": {
+      "text": { "$type": "color", "$value": "{color.text.accent}", "$description": "its text" },
+      "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "behind it" }
+    },
+    "quote": {
+      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "what a message quotes" }
+    },
+    "reaction": {
+      "inBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind a reaction to an incoming message, as a pill" },
+      "inText": { "$type": "color", "$value": "{color.text.primary}", "$description": "how many chose it" },
+      "inChosen": { "$type": "color", "$value": "{color.accent.primary}", "$description": "behind it if the user did" },
+      "outBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind a reaction to an outgoing message, as a pill" },
+      "outText": { "$type": "color", "$value": "{color.text.primary}", "$description": "how many chose that" },
+      "outChosen": { "$type": "color", "$value": "{color.accent.primary}", "$description": "behind that if the user did" },
+      "chosenText": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "how many chose what the user did" }
+    },
+    "botButton": {
+      "bg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a button of a bot under its message ([chat] bot_buttons)" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "such a button under the pointer" },
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "what it says" }
+    },
+    "answerButton": {
+      "bg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a button to answer a bot with, under the text to send" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "such a button under the pointer" },
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "what it says" }
+    },
+    "cornerButton": {
+      "hoverBg": { "$type": "color", "$value": "{color.surface.hover}", "$description": "a round button over the messages under the pointer" },
+      "border": { "$type": "color", "$value": "{color.surface.border}", "$description": "the line around it" },
+      "icon": { "$type": "color", "$value": "{color.text.primary}", "$description": "what is on it" }
+    },
+    "iconButton": {
+      "hoverIcon": { "$type": "color", "$value": "#00000000", "$description": "the icon of a button under the pointer; clear for its usual color" },
+      "activeBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind such a button while what it opens is open" }
+    },
+    "ripple": {
+      "plain": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "the wave a press makes in a button or a line ([motion] press = \"ripple\")" },
+      "button": { "$type": "color", "$value": "{color.accent.primaryHover}", "$description": "that in the main button of a page" },
+      "dialog": { "$type": "color", "$value": "{color.ripple.plain}", "$description": "that in a button of a box" },
+      "danger": { "$type": "color", "$value": "{color.ripple.dialog}", "$description": "that in one that destroys something" },
+      "menu": { "$type": "color", "$value": "{color.ripple.plain}", "$description": "that in an entry of a menu" },
+      "chat": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "that in a chat of the list" },
+      "activeChat": { "$type": "color", "$value": "{color.accent.button}", "$description": "that in the open one" },
+      "folder": { "$type": "color", "$value": "{color.ripple.plain}", "$description": "that in a folder" },
+      "botButton": { "$type": "color", "$value": "#ffffff14", "$description": "that in a button of a bot under its message" },
+      "answerButton": { "$type": "color", "$value": "{color.ripple.botButton}", "$description": "that in a button to answer a bot with" },
+      "cornerButton": { "$type": "color", "$value": "{color.ripple.plain}", "$description": "that in a round button over the messages" }
+    },
+    "windowTitle": {
+      "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "the bar at the top of the window ([window] frame = \"own\")" },
+      "inactiveBg": { "$type": "color", "$value": "{color.windowTitle.bg}", "$description": "that while another window is used" },
+      "icon": { "$type": "color", "$value": "{color.text.secondary}", "$description": "its buttons" },
+      "hoverIcon": { "$type": "color", "$value": "{color.text.primary}", "$description": "one under the pointer" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.elevatedHover}", "$description": "behind it" },
+      "closeIcon": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "that to close the window under the pointer" },
+      "closeBg": { "$type": "color", "$value": "{color.accent.danger}", "$description": "behind it" }
+    },
+    "composer": {
+      "send": { "$type": "color", "$value": "{color.text.accent}", "$description": "the button that sends" }
+    },
+    "menu": {
+      "icon": { "$type": "color", "$value": "#00000000", "$description": "the icons in a menu; as the text if transparent" }
+    },
+    "option": {
+      "text": { "$type": "color", "$value": "{color.text.primary}", "$description": "a line of the main menu, of Settings or of a profile" },
+      "icon": { "$type": "color", "$value": "{color.text.secondary}", "$description": "the icon before it" },
+      "hint": { "$type": "color", "$value": "{color.text.secondary}", "$description": "what explains it" },
+      "value": { "$type": "color", "$value": "{color.text.accent}", "$description": "what it is set to, at its right" },
+      "on": { "$type": "color", "$value": "{color.accent.primary}", "$description": "a switch that is on" },
+      "off": { "$type": "color", "$value": "{color.text.secondary}", "$description": "a switch that is off" },
+      "divider": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "what is between two kinds of settings" }
+    },
+    "drawer": {
+      "border": { "$type": "color", "$value": "{color.surface.popoverBorder}", "$description": "the line around a box over the window" }
+    },
+    "profile": {
+      "cover": { "$type": "color", "$value": "{color.option.divider}", "$description": "behind the picture and the name of a profile in sections" },
+      "button": { "$type": "color", "$value": "{color.surface.window}d6", "$description": "its buttons there" }
+    },
+    "strip": {
+      "text": { "$type": "color", "$value": "{color.text.secondary}", "$description": "what a message says in the line over the text being written, and in that of pinned ones" },
+      "icon": { "$type": "color", "$value": "{color.accent.button}", "$description": "the icon of a reply or an edit in the first of them" },
+      "button": { "$type": "color", "$value": "#00000000", "$description": "the icons of their buttons; #00000000 for that of other icon buttons" }
+    },
+    "pinned": {
+      "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "the strip of pinned messages" },
+      "bar": { "$type": "color", "$value": "{color.text.accent}", "$description": "the bar at its left" }
+    },
+    "picture": {
+      "timeBg": { "$type": "color", "$value": "#00000054", "$description": "behind the time on a picture and the button that plays a video" },
+      "timeText": { "$type": "color", "$value": "#fffffff2", "$description": "that time and that button" }
+    },
+    "file": {
+      "inBg": { "$type": "color", "$value": "{color.accent.primary}", "$description": "the circle of a file in an incoming message" },
+      "outBg": { "$type": "color", "$value": "{color.accent.primary}", "$description": "the same in an outgoing message" },
+      "icon": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "the icon in such a circle" },
+      "inPress": { "$type": "color", "$value": "{color.text.accent}", "$description": "what a press on an incoming document with a picture does" },
+      "outPress": { "$type": "color", "$value": "{color.text.accent}", "$description": "the same of an outgoing one" },
+      "inWave": { "$type": "color", "$value": "{color.message.inDate}", "$description": "the waveform of an incoming voice message" },
+      "outWave": { "$type": "color", "$value": "{color.message.outDate}", "$description": "that of an outgoing one" }
+    },
+    "folder": {
+      "activeBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind the open folder" },
+      "activeIcon": { "$type": "color", "$value": "{color.text.sidebarActive}", "$description": "its icon" },
+      "hoverBg": { "$type": "color", "$value": "{color.surface.hover}", "$description": "behind a folder under the pointer; #00000000 for nothing" },
+      "badge": { "$type": "color", "$value": "{color.accent.unreadMuted}", "$description": "behind the count of a folder" },
+      "badgeActive": { "$type": "color", "$value": "{color.accent.unread}", "$description": "behind that of the open one" },
+      "badgeMuted": { "$type": "color", "$value": "{color.accent.unreadMuted}", "$description": "behind that of one with muted chats only" },
+      "button": { "$type": "color", "$value": "#00000000", "$description": "the icons of the rail's buttons; #00000000 for that of other icon buttons" }
+    },
+    "selected": {
+      "inBg": { "$type": "color", "$value": "#2e70a5", "$description": "a selected message of someone else, with [chat] selection = \"bubbles\"" },
+      "outBg": { "$type": "color", "$value": "{color.selected.inBg}", "$description": "one of the user's own" },
+      "text": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "the text of a selected message, and what it quotes" },
+      "date": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "its time and its check marks" },
+      "link": { "$type": "color", "$value": "#aadcff", "$description": "links and mentions in it" },
+      "from": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "who it is from, forwarded from or replies to" },
+      "code": { "$type": "color", "$value": "#a3cdf7", "$description": "code in it" },
+      "inFile": { "$type": "color", "$value": "#6ab4f4", "$description": "the circle of a file in one of someone else" },
+      "outFile": { "$type": "color", "$value": "#58abf3", "$description": "the same in one of the user's own" },
+      "wave": { "$type": "color", "$value": "#6fa5d4", "$description": "the waveform in it" },
+      "inReaction": { "$type": "color", "$value": "#6ab4f41f", "$description": "behind a reaction to one of someone else, as a pill" },
+      "outReaction": { "$type": "color", "$value": "#58abf32e", "$description": "behind a reaction to one of the user's own" },
+      "picture": { "$type": "color", "$value": "#3585d44c", "$description": "over a picture in it" },
+      "pictureTime": { "$type": "color", "$value": "#204f7887", "$description": "behind the time on such a picture" },
+      "service": { "$type": "color", "$value": "#2e7ab4", "$description": "behind the time of one without a bubble" },
+      "sticker": { "$type": "color", "$value": "#3585d47f", "$description": "over a sticker in one without a bubble, where that is not transparent" }
+    },
+    "check": {
+      "bg": { "$type": "color", "$value": "{color.message.serviceBg}", "$description": "the circle at the right of the messages while some are selected" },
+      "on": { "$type": "color", "$value": "{color.accent.primary}", "$description": "it beside a selected one" },
+      "line": { "$type": "color", "$value": "{color.surface.window}", "$description": "the line around it" },
+      "mark": { "$type": "color", "$value": "{color.text.onAccent}", "$description": "the mark in it" }
+    },
+    "selectionBar": {
+      "count": { "$type": "color", "$value": "#9abfe7", "$description": "how many messages are selected, on a button with [chat] selection_bar = \"filled\"" }
+    },
+    "reactionStrip": {
+      "bg": { "$type": "color", "$value": "{color.surface.window}", "$description": "behind the reactions over a menu ([menus] reactions)" },
+      "moreBg": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "behind the arrow for more of them" },
+      "more": { "$type": "color", "$value": "{color.text.secondary}", "$description": "that arrow" }
+    },
+    "dialog": {
+      "buttonHover": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "a button of a box under the pointer" },
+      "dangerHover": { "$type": "color", "$value": "{color.surface.elevated}", "$description": "one that destroys something" },
+      "check": { "$type": "color", "$value": "{color.text.secondary}", "$description": "around what can be checked in a box" }
     }
   },
   "dimension": {
@@ -65,7 +289,25 @@
       "paddingX": { "$type": "dimension", "$value": "11px", "$description": "st::msgPadding horizontal (chat.style)" },
       "paddingY": { "$type": "dimension", "$value": "8px", "$description": "st::msgPadding vertical (chat.style)" },
       "radiusLarge": { "$type": "dimension", "$value": "16px", "$description": "st::bubbleRadiusLarge (chat.style)" },
-      "radiusSmall": { "$type": "dimension", "$value": "6px", "$description": "grouped / tail corner radius" }
+      "radiusSmall": { "$type": "dimension", "$value": "6px", "$description": "grouped / tail corner radius" },
+      "gap": { "$type": "dimension", "$value": "{dimension.space.sm}", "$description": "over the first message of a group" },
+      "groupGap": { "$type": "dimension", "$value": "2px", "$description": "over the others of a group" },
+      "gapBelow": { "$type": "dimension", "$value": "1px", "$description": "under each message" },
+      "listBottom": { "$type": "dimension", "$value": "6px", "$description": "under the last message of a chat" },
+      "margin": { "$type": "dimension", "$value": "{dimension.space.lg}", "$description": "at the side of a message where it stands" },
+      "farMargin": { "$type": "dimension", "$value": "{dimension.space.lg}", "$description": "at its other side, the least there is" },
+      "avatarGap": { "$type": "dimension", "$value": "8px", "$description": "between the picture of a person and a message" },
+      "lineHeight": { "$type": "dimension", "$value": "1.43px", "$description": "a line of its text, for each pixel of the text" },
+      "nameHeight": { "$type": "dimension", "$value": "1.25px", "$description": "the line of its name, for each pixel of that" },
+      "partGap": { "$type": "dimension", "$value": "3px", "$description": "between what is in a message" },
+      "timeHeight": { "$type": "dimension", "$value": "1.25px", "$description": "a line of the time, for each pixel of its text" },
+      "timeGap": { "$type": "dimension", "$value": "12px", "$description": "between the last line of a text and the time in it" },
+      "timeRight": { "$type": "dimension", "$value": "0px", "$description": "how far the time is out of what else is in a message, to the right" },
+      "timeDown": { "$type": "dimension", "$value": "0px", "$description": "the same to the bottom" },
+      "markSize": { "$type": "dimension", "$value": "13px", "$description": "the check marks after the time" },
+      "markGap": { "$type": "dimension", "$value": "3px", "$description": "between the time and them" },
+      "sentRoom": { "$type": "dimension", "$value": "{dimension.message.markSize}", "$description": "the room for one check mark" },
+      "readRoom": { "$type": "dimension", "$value": "{dimension.message.markSize}", "$description": "the room for two" }
     },
     "space": {
       "xs": { "$type": "dimension", "$value": "4px", "$description": "inside a control" },
@@ -89,6 +331,243 @@
       "body": { "$type": "dimension", "$value": "14px", "$description": "messages and names; [fonts] size of theme.toml sets it and scales the others" },
       "heading": { "$type": "dimension", "$value": "16px", "$description": "titles of panes and panels" },
       "title": { "$type": "dimension", "$value": "22px", "$description": "the sign-in screen" }
+    },
+    "toast": {
+      "radius": { "$type": "dimension", "$value": "18px", "$description": "corners of a floating notice" },
+      "paddingX": { "$type": "dimension", "$value": "14px", "$description": "at the sides of its text" },
+      "paddingY": { "$type": "dimension", "$value": "8px", "$description": "over and under its text" }
+    },
+    "avatar": {
+      "letters": { "$type": "dimension", "$value": "0.36px", "$description": "the letters in a picture, as a part of its width" },
+      "onlineSize": { "$type": "dimension", "$value": "7px", "$description": "the dot of someone online, without the ring around it" },
+      "onlineRight": { "$type": "dimension", "$value": "2px", "$description": "from the dot to the picture's right" }
+    },
+    "badge": {
+      "minWidth": { "$type": "dimension", "$value": "18px", "$description": "the narrowest a count gets" }
+    },
+    "chatList": {
+      "avatarSize": { "$type": "dimension", "$value": "44px", "$description": "a picture in the chat list" },
+      "gap": { "$type": "dimension", "$value": "11px", "$description": "between it and the text beside it" },
+      "lineGap": { "$type": "dimension", "$value": "2px", "$description": "between a name and the last message" },
+      "markSize": { "$type": "dimension", "$value": "13px", "$description": "the check marks before the time" },
+      "markGap": { "$type": "dimension", "$value": "4px", "$description": "between them and the time" },
+      "kindSize": { "$type": "dimension", "$value": "16px", "$description": "the icon before the names of groups, channels and bots" },
+      "pictureSize": { "$type": "dimension", "$value": "16px", "$description": "a small picture before a last message" },
+      "pinSize": { "$type": "dimension", "$value": "14px", "$description": "the mark of a pinned chat" },
+      "sentRoom": { "$type": "dimension", "$value": "{dimension.chatList.markSize}", "$description": "the room for one check mark" },
+      "readRoom": { "$type": "dimension", "$value": "{dimension.chatList.markSize}", "$description": "the room for two" }
+    },
+    "search": {
+      "paddingX": { "$type": "dimension", "$value": "14px", "$description": "at the sides of the text in the search box" },
+      "paddingY": { "$type": "dimension", "$value": "7px", "$description": "over and under it" },
+      "marginLeft": { "$type": "dimension", "$value": "12px", "$description": "from the search box of the chat list to its edge" },
+      "marginRight": { "$type": "dimension", "$value": "12px", "$description": "the same at its right" },
+      "buttonGap": { "$type": "dimension", "$value": "2px", "$description": "between it and the buttons beside it" },
+      "buttonPadding": { "$type": "dimension", "$value": "7px", "$description": "around the icons of those" }
+    },
+    "splitter": {
+      "width": { "$type": "dimension", "$value": "4px", "$description": "between a side panel and what is beside it: dragged, it sizes the panel; with 0 the edge itself is" }
+    },
+    "service": {
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of days between messages" },
+      "paddingX": { "$type": "dimension", "$value": "12px", "$description": "at the sides of that text" },
+      "paddingTop": { "$type": "dimension", "$value": "3px", "$description": "over it" },
+      "paddingBottom": { "$type": "dimension", "$value": "3px", "$description": "under it" },
+      "marginTop": { "$type": "dimension", "$value": "8px", "$description": "over a day between messages" },
+      "marginBottom": { "$type": "dimension", "$value": "8px", "$description": "under it" }
+    },
+    "unreadBar": {
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of the line over new messages" },
+      "paddingY": { "$type": "dimension", "$value": "5px", "$description": "over and under it" },
+      "marginTop": { "$type": "dimension", "$value": "6px", "$description": "over that line" },
+      "marginBottom": { "$type": "dimension", "$value": "6px", "$description": "under it" }
+    },
+    "quote": {
+      "barWidth": { "$type": "dimension", "$value": "2px", "$description": "the bar beside a quote" },
+      "radius": { "$type": "dimension", "$value": "6px", "$description": "the corners of a quote" },
+      "paddingLeft": { "$type": "dimension", "$value": "7px", "$description": "between the bar and the text" },
+      "paddingRight": { "$type": "dimension", "$value": "8px", "$description": "at the right of the text" },
+      "paddingTop": { "$type": "dimension", "$value": "3px", "$description": "over it" },
+      "paddingBottom": { "$type": "dimension", "$value": "4px", "$description": "under it" },
+      "lineGap": { "$type": "dimension", "$value": "1px", "$description": "between who is quoted and what they said" },
+      "margin": { "$type": "dimension", "$value": "0px", "$description": "over and under a quote" },
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of a quote" }
+    },
+    "reaction": {
+      "gap": { "$type": "dimension", "$value": "4px", "$description": "between reactions" },
+      "margin": { "$type": "dimension", "$value": "0px", "$description": "over the reactions to a message" },
+      "height": { "$type": "dimension", "$value": "22px", "$description": "a reaction as a pill" },
+      "image": { "$type": "dimension", "$value": "18px", "$description": "the space for its emoji" },
+      "imageGap": { "$type": "dimension", "$value": "3px", "$description": "between the emoji and how many chose it" },
+      "paddingLeft": { "$type": "dimension", "$value": "5px", "$description": "at the left of the emoji" },
+      "paddingRight": { "$type": "dimension", "$value": "7px", "$description": "at the right of how many chose it" },
+      "inset": { "$type": "dimension", "$value": "0px", "$description": "how far the reactions stand out at the left" }
+    },
+    "botButton": {
+      "height": { "$type": "dimension", "$value": "36px", "$description": "a button of a bot under its message ([chat] bot_buttons)" },
+      "gap": { "$type": "dimension", "$value": "2px", "$description": "between them, and over the first" },
+      "padding": { "$type": "dimension", "$value": "10px", "$description": "at the sides of what they say" }
+    },
+    "answerButton": {
+      "height": { "$type": "dimension", "$value": "38px", "$description": "a button to answer a bot with, under the text to send" },
+      "gap": { "$type": "dimension", "$value": "10px", "$description": "between them" },
+      "padding": { "$type": "dimension", "$value": "10px", "$description": "at the sides of what they say" },
+      "textSize": { "$type": "dimension", "$value": "15px", "$description": "what they say" },
+      "marginLeft": { "$type": "dimension", "$value": "10px", "$description": "at the left of all of them" },
+      "marginRight": { "$type": "dimension", "$value": "14px", "$description": "at their right" },
+      "marginY": { "$type": "dimension", "$value": "6px", "$description": "over and under all of them" }
+    },
+    "cornerButton": {
+      "size": { "$type": "dimension", "$value": "38px", "$description": "a round button over the messages" },
+      "gap": { "$type": "dimension", "$value": "10px", "$description": "between those" },
+      "iconSize": { "$type": "dimension", "$value": "20px", "$description": "the icon on it" },
+      "marginRight": { "$type": "dimension", "$value": "16px", "$description": "between it and the edge of the messages" },
+      "marginBottom": { "$type": "dimension", "$value": "12px", "$description": "under the lowest" },
+      "after": { "$type": "dimension", "$value": "24px", "$description": "the one to the end is there once the messages are scrolled this far up" },
+      "countUp": { "$type": "dimension", "$value": "5px", "$description": "how far how many are unread stands out over it" },
+      "countHeight": { "$type": "dimension", "$value": "22px", "$description": "how high that is with [chat] corner_buttons = \"icons\"" },
+      "countTextSize": { "$type": "dimension", "$value": "13px", "$description": "its text there" }
+    },
+    "windowTitle": {
+      "height": { "$type": "dimension", "$value": "24px", "$description": "the bar at the top of the window ([window] frame = \"own\")" },
+      "buttonWidth": { "$type": "dimension", "$value": "36px", "$description": "one of its buttons" }
+    },
+    "iconButton": {
+      "ripple": { "$type": "dimension", "$value": "0px", "$description": "the circle a press fills in a button with an icon alone ([motion] press = \"ripple\"); 0 for all of the button" }
+    },
+    "header": {
+      "paddingLeft": { "$type": "dimension", "$value": "14px", "$description": "before the open chat's name" },
+      "paddingRight": { "$type": "dimension", "$value": "14px", "$description": "after its last button" },
+      "lineGap": { "$type": "dimension", "$value": "1px", "$description": "between the name and what is under it" },
+      "iconSize": { "$type": "dimension", "$value": "20px", "$description": "the icons of its buttons" },
+      "buttonPadding": { "$type": "dimension", "$value": "7px", "$description": "around those" },
+      "menuPadding": { "$type": "dimension", "$value": "7px", "$description": "beside that of the menu" },
+      "buttonGap": { "$type": "dimension", "$value": "2px", "$description": "between the buttons" }
+    },
+    "composer": {
+      "paddingX": { "$type": "dimension", "$value": "10px", "$description": "at the sides of where messages are written" },
+      "paddingY": { "$type": "dimension", "$value": "8px", "$description": "over and under it" },
+      "iconSize": { "$type": "dimension", "$value": "20px", "$description": "the icons of its buttons" },
+      "buttonPadding": { "$type": "dimension", "$value": "7px", "$description": "around those" },
+      "buttonGap": { "$type": "dimension", "$value": "{dimension.space.xs}", "$description": "between the buttons" },
+      "textPadding": { "$type": "dimension", "$value": "4px", "$description": "beside the text" }
+    },
+    "menu": {
+      "minWidth": { "$type": "dimension", "$value": "200px", "$description": "the narrowest menu" },
+      "paddingX": { "$type": "dimension", "$value": "6px", "$description": "between the sides of a menu and its entries" },
+      "paddingY": { "$type": "dimension", "$value": "6px", "$description": "over the first entry and under the last" },
+      "entryRadius": { "$type": "dimension", "$value": "{dimension.radius.control}", "$description": "the corners of an entry under the pointer" },
+      "iconSize": { "$type": "dimension", "$value": "15px", "$description": "the icons in a menu" },
+      "iconGap": { "$type": "dimension", "$value": "8px", "$description": "between an icon and its text" },
+      "line": { "$type": "dimension", "$value": "1px", "$description": "how thick a line between entries is" },
+      "lineGap": { "$type": "dimension", "$value": "4px", "$description": "over and under it" }
+    },
+    "drawer": {
+      "width": { "$type": "dimension", "$value": "440px", "$description": "a box of settings, of a search and of what else opens over the window" },
+      "height": { "$type": "dimension", "$value": "520px", "$description": "its height; 0 for that of what is in it" },
+      "radius": { "$type": "dimension", "$value": "12px", "$description": "its corners" },
+      "top": { "$type": "dimension", "$value": "0px", "$description": "from the top of the window to it; 0 for the middle" }
+    },
+    "strip": {
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.small}", "$description": "the text of the lines about a message: a reply or an edit, and pinned ones" },
+      "buttonSize": { "$type": "dimension", "$value": "20px", "$description": "the icons of their buttons" },
+      "buttonPadding": { "$type": "dimension", "$value": "7px", "$description": "around those" },
+      "paddingBottom": { "$type": "dimension", "$value": "0px", "$description": "under their text, besides what centers it" }
+    },
+    "banner": {
+      "height": { "$type": "dimension", "$value": "0px", "$description": "the line of a reply or an edit; 0 for that of its text" },
+      "paddingLeft": { "$type": "dimension", "$value": "14px", "$description": "before what is in it" },
+      "paddingRight": { "$type": "dimension", "$value": "14px", "$description": "after its button" },
+      "paddingY": { "$type": "dimension", "$value": "4px", "$description": "over and under it" },
+      "iconSize": { "$type": "dimension", "$value": "0px", "$description": "its icon of a reply or an edit; 0 for none" },
+      "gap": { "$type": "dimension", "$value": "8px", "$description": "between the text and the button" },
+      "lineGap": { "$type": "dimension", "$value": "1px", "$description": "between whom it is to and what they said" },
+      "iconGap": { "$type": "dimension", "$value": "8px", "$description": "between the icon and the text" }
+    },
+    "edge": {
+      "out": { "$type": "dimension", "$value": "0px", "$description": "how far the line at the edge of a bar over or under the messages is out of it, over what is next to it: 0 or 1" }
+    },
+    "pinned": {
+      "paddingLeft": { "$type": "dimension", "$value": "14px", "$description": "before that bar" },
+      "paddingRight": { "$type": "dimension", "$value": "14px", "$description": "after the button" },
+      "barWidth": { "$type": "dimension", "$value": "3px", "$description": "the bar" },
+      "barHeight": { "$type": "dimension", "$value": "28px", "$description": "its height" },
+      "barGap": { "$type": "dimension", "$value": "10px", "$description": "between it and the text" },
+      "gap": { "$type": "dimension", "$value": "10px", "$description": "between the text and the button" },
+      "lineGap": { "$type": "dimension", "$value": "0px", "$description": "between the title and what the message says" },
+      "listSize": { "$type": "dimension", "$value": "{dimension.strip.buttonSize}", "$description": "the icon of the button that lists them" }
+    },
+    "picture": {
+      "gap": { "$type": "dimension", "$value": "5px", "$description": "between a picture from edge to edge of its bubble and what is over or under it" },
+      "tileGap": { "$type": "dimension", "$value": "4px", "$description": "between the pictures of an album from edge to edge" },
+      "timeMargin": { "$type": "dimension", "$value": "4px", "$description": "between the edges of such a picture and the time on it" },
+      "timePaddingX": { "$type": "dimension", "$value": "8px", "$description": "at the sides of that time" },
+      "timePaddingY": { "$type": "dimension", "$value": "2px", "$description": "over and under it" }
+    },
+    "file": {
+      "size": { "$type": "dimension", "$value": "44px", "$description": "the circle of a file" },
+      "picture": { "$type": "dimension", "$value": "72px", "$description": "the picture of a document in its place" },
+      "icon": { "$type": "dimension", "$value": "24px", "$description": "the icon in the circle" },
+      "indent": { "$type": "dimension", "$value": "1px", "$description": "at the left of a file" },
+      "gap": { "$type": "dimension", "$value": "11px", "$description": "between the circle and what is beside it" },
+      "textTop": { "$type": "dimension", "$value": "4px", "$description": "how much lower than the circle the name of a file begins" },
+      "lineGap": { "$type": "dimension", "$value": "4px", "$description": "between that name and the size" },
+      "marginTop": { "$type": "dimension", "$value": "7px", "$description": "over a file under something else" },
+      "marginBottom": { "$type": "dimension", "$value": "13px", "$description": "under a file with something else under it" },
+      "albumMargin": { "$type": "dimension", "$value": "5px", "$description": "over and under a file beside others, or beside its text there" },
+      "minWidth": { "$type": "dimension", "$value": "246px", "$description": "the least width of what is in a message with a file" }
+    },
+    "sticker": {
+      "size": { "$type": "dimension", "$value": "224px", "$description": "the largest sticker, where they float" }
+    },
+    "largeEmoji": {
+      "size": { "$type": "dimension", "$value": "36px", "$description": "each of two or three emoji without a text, where they float" },
+      "alone": { "$type": "dimension", "$value": "112px", "$description": "one alone there" }
+    },
+    "roundVideo": {
+      "size": { "$type": "dimension", "$value": "240px", "$description": "a round video message there" }
+    },
+    "folder": {
+      "height": { "$type": "dimension", "$value": "50px", "$description": "a folder in the rail" },
+      "gap": { "$type": "dimension", "$value": "4px", "$description": "between two of them" },
+      "paddingX": { "$type": "dimension", "$value": "5px", "$description": "at their sides" },
+      "listGap": { "$type": "dimension", "$value": "4px", "$description": "between them and the buttons of the rail" },
+      "radius": { "$type": "dimension", "$value": "10px", "$description": "corners of a folder" },
+      "barWidth": { "$type": "dimension", "$value": "3px", "$description": "the bar at the left of the open one; 0 for none" },
+      "iconSize": { "$type": "dimension", "$value": "20px", "$description": "a folder's icon" },
+      "iconHeight": { "$type": "dimension", "$value": "{dimension.folder.iconSize}", "$description": "the space it is in the middle of" },
+      "textGap": { "$type": "dimension", "$value": "3px", "$description": "between that and the name" },
+      "badgeTop": { "$type": "dimension", "$value": "3px", "$description": "over the count of a folder" },
+      "badgeRight": { "$type": "dimension", "$value": "3px", "$description": "at its right" },
+      "badgeRoom": { "$type": "dimension", "$value": "0px", "$description": "the narrowest space it is at the left of" },
+      "badgeHeight": { "$type": "dimension", "$value": "0px", "$description": "its height; 0 for that of other counts" },
+      "badgePaddingX": { "$type": "dimension", "$value": "4px", "$description": "at the sides of its digits if folder.badgeHeight is set" },
+      "badgeRing": { "$type": "dimension", "$value": "0px", "$description": "cut out around it" }
+    },
+    "check": {
+      "size": { "$type": "dimension", "$value": "20px", "$description": "the circle at the right of the messages while some are selected" },
+      "lineWidth": { "$type": "dimension", "$value": "2px", "$description": "the line around it" },
+      "marginRight": { "$type": "dimension", "$value": "14px", "$description": "between it and the edge of the messages" },
+      "marginBottom": { "$type": "dimension", "$value": "5px", "$description": "between it and the bottom of the bubble" },
+      "room": { "$type": "dimension", "$value": "43px", "$description": "beside the user's own messages for it, the least there is" }
+    },
+    "selectionBar": {
+      "height": { "$type": "dimension", "$value": "34px", "$description": "a button for the selected messages with [chat] selection_bar = \"filled\"" },
+      "gap": { "$type": "dimension", "$value": "10px", "$description": "between those, and at the sides of all of them" },
+      "padding": { "$type": "dimension", "$value": "17px", "$description": "at the sides of what they say" },
+      "cancelPadding": { "$type": "dimension", "$value": "9px", "$description": "the same of the last one" },
+      "countGap": { "$type": "dimension", "$value": "7px", "$description": "between what they say and how many are selected" },
+      "radius": { "$type": "dimension", "$value": "4px", "$description": "the corners of those" },
+      "outerRadius": { "$type": "dimension", "$value": "8px", "$description": "the corners at the sides of all of them" },
+      "textSize": { "$type": "dimension", "$value": "{dimension.text.body}", "$description": "what they say" }
+    },
+    "reactionStrip": {
+      "height": { "$type": "dimension", "$value": "40px", "$description": "the strip of reactions over a menu" },
+      "tile": { "$type": "dimension", "$value": "32px", "$description": "the space for each of them" },
+      "image": { "$type": "dimension", "$value": "26px", "$description": "their emoji" },
+      "padding": { "$type": "dimension", "$value": "7px", "$description": "at the sides of all of them" },
+      "right": { "$type": "dimension", "$value": "39px", "$description": "how far the strip stands out at the right of the menu" },
+      "gap": { "$type": "dimension", "$value": "9px", "$description": "between it and the menu" }
     }
   }
 }

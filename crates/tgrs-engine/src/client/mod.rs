@@ -14,10 +14,10 @@ use tgrs_core::client::{
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     BlockedSender, ChatSearchFilter, ClientError, Destination, ForwardOptions, InlineQueryResponse,
-    MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget,
-    PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs,
-    SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
-    TdMessageSender, TopicEntry,
+    MediaCounts, MessageEntry, MessageTopicRef, NotificationOption, NotificationSettings,
+    NotificationTarget, PinOptions, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange,
+    ReportStep, SendAs, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    StorageUsage, TdChatList, TdMessageSender, TopicEntry,
 };
 use tgrs_core::store::Store;
 use tokio::sync::mpsc::UnboundedSender;
@@ -28,6 +28,7 @@ use crate::db::{
     EngineDb, QueuedSend, SCHEMA_VERSION, SCHEMA_VERSION_KEY, SendQueueState, UpdateState,
 };
 use crate::files::FileManager;
+use crate::order;
 use crate::scheduler::{RequestLane, RequestScheduler, RpcFailureKind, classify_error};
 use crate::transport::grammers::GrammersTransport;
 use crate::transport::{AuthChallenge, MtprotoTransport};
@@ -106,6 +107,10 @@ const EXPIRY_INTERVAL: Duration = Duration::from_secs(30);
 /// Pauses between attempts to receive updates without a connection.
 const FIRST_RECONNECT_PAUSE: Duration = Duration::from_secs(1);
 const MAX_RECONNECT_PAUSE: Duration = Duration::from_secs(60);
+/// The longest pause while someone waits to sign in.
+const MAX_SIGN_IN_PAUSE: Duration = Duration::from_secs(8);
+/// How often a pause looks whether they still wait.
+const PAUSE_STEP: Duration = Duration::from_millis(250);
 
 impl EngineShared {
     /// Applies Telegram's updates as they come, until the session ends.
@@ -415,9 +420,13 @@ impl Client {
         for user in self.shared.db.load_users().await? {
             self.shared.store.users().insert(user.id, user);
         }
-        for chat in self.shared.db.load_chats().await? {
+        for mut chat in self.shared.db.load_chats().await? {
+            order::renew(&mut chat);
             self.shared.store.upsert_chat(chat);
         }
+        let files = self.shared.db.load_all_files().await?.into_iter();
+        let files = files.filter(|file| file.completed).map(|file| file.file_id);
+        self.shared.store.set_files(files, true);
         if self.shared.db.has_encrypted_auth_keys().await? {
             self.shared.encrypted.store(true, Ordering::Release);
         }
@@ -492,17 +501,12 @@ impl Client {
             }
         };
 
-        let mut challenge = match self
-            .shared
-            .transport
-            .auth_state(home_dc, existing_key.as_deref().map(Vec::as_slice))
-            .await
-        {
-            Ok(c) => c,
-            Err(err) => {
-                auth.report_error(&err.message);
-                return;
-            }
+        let key = existing_key.as_deref().map(Vec::as_slice);
+        if key.is_none() {
+            auth.sign_in_needed(self.login_details(None));
+        }
+        let Some(mut challenge) = self.first_challenge(home_dc, key, auth).await else {
+            return;
         };
 
         const MAX_INTERACTIVE_STEPS: usize = 32;
@@ -696,6 +700,40 @@ impl Client {
         auth.report_error("authorization exceeded maximum step limit");
     }
 
+    /// What Telegram asks first, once it can be reached; `None` if `auth` doesn't wait for that.
+    async fn first_challenge(
+        &self,
+        home_dc: i32,
+        key: Option<&[u8]>,
+        auth: &mut impl Authenticator,
+    ) -> Option<AuthChallenge> {
+        let mut pause = FIRST_RECONNECT_PAUSE;
+        loop {
+            let err = match self.shared.transport.auth_state(home_dc, key).await {
+                Ok(challenge) => return Some(challenge),
+                Err(err) => err,
+            };
+            if classify_error(&err) != RpcFailureKind::Transient {
+                auth.report_error(&err.message);
+                return None;
+            }
+            tracing::debug!(message = %err.message, ?pause, "can't reach Telegram");
+            if !auth.unreachable(&err.message) {
+                return None;
+            }
+            let mut left = pause;
+            while !left.is_zero() {
+                if !auth.can_answer() {
+                    return None;
+                }
+                let step = left.min(PAUSE_STEP);
+                self.shared.scheduler.pause(step).await;
+                left -= step;
+            }
+            pause = (pause * 2).min(MAX_SIGN_IN_PAUSE);
+        }
+    }
+
     /// What the screens that sign in may know.
     fn login_details(&self, country: Option<String>) -> LoginDetails {
         LoginDetails {
@@ -834,6 +872,15 @@ impl Client {
     }
 }
 
+/// The list a chat is in, `archived` or not.
+fn chat_list(archived: bool) -> TdChatList {
+    if archived {
+        TdChatList::Archive
+    } else {
+        TdChatList::Main
+    }
+}
+
 /// Cheaply cloneable request handle for `tgrs-engine`.
 #[derive(Debug, Clone)]
 pub struct Requests {
@@ -888,7 +935,8 @@ impl Requests {
             }
             Err(_) => {
                 if let Ok(chats) = self.shared.db.load_chats().await {
-                    for chat in chats {
+                    for mut chat in chats {
+                        order::renew(&mut chat);
                         self.shared.store.upsert_chat(chat);
                     }
                     self.shared.emit(vec![Notification::ChatListChanged]);
@@ -1074,35 +1122,13 @@ impl Requests {
                 async move { t.set_chat_archived(chat_id, archived).await }
             })
             .await?;
-        let positions = self
+        let list = chat_list(archived);
+        let outcome = self
             .shared
-            .store
-            .chats()
-            .get(&chat_id)
-            .map(|c| {
-                let target = if archived {
-                    TdChatList::Archive
-                } else {
-                    TdChatList::Main
-                };
-                c.positions
-                    .iter()
-                    .map(|p| tgrs_core::model::ChatPosition {
-                        list: target,
-                        order: p.order.max(1),
-                        is_pinned: p.is_pinned,
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        if !positions.is_empty() {
-            let outcome = self
-                .shared
-                .applier
-                .apply(EngineUpdate::ChatPositions { chat_id, positions })
-                .await?;
-            self.shared.emit(outcome.notifications);
-        }
+            .applier
+            .apply(EngineUpdate::ChatFolderMoved { chat_id, list })
+            .await?;
+        self.shared.emit(outcome.notifications);
         Ok(())
     }
 
@@ -1116,30 +1142,17 @@ impl Requests {
                 async move { t.set_chat_pinned(chat_id, pinned).await }
             })
             .await?;
-        let positions = self
+        let list = chat_list(self.shared.store.is_archived(chat_id));
+        let outcome = self
             .shared
-            .store
-            .chats()
-            .get(&chat_id)
-            .map(|c| {
-                c.positions
-                    .iter()
-                    .map(|p| tgrs_core::model::ChatPosition {
-                        list: p.list,
-                        order: p.order.max(1),
-                        is_pinned: pinned,
-                    })
-                    .collect::<Vec<_>>()
+            .applier
+            .apply(EngineUpdate::ChatPinned {
+                chat_id,
+                list,
+                is_pinned: pinned,
             })
-            .unwrap_or_default();
-        if !positions.is_empty() {
-            let outcome = self
-                .shared
-                .applier
-                .apply(EngineUpdate::ChatPositions { chat_id, positions })
-                .await?;
-            self.shared.emit(outcome.notifications);
-        }
+            .await?;
+        self.shared.emit(outcome.notifications);
         Ok(())
     }
 
@@ -1191,7 +1204,15 @@ impl Requests {
                     async move { t.set_pinned_chats(archived, ids).await }
                 },
             )
-            .await
+            .await?;
+        let list = chat_list(archived);
+        let outcome = self
+            .shared
+            .applier
+            .apply(EngineUpdate::PinnedChatsReordered { list, chat_ids })
+            .await?;
+        self.shared.emit(outcome.notifications);
+        Ok(())
     }
 
     /// Marks a chat read or unread.
@@ -1804,6 +1825,21 @@ impl Requests {
                 }
             })
             .await
+    }
+
+    /// Counts the shared media of each kind in a chat or topic.
+    pub async fn count_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<MediaCounts, ClientError> {
+        let transport = self.shared.transport.clone();
+        let lane = RequestLane::Interactive;
+        let counted = self.shared.scheduler.execute("messages.search", lane, || {
+            let t = transport.clone();
+            async move { t.count_shared_media(chat_id, topic).await }
+        });
+        counted.await
     }
 
     /// Fetches all pinned messages in a chat or topic.

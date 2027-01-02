@@ -148,11 +148,12 @@ fn low_memory_disables_message_db_and_auto_previews_unless_overridden() {
     assert!(shared.app.low_memory);
     assert!(!shared.telegram.use_message_database);
     assert!(!shared.media.auto_download_previews);
+    assert!(!shared.media.autoplay);
 
     // Explicit opt-in overrides still win even with low_memory = true.
     std::fs::write(
         &cfg,
-        "[app]\nlow_memory = true\n[telegram]\nuse_message_database = true\n[media]\nauto_download_previews = true\n",
+        "[app]\nlow_memory = true\n[telegram]\nuse_message_database = true\n[media]\nauto_download_previews = true\nautoplay = true\n",
     )
     .unwrap();
     let overridden = SharedSettings::resolve(
@@ -166,6 +167,7 @@ fn low_memory_disables_message_db_and_auto_previews_unless_overridden() {
     assert!(overridden.app.low_memory);
     assert!(overridden.telegram.use_message_database);
     assert!(overridden.media.auto_download_previews);
+    assert_eq!(overridden.media.autoplay, cfg!(feature = "playback"));
 }
 
 #[test]

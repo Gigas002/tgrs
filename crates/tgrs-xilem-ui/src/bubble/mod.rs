@@ -1,5 +1,5 @@
 //! What a message is in: as wide as what is in it, up to a width, and with a corner of its
-//! own at who wrote it, which no property of Masonry can say.
+//! own at who wrote it or a tip there, which no property of Masonry can say.
 
 use std::any::TypeId;
 use std::marker::PhantomData;
@@ -14,10 +14,37 @@ use xilem::{
             RegisterCtx, UpdateCtx, Widget, WidgetMut, WidgetPod,
         },
         imaging::Painter,
-        kurbo::{Axis, Point, RoundedRectRadii, Size, Stroke},
+        kurbo::{Affine, Axis, BezPath, Insets, Point, RoundedRectRadii, Size, Stroke},
         layout::{LayoutSize, LenReq, Length, SizeDef},
     },
 };
+
+/// How large the tip of a bubble is.
+const TIP: Size = Size::new(6.0, 10.0);
+
+/// The side of a bubble that its tip stands out of, at its bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tip {
+    /// That of what others wrote.
+    Left,
+    /// That of the user's own.
+    Right,
+}
+
+impl Tip {
+    /// The tip of a bubble as large as `size`.
+    fn path(self, size: Size) -> BezPath {
+        const RIGHT: &str = "M0 0C.4 4.2 2 7.2 5.7 8.8 6.3 9.1 6.1 10 5.4 10H0z";
+        const LEFT: &str = "M6 0C5.6 4.2 4 7.2 .3 8.8-.3 9.1-.1 10 .6 10H6z";
+
+        let (path, left) = match self {
+            Self::Left => (LEFT, -TIP.width),
+            Self::Right => (RIGHT, size.width),
+        };
+        let path = BezPath::from_svg(path).expect("the paths can be read");
+        Affine::translate((left, size.height - TIP.height)) * path
+    }
+}
 
 /// What a bubble looks like.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -30,6 +57,8 @@ pub struct Shape {
     pub background: Color,
     /// The width and the color of its border.
     pub border: (f64, Color),
+    /// What shows who wrote it, if that isn't one of the corners.
+    pub tip: Option<Tip>,
 }
 
 /// Widget of [`bubble`].
@@ -115,10 +144,20 @@ impl Widget for BubbleWidget {
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
         let bounded = Size::new(size.width.min(self.max_width()), size.height);
-        let child_size = ctx.compute_size(&mut self.child, SizeDef::fit(bounded), bounded.into());
+        // Buttons under it may be wider than what is in it, which is as wide then
+        let whole = SizeDef::fixed(bounded);
+        let child_size = ctx.compute_size(&mut self.child, whole, bounded.into());
         ctx.run_layout(&mut self.child, child_size);
         ctx.place_child(&mut self.child, Point::ZERO);
         ctx.derive_baselines(&self.child);
+        let beside = |tip| {
+            if self.shape.tip == Some(tip) {
+                TIP.width
+            } else {
+                0.0
+            }
+        };
+        ctx.set_paint_insets(Insets::new(beside(Tip::Left), 0.0, beside(Tip::Right), 0.0));
     }
 
     fn paint(
@@ -142,6 +181,10 @@ impl Widget for BubbleWidget {
         painter.fill(area, self.shape.background).draw();
         if width > 0.0 {
             painter.stroke(area, &Stroke::new(width), color).draw();
+        }
+        if let Some(tip) = self.shape.tip {
+            let path = tip.path(ctx.border_box().size());
+            painter.fill(path, self.shape.background).draw();
         }
     }
 

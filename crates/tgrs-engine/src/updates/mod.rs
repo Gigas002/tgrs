@@ -14,6 +14,7 @@ use tgrs_core::model::{
 use tgrs_core::store::Store;
 
 use crate::db::{DbError, EngineDb, HistoryGap, MAX_CHANNEL_CHAT_ID, UpdateState};
+use crate::order;
 
 #[cfg(test)]
 mod tests;
@@ -202,6 +203,14 @@ pub enum EngineUpdate {
     /// Messages of users or basic groups were deleted. Telegram doesn't name their chats.
     AccountMessagesDeleted {
         /// Deleted message ids.
+        message_ids: Vec<i64>,
+    },
+    /// Voice or round video messages were played, by the user on another device or by someone they
+    /// were sent to.
+    MessagesHeard {
+        /// Chat identifier; Telegram names only channels and supergroups.
+        chat_id: Option<i64>,
+        /// Ids of the messages, and of others that were read in another way.
         message_ids: Vec<i64>,
     },
     /// A message was pinned or unpinned.
@@ -406,6 +415,34 @@ impl UpdateApplier {
 
     /// Removes messages from everything the engine keeps: the database, the open chat and its
     /// pins, the chat list; and names their files for the caller to remove.
+    async fn hear_messages(
+        &self,
+        chat_id: i64,
+        message_ids: &[i64],
+        outcome: &mut UpdateOutcome,
+    ) -> Result<(), DbError> {
+        // A supergroup's may be in a topic, which is lost where a message is stored without it;
+        // those are right again as soon as the history is loaded
+        if chat_id > MAX_CHANNEL_CHAT_ID {
+            let mut stored = self.db.load_messages_by_id(chat_id, message_ids).await?;
+            stored.retain_mut(MessageEntry::hear);
+            self.db.upsert_messages(chat_id, None, &stored).await?;
+        }
+        for &id in message_ids {
+            let [is_shown, is_listed] = self.store.hear(chat_id, id);
+            if is_shown {
+                let changed = Notification::OpenChatMessageChanged(id);
+                outcome.notifications.push(changed);
+            }
+            let chat = self.store.chats().get(&chat_id).cloned();
+            if let Some(chat) = chat.filter(|_| is_listed) {
+                self.db.upsert_chat(&chat, 0).await?;
+                outcome.notifications.push(Notification::ChatListChanged);
+            }
+        }
+        Ok(())
+    }
+
     async fn forget_messages(
         &self,
         chat_id: i64,
@@ -655,19 +692,25 @@ impl UpdateApplier {
             } => {
                 let updated = {
                     let mut chats = self.store.chats();
+                    let others = chats.values().filter(|chat| chat.id != chat_id);
+                    let places = others.flat_map(|chat| &chat.positions);
+                    let first = order::pinned_over(places.filter(|p| p.list == list));
                     chats.get_mut(&chat_id).map(|chat| {
                         let mut positions = chat.positions.clone();
+                        let order = if is_pinned {
+                            first
+                        } else {
+                            order::unpinned(chat)
+                        };
                         if let Some(pos) = positions.iter_mut().find(|p| p.list == list) {
-                            pos.is_pinned = is_pinned;
-                            if is_pinned && pos.order < (1i64 << 40) {
-                                pos.order += 1i64 << 40;
-                            } else if !is_pinned && pos.order >= (1i64 << 40) {
-                                pos.order -= 1i64 << 40;
+                            // One that is pinned already stays where it is among the others
+                            if pos.is_pinned != is_pinned {
+                                (pos.order, pos.is_pinned) = (order, is_pinned);
                             }
                         } else {
                             positions.push(ChatPosition {
                                 list,
-                                order: if is_pinned { 1i64 << 40 } else { 1 },
+                                order,
                                 is_pinned,
                             });
                         }
@@ -686,7 +729,7 @@ impl UpdateApplier {
                     let mut chats = self.store.chats();
                     for (idx, &cid) in chat_ids.iter().enumerate() {
                         if let Some(chat) = chats.get_mut(&cid) {
-                            let rank = (1i64 << 40) + (chat_ids.len() - idx) as i64;
+                            let rank = order::pinned(chat_ids.len() - 1 - idx);
                             let mut positions = chat.positions.clone();
                             if let Some(pos) = positions.iter_mut().find(|p| p.list == list) {
                                 pos.is_pinned = true;
@@ -712,7 +755,6 @@ impl UpdateApplier {
                 let updated = {
                     let mut chats = self.store.chats();
                     chats.get_mut(&chat_id).map(|chat| {
-                        let base_order = chat.positions.iter().map(|p| p.order).max().unwrap_or(1);
                         let mut positions: Vec<ChatPosition> = chat
                             .positions
                             .iter()
@@ -721,7 +763,7 @@ impl UpdateApplier {
                             .collect();
                         positions.push(ChatPosition {
                             list,
-                            order: base_order,
+                            order: order::unpinned(chat),
                             is_pinned: false,
                         });
                         self.store.set_chat_positions(chat, positions);
@@ -894,6 +936,7 @@ impl UpdateApplier {
                 let me = self.store.me();
                 let is_incoming = message.sender_id() != me;
                 let msg_id = message.id();
+                let next_order = chat_order.unwrap_or_else(|| order::by_message(&message));
                 // The chat list, or a request of ours, may have brought it before
                 let is_known = !self
                     .db
@@ -915,9 +958,6 @@ impl UpdateApplier {
                                 chat.unread_count += 1;
                             }
                         }
-                        let next_order = chat_order.unwrap_or_else(|| {
-                            (i64::from(message.timestamp()) << 32) | (msg_id & 0xFFFF_FFFF)
-                        });
                         let mut positions = chat.positions.clone();
                         if let Some(pos) = positions
                             .iter_mut()
@@ -1035,6 +1075,18 @@ impl UpdateApplier {
             EngineUpdate::AccountMessagesDeleted { message_ids } => {
                 for (chat_id, ids) in self.chats_of(&message_ids).await? {
                     self.forget_messages(chat_id, &ids, &mut outcome).await?;
+                }
+            }
+            EngineUpdate::MessagesHeard {
+                chat_id,
+                message_ids,
+            } => {
+                let by_chat = match chat_id {
+                    Some(chat_id) => BTreeMap::from([(chat_id, message_ids)]),
+                    None => self.chats_of(&message_ids).await?,
+                };
+                for (chat_id, ids) in by_chat {
+                    self.hear_messages(chat_id, &ids, &mut outcome).await?;
                 }
             }
             EngineUpdate::MessagePinned {

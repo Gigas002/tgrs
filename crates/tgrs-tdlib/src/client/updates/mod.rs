@@ -337,6 +337,15 @@ async fn apply(
             }
             let _ = notify.send(Notification::OpenChatPinsChanged);
         }
+        Update::MessageContentOpened(update) => {
+            let [is_shown, is_listed] = store.hear(update.chat_id, update.message_id);
+            if is_shown {
+                let _ = notify.send(Notification::OpenChatMessageChanged(update.message_id));
+            }
+            if is_listed {
+                throttle.request(notify);
+            }
+        }
         Update::MessageInteractionInfo(update) if update.chat_id == open_chat_id => {
             if let Some(entry) = store
                 .open_chat_messages()
@@ -419,3 +428,6 @@ async fn apply(
 fn is_indexed(list: &ChatList) -> bool {
     matches!(list, ChatList::Main | ChatList::Archive)
 }
+
+#[cfg(test)]
+mod tests;

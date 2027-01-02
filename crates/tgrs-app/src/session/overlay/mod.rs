@@ -2,9 +2,9 @@
 //! them its own way (a side drawer, a cursor menu, a terminal popup); the state is shared.
 
 use tgrs_core::model::{
-    BlockedSender, GlobalSearchHit, MessageEntry, NotificationSettings, PrivacySettings,
-    ProfileEdit, ProfileField, ReportOption, ReportStep, SessionEntry, SharedMediaFilter,
-    SponsoredMessage, StorageUsage,
+    BlockedSender, GlobalSearchHit, MediaCounts, MessageEntry, NotificationSettings,
+    PrivacySettings, ProfileEdit, ProfileField, ReportOption, ReportStep, SessionEntry,
+    SharedMediaFilter, SponsoredMessage, StorageUsage,
 };
 use tgrs_i18n::t;
 
@@ -87,6 +87,8 @@ pub enum SettingsPage {
     PrivacyAndSecurity,
     /// Storage & cache and downloads.
     Advanced,
+    /// What there is to set before anybody has signed in.
+    SignedOut,
 }
 
 /// What is shown over the main view.
@@ -183,6 +185,11 @@ pub enum Overlay {
         items: Vec<MessageEntry>,
         /// The tab is loading.
         loading: bool,
+        /// How many there are of each kind, once that is known; only where a profile is in
+        /// sections.
+        counts: MediaCounts,
+        /// The tab is shown instead of the profile, where that is in sections.
+        media: bool,
     },
     /// Edit the user's own profile.
     EditProfile {
@@ -325,10 +332,6 @@ pub enum Overlay {
     ProfileQr {
         /// Target profile URL.
         link: String,
-        /// Crisp PNG bytes (when `media-preview` is enabled).
-        qr_png: Vec<u8>,
-        /// Unicode block-art QR lines usable across all GUIs and TUI.
-        qr_lines: Vec<String>,
     },
     /// Edit own birthday, linked personal channel, and profile accent color.
     #[cfg(feature = "extended-profile")]

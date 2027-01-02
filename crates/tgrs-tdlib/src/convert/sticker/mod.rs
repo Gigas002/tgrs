@@ -26,6 +26,8 @@ pub fn sticker_entry_from_td(sticker: &Sticker) -> StickerEntry {
         emoji: sticker.emoji.clone(),
         preview,
         preview_fallback,
+        moving: (sticker.format != StickerFormat::Webp)
+            .then(|| media_file_from_td(&sticker.sticker)),
     }
 }
 

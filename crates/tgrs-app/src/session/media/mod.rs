@@ -23,6 +23,11 @@ impl MediaState {
         !self.files.contains_key(&file_id) && self.requested.insert(file_id)
     }
 
+    /// Whether `file_id` was asked for already, ready or not.
+    pub fn is_requested(&self, file_id: i32) -> bool {
+        self.requested.contains(&file_id) || self.files.contains_key(&file_id)
+    }
+
     /// Records a downloaded file.
     pub fn ready(&mut self, file_id: i32, path: PathBuf) {
         self.requested.insert(file_id);

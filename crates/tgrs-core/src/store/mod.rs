@@ -4,7 +4,7 @@
 //! Backend update loops (TDLib, `tgrs-engine`, or the offline demo) write here;
 //! `tgrs-app` and the frontends read through the accessors.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -36,6 +36,8 @@ const ARCHIVE_PREVIEW_CHATS: usize = 10;
 /// Backend-neutral in-memory Telegram state shared with the UI.
 #[derive(Debug)]
 pub struct Store {
+    /// The IDs of the files that are on disk, for messages that were read before they were.
+    files: Mutex<HashSet<i32>>,
     /// Downloads the user started, by file ID.
     transfers: Mutex<HashMap<i32, Transfer>>,
     /// Counts started downloads, to list newer first.
@@ -89,6 +91,7 @@ impl Store {
             .store(0, Ordering::Relaxed);
         self.from_message_id.store(0, Ordering::Relaxed);
         self.history_loading.store(false, Ordering::Relaxed);
+        self.files.lock().unwrap().clear();
         self.transfers.lock().unwrap().clear();
         self.activities.lock().unwrap().clear();
         self.users.lock().unwrap().clear();
@@ -474,6 +477,30 @@ impl Store {
         self.chats().get(&chat_id).map(|chat| chat.title.clone())
     }
 
+    /// No message of the open chat is after this one.
+    pub fn is_last(&self, message_id: i64) -> bool {
+        let chats = self.chats();
+        let chat = chats.get(&self.open_chat_id().as_i64());
+        let last = chat.and_then(|chat| chat.last_message.as_ref());
+        last.is_some_and(|last| last.id() == message_id)
+    }
+
+    /// Someone played a voice or round video message of the chat. Says whether that changes it where
+    /// the chat is open, and in the chat list.
+    pub fn hear(&self, chat_id: i64, message_id: i64) -> [bool; 2] {
+        let shown = self.open_chat_id_i64() == chat_id && {
+            let mut messages = self.open_chat_messages();
+            let message = messages.get_message_mut(message_id);
+            message.is_some_and(MessageEntry::hear)
+        };
+        let mut chats = self.chats();
+        let last = chats
+            .get_mut(&chat_id)
+            .and_then(|chat| chat.last_message.as_mut())
+            .filter(|last| last.id() == message_id);
+        [shown, last.is_some_and(MessageEntry::hear)]
+    }
+
     /// What kind the open chat is, for its icon.
     pub fn open_chat_kind(&self) -> Option<ChatKind> {
         let chats = self.chats();
@@ -517,6 +544,17 @@ impl Store {
         }
     }
 
+    /// Who `sender` is in a few letters: a person's first name if they have one, or a chat's
+    /// title.
+    pub fn sender_first_name(&self, sender: TdMessageSender) -> Option<String> {
+        let first = match sender {
+            TdMessageSender::User(id) => self.users().get(&id).map(|user| user.first_name.clone()),
+            TdMessageSender::Chat(_) => None,
+        };
+        let first = first.filter(|name| !name.is_empty());
+        first.or_else(|| self.sender_name(sender))
+    }
+
     /// A user's or chat's small profile photo, for incoming message avatars.
     pub fn sender_photo(&self, sender: TdMessageSender) -> Option<MediaFile> {
         match sender {
@@ -545,6 +583,11 @@ impl Store {
             .then(|| self.sender_name(entry.sender()))
             .flatten()
             .filter(|name| !name.is_empty() && *name != chat_title);
+        let is_mention = entry
+            .content()
+            .iter()
+            .flatten()
+            .any(|span| span.style.mention);
         MessageAlert {
             chat_id,
             message_id: entry.id(),
@@ -552,6 +595,7 @@ impl Store {
             sender_name,
             text: show_preview.then(|| entry.message_content_to_string()),
             is_silent,
+            is_mention,
         }
     }
 
@@ -836,6 +880,23 @@ impl Store {
         self.users().get(&user_id).cloned()
     }
 
+    /// Whether all of `file` is on disk.
+    pub fn has_file(&self, file: &MediaFile) -> bool {
+        file.is_downloaded || self.files.lock().unwrap().contains(&file.id)
+    }
+
+    /// Notes that all of these files are on disk, or that they are no more.
+    pub fn set_files(&self, file_ids: impl IntoIterator<Item = i32>, are_here: bool) {
+        let mut files = self.files.lock().unwrap();
+        for file_id in file_ids {
+            if are_here {
+                files.insert(file_id);
+            } else {
+                files.remove(&file_id);
+            }
+        }
+    }
+
     /// Starts following a download of `media` for `purpose`.
     pub fn start_transfer(&self, media: &Media, purpose: TransferPurpose) {
         let started = self.transfers_started.fetch_add(1, Ordering::Relaxed);
@@ -843,6 +904,13 @@ impl Store {
         let transfer = transfers
             .entry(media.file.id)
             .or_insert_with(|| Transfer::new(media.clone(), purpose, started));
+        if matches!(
+            transfer.state,
+            TransferState::Cancelled | TransferState::Done
+        ) {
+            // Nothing of it was kept, or it was removed since
+            transfer.downloaded = 0;
+        }
         transfer.purpose = purpose;
         transfer.state = TransferState::Downloading;
         transfer.started = started;
@@ -870,6 +938,7 @@ impl Store {
 
     /// Applies progress of a file; returns whether it's a followed download.
     pub fn apply_file_progress(&self, file: &FileProgress) -> bool {
+        self.set_files([file.file_id], file.is_downloading_completed);
         let mut transfers = self.transfers.lock().unwrap();
         let Some(transfer) = transfers.get_mut(&file.file_id) else {
             return false;
@@ -1278,6 +1347,7 @@ impl Store {
 impl Default for Store {
     fn default() -> Self {
         Self {
+            files: Mutex::default(),
             transfers: Mutex::default(),
             transfers_started: AtomicU64::new(0),
             activities: Mutex::default(),

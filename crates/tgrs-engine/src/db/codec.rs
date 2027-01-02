@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use tgrs_core::model::{
     ChatPeerKind, ChatPosition, ChatRecord, EntityTarget, ForwardOrigin, InlineButton,
     InlineButtonAction, LinkPreview, Media, MediaFile, MediaKind, MessageContact,
-    MessageContentType, MessageEntry, Reaction, ReplyMarkup, TdChatList, TdMessageReplyTo,
+    MessageContentType, MessageEntry, Reaction, ReplyMarkup, Sound, TdChatList, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageReplyToStory, TdMessageSender, TextLine, TextSpan, TextStyle,
     TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
@@ -290,6 +290,32 @@ pub(crate) struct StoredMedia {
     pub minithumbnail: Option<String>,
     pub preview: Option<StoredMediaFile>,
     pub thumbnail: Option<StoredMediaFile>,
+    #[serde(default)]
+    pub sound: Option<StoredSound>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct StoredSound {
+    pub title: String,
+    pub waveform: Vec<u8>,
+}
+
+impl From<&Sound> for StoredSound {
+    fn from(s: &Sound) -> Self {
+        Self {
+            title: s.title.clone(),
+            waveform: s.waveform.clone(),
+        }
+    }
+}
+
+impl From<StoredSound> for Sound {
+    fn from(s: StoredSound) -> Self {
+        Self {
+            title: s.title,
+            waveform: s.waveform,
+        }
+    }
 }
 
 impl From<&Media> for StoredMedia {
@@ -305,6 +331,7 @@ impl From<&Media> for StoredMedia {
             minithumbnail: m.minithumbnail.clone(),
             preview: m.preview.as_ref().map(Into::into),
             thumbnail: m.thumbnail.as_ref().map(Into::into),
+            sound: m.sound.as_deref().map(Into::into),
         }
     }
 }
@@ -322,6 +349,7 @@ impl From<StoredMedia> for Media {
             minithumbnail: m.minithumbnail,
             preview: m.preview.map(Into::into),
             thumbnail: m.thumbnail.map(Into::into),
+            sound: m.sound.map(|sound| Box::new(sound.into())),
         }
     }
 }
@@ -667,6 +695,8 @@ pub(crate) struct StoredMessage {
     pub timestamp: i32,
     pub is_edited: bool,
     pub is_pinned: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unheard: bool,
     pub reactions: Vec<StoredReaction>,
     pub can_be_forwarded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -701,6 +731,7 @@ impl From<&MessageEntry> for StoredMessage {
             timestamp: m.timestamp(),
             is_edited: m.is_edited(),
             is_pinned: m.is_pinned(),
+            is_unheard: m.is_unheard(),
             reactions: m.reactions().iter().map(Into::into).collect(),
             can_be_forwarded: m.can_be_forwarded(),
             expires_at: m.expires_at(),
@@ -737,6 +768,7 @@ impl From<StoredMessage> for MessageEntry {
             m.can_be_forwarded,
         )
         .with_forward_origin(m.forward_origin.map(Into::into))
+        .with_unheard(m.is_unheard)
         .with_expires_at(m.expires_at)
         .with_media_album_id(m.media_album_id)
         .with_contact(m.contact.map(Into::into))

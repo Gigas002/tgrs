@@ -1,12 +1,13 @@
-//! The fonts of the system that the settings name, and no others: a character none of them
-//! has is drawn as an empty box. Names may be generic, as in CSS: `sans-serif`,
-//! `monospace` and `emoji` are what the system has for them.
+//! The fonts of the system that the settings name. Names may be generic, as in CSS:
+//! `sans-serif`, `monospace` and `emoji` are what the system has for them. A character none
+//! of them has is drawn with any other font of the system if `system` is among the names,
+//! and as an empty box otherwise.
 
 use std::sync::Arc;
 
 use fontique::{
     Attributes, Collection, CollectionOptions, FamilyId, FontInfo, FontStyle, FontWeight,
-    FontWidth, GenericFamily, SourceCache, SourceId,
+    FontWidth, GenericFamily, Script, SourceCache, SourceId,
 };
 
 /// The weights a frontend draws text in.
@@ -17,12 +18,43 @@ const WEIGHTS: [FontWeight; 4] = [
     FontWeight::BOLD,
 ];
 
+/// The name that stands for all other fonts of the system.
+const SYSTEM: &str = "system";
+
+/// The scripts people write in today, by their ISO 15924 codes, but the Latin and Cyrillic ones
+/// that every font has.
+const SCRIPTS: [&[u8; 4]; 34] = [
+    b"Arab", b"Armn", b"Beng", b"Bopo", b"Cans", b"Cher", b"Deva", b"Ethi", b"Geor", b"Grek",
+    b"Gujr", b"Guru", b"Hang", b"Hani", b"Hebr", b"Hira", b"Kana", b"Khmr", b"Knda", b"Laoo",
+    b"Mlym", b"Mong", b"Mymr", b"Nkoo", b"Orya", b"Sinh", b"Syrc", b"Taml", b"Telu", b"Tfng",
+    b"Thaa", b"Thai", b"Tibt", b"Yiii",
+];
+
 /// The generic family called `name`, as in CSS; nothing is `sans-serif`.
 fn generic(name: &str) -> Option<GenericFamily> {
     match name.trim() {
         "" => Some(GenericFamily::SansSerif),
         name => GenericFamily::parse(name),
     }
+}
+
+/// Whether `family` is one of emoji. The system names fonts of text for them as well, after
+/// the right ones, since those have some.
+fn is_of_emoji(collection: &mut Collection, sources: &mut SourceCache, family: FamilyId) -> bool {
+    let named = collection
+        .generic_families(GenericFamily::Emoji)
+        .any(|emoji| emoji == family);
+    if !named {
+        return false;
+    }
+    let family = collection.family(family);
+    let font = family.as_ref().and_then(|family| family.default_font());
+    let has_letters = font.and_then(|font| {
+        let file = font.load(Some(sources))?;
+        let characters = font.charmap_index().charmap(file.as_ref())?;
+        characters.map('a').map(|sign| sign != 0)
+    });
+    has_letters != Some(true)
 }
 
 /// The contents of a font file, mapped into memory.
@@ -47,6 +79,7 @@ pub struct Fonts {
     families: Vec<FamilyId>,
     code: Option<FamilyId>,
     emoji: Option<FamilyId>,
+    any_other: bool,
     /// The families of single elements.
     found: Vec<FamilyId>,
 }
@@ -64,9 +97,14 @@ impl Fonts {
     }
 
     fn from_collection(mut collection: Collection, text: &str, fallback: &[String]) -> Self {
+        let mut sources = SourceCache::default();
         let mut families = Vec::new();
         let (mut code, mut emoji) = (None, None);
-        for name in std::iter::once(text).chain(fallback.iter().map(String::as_str)) {
+        let is_system = |name: &str| name.trim() == SYSTEM;
+        let any_other = fallback.iter().any(|name| is_system(name));
+        let named = fallback.iter().map(String::as_str);
+        let named = named.filter(|name| !is_system(name));
+        for name in std::iter::once(text).chain(named) {
             let family = generic(name);
             let id = match family {
                 Some(family) => collection.generic_families(family).next(),
@@ -79,11 +117,8 @@ impl Fonts {
             if family == Some(GenericFamily::Monospace) {
                 code = code.or(Some(id));
             }
-            if collection
-                .generic_families(GenericFamily::Emoji)
-                .any(|emoji| emoji == id)
-            {
-                emoji = emoji.or(Some(id));
+            if emoji.is_none() && is_of_emoji(&mut collection, &mut sources, id) {
+                emoji = Some(id);
             }
             if !families.contains(&id) {
                 families.push(id);
@@ -98,10 +133,11 @@ impl Fonts {
         }
         Self {
             collection,
-            sources: SourceCache::default(),
+            sources,
             families,
             code,
             emoji,
+            any_other,
             found: Vec::new(),
         }
     }
@@ -123,6 +159,33 @@ impl Fonts {
     /// The family of emoji, if one was asked for.
     pub fn emoji(&mut self) -> Option<String> {
         self.name(self.emoji)
+    }
+
+    /// Whether any other font of the system may be used for what these lack.
+    pub fn any_other(&self) -> bool {
+        self.any_other
+    }
+
+    /// What [`any_other`](Self::any_other) comes to for a toolkit that has to be given every font
+    /// it may use: the family the system has for each script, by the script's ISO 15924 code,
+    /// and the one for mathematical letters, which are of no script. [`files`](Self::files) then
+    /// has theirs too.
+    pub fn others(&mut self) -> (Vec<([u8; 4], String)>, Option<String>) {
+        if !self.any_other {
+            return (Vec::new(), None);
+        }
+        let mut scripts = Vec::new();
+        for script in SCRIPTS {
+            let key = Script::from_bytes(*script);
+            let Some(id) = self.collection.fallback_families(key).next() else {
+                continue;
+            };
+            self.found.push(id);
+            scripts.extend(self.name(Some(id)).map(|name| (*script, name)));
+        }
+        let math = self.collection.generic_families(GenericFamily::Math).next();
+        self.found.extend(math);
+        (scripts, self.name(math))
     }
 
     fn all(&self) -> Vec<FamilyId> {

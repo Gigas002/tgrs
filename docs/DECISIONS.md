@@ -474,6 +474,8 @@ own.
 
 **Partly superseded** by "No bundled `signs.ttf`: SVG icons for read receipts and custom reactions"
 (2026-12-28): `assets/fonts/signs.ttf` is removed.
+**Partly superseded** by "`"system"` in `[fonts] fallback`" (2026-12-31): by default no box is empty
+any more.
 
 **Decision** (the user, QA selector: "Empty box"): the GUIs draw text with `gui.font_family`
 and the families of `gui.fonts_fallback`, by default the system's `sans-serif`, `monospace`
@@ -956,3 +958,412 @@ default (contradicts the milestone's opt-in contract).
 are expected out of the box, whereas `jxl` adds ~2.6 MB for a niche upload conversion; shipping
 release binaries with all features except `tdlib` and `turso` gives prebuilt users full
 functionality without C++ TDLib or experimental Turso dependencies.
+
+## 2026-12-30 Two looks from one `theme.toml`: `base` and parts (`#81`-`#85`)
+
+**Decision** (the user, QA selector): the look of 0.5.0 stays the default, and Telegram Desktop's
+is an alternative chosen by `theme.toml` alone. `base = "tdesktop"` lays
+`assets/themes/tdesktop.toml` under the user's file. That file may only hold entries any theme
+can have: whatever tells the looks apart is an entry of its own (`[sign_in]`, `[forms]`, `[qr]`,
+tokens), never a check for the base's name. On the start page and in QR codes tgrs draws a mark
+of its own, a speech bubble with a "t", which `[sign_in] logo` replaces.
+
+**Why**: one line gives all of it, and every part can be mixed. A wrong entry in the user's file
+costs that entry, and the base's stays. Telegram's plane is a trademark an unofficial client must
+not use.
+
+**Alternatives**: only parts, with the look as an example file to copy (stale after every update);
+only a switch (nothing can be mixed).
+
+**Decided on the way**: the wording belongs to the layout (`page` says "Your Phone Number" and
+"Next"), for the texts describe what is around them. The order QR code first, number second is no
+entry: with `tgrs-engine` it is so in both looks, and TDLib can't leave a QR code. A frontend that
+can't draw an entry yet keeps the default for it: GPUI and Xilem have only the card. The way back
+belongs to the layout too: on the page it is number, code, start page, as they came. For
+`start_at_once` the engine tells that its database holds no session before it reaches Telegram
+(`Authenticator::sign_in_needed`); without that, everybody who is signed in would see the start
+page for a moment at each start.
+
+## 2026-12-31 `"system"` in `[fonts] fallback`: letters nobody named a font for (`#98`)
+
+**Partly supersedes** "`gui.fonts_fallback`: only the fonts the settings name" (2026-12-23).
+
+**Decision**: `system` among the names of `[fonts] fallback` stands for any other font of the
+system, looked for only when a character is in none of the named ones. It is in the default list,
+so Japanese or mathematical letters are no longer empty boxes; a theme that lists the names
+without it has what was decided on 2026-12-23. **Why**: the empty boxes were reported as a
+defect (`#98`), and what was to be saved with them is little when a font is only loaded for a
+character that needs it. In `tgrs-rune` with a chat that has both kinds of letters: 36 instead of
+35 MB of its own memory, 232 instead of 225 MB of mapped files, 1.0 instead of 0.9 seconds of
+CPU time until 4 seconds after the start (debug build, 1494 fonts installed). `tgrs-xilem` still
+gives Masonry every font itself, so that none made of pictures gets there: the system's font for
+each of 34 scripts and the one for mathematics, for 0.05 seconds more. **Alternatives**: a list
+of fonts for each script in the default theme, which would name fonts most systems lack.
+
+## 2026-12-31 What tells the looks apart in the main window (`#88`-`#105`)
+
+**Decision** (the user: "the theme should be controlled wholly by the theme file"): every
+difference is an entry of `theme.toml` that comes together with what it changes, as decided for
+signing in. A number or a color is a token, and `0` or `#00000000` stands for "none" or "as
+usual"; something that is there or not, or in another place, is a word in the section it belongs
+to (`[chat] time = "inline"`, `[menus] main = "page"`, `[chat] media = "edges"`). A token whose
+default is another token follows it, so a theme that changes only that one keeps what it had.
+
+**Decided on the way**:
+- Night has no pattern behind the messages (`#94`): its background is one pixel of `#0e1621`.
+- The icons are drawn for tgrs, in the size and the place of Telegram Desktop's.
+- What costs a request is only asked for where it is shown: the counts of shared media for
+  `[panels.info] profile = "sections"`, a call with a code for `[sign_in] layout = "page"`.
+- Pinned messages that somebody hides stay hidden while tgrs runs. Telegram Desktop keeps that in
+  its own settings; tgrs has no place for what isn't a setting.
+- A picture that goes to the edges of its bubble has no line that says what it is (`📷 Photo`),
+  and the text to select is counted without it.
+- Before anybody has signed in, Settings opens the files of the settings and the theme.
+
+**Alternatives**: one switch for all of a screen, which can't be mixed; checks for the base's
+name, which would make the built-in theme something nobody else can write.
+
+## 2026-12-31 Masonry's test harness for the screens of `tgrs-xilem` (`#81`)
+
+**Decision**: the tests of `tgrs-xilem` lay out the whole app in Masonry's own harness
+(`masonry` with its `testing` feature, a dev-dependency from the same commit as `xilem`), and
+type and click through it. **Why**: that text stays inside of what it is in, or that a password
+isn't readable, can only be seen in the widgets; `tgrs-rune` is tested the same way, in Rune's
+headless runtime. The harness's text is in a font that comes with it, so a test sees the same on
+every system. **Alternatives**: only testing the functions under the views (they had none of
+the bugs), screenshots (another font moves them). **Cost**: `masonry_testing`, `oxipng` and
+`libdeflate` (which needs a C compiler) when the tests are built; nothing in the program.
+
+## 2026-12-31 A font of dots for passwords in `tgrs-xilem` (`#81`)
+
+**Decision**: a password is typed in a font in which every character is the same dot
+(`crates/tgrs-xilem-ui/assets/dots.ttf`, 712 bytes, made by `dots.py` beside it). **Why**:
+Masonry's text box can't hide what is typed, and showed it. With a font the caret, the
+selection and a long password's end are where they belong, with no code of ours. **Alternatives**:
+dots over a text of no color, which only fit letters of one width; a text box of our own.
+**Cost**: unlike in `tgrs-rune` and `tgrs-gpui`, a password can still be copied out of the field,
+and a screen reader is given its text.
+
+## 2026-12-31 `tgrs-xilem` draws SVGs as lines and areas (`#81`)
+
+**Decision**: icons, QR codes and the clouds of the start page are drawn by a widget of
+`tgrs-xilem-ui` (`icons::drawing`) that gives Masonry the paths of an SVG. **Why**: Masonry's
+own SVG widget is a picture with one pixel for each logical one, which is blurry on every screen
+that has more. **Alternatives**: that widget with a picture of twice the size, which takes
+four times the memory and is only right for one scale. **Cost**: gradients, pictures and masks in
+an SVG aren't drawn; only a theme's `logo` can have them, and it keeps Masonry's widget.
+
+## 2026-12-31 One set of sizes for the main window of every GUI (`#89`-`#105`)
+
+**Decision**: the main window of `tgrs-gpui` and `tgrs-xilem` takes its sizes from the tokens
+`tgrs-rune` has, also where their default look was a few pixels different: lines as high as
+the font has them, rows, folders, buttons, margins and what is in a message. **Why**: a
+`theme.toml` then means the same in each GUI, and its defaults, which `examples/theme.toml`
+lists, are true for all of them. **Alternatives**: defaults for each frontend, which keep these
+pixels and need a second set of tokens; sizes of their own in the code, which no theme can
+change. **Cost**: the default look of these two moves by some pixels, towards that of
+`tgrs-rune`.
+
+## 2026-12-31 `tgrs-xilem` draws the pictures in fonts as images (`#81`)
+
+**Decision**: the renderer Masonry draws with is `emoji::Renderer`, which hands everything to
+`imaging_vello_gpu` as it is, except the signs of fonts that hold pictures (`CBDT` or `sbix`
+tables and no `COLR`): their pictures are read with `skrifa` and `png` and drawn as images, halved
+until they are less than twice as large as they are seen. A text of no color draws nothing.
+This takes back "tgrs-xilem leaves out fonts made of pictures" of 2026-12-28. **Why**: Noto
+Color Emoji is the font for emoji of most Linux systems, and every emoji was an empty box,
+the reactions in the menu of a message as well. Here it works for all text at once, also
+that of Masonry's own widgets, and the hidden emoji of a spoiler stay hidden. **Alternatives**:
+drawing them in our own text widgets, which leaves out the text boxes; classic Vello and a
+fork of `imaging_vello_gpu`, as before. **Cost**: two crates in the manifest that Vello brings
+anyway (`png`, and `skrifa` in its version), `imaging_wgpu` for the names of the types, and at most
+1024 small pictures in memory. **To go** when `imaging_vello_gpu` draws them itself.
+
+## 2026-12-31 `tgrs-gpui` gives GPUI a font of emoji with an "m" (`#81`)
+
+**Decision**: GPUI gets a copy of the system's font of emoji in which the sign of `©` is that of "m"
+(`design::emoji`). **Why**: GPUI leaves out every font asked for that has no "m", and then looks for
+emoji itself, in fonts of text first: `❤` and `😂` were drawn with DejaVu Sans, in one color, beside
+others in color. **Alternatives**: a patched copy of `gpui_renderer_wgpu` in `patches/`, which is
+thousands of lines for one; a font of emoji that comes with tgrs, which isn't the system's.
+**Cost**: the copy is in memory (11 MB for Noto Color Emoji). **To go** when GPUI falls back to
+fonts without letters.
+
+## 2026-12-31 Voice messages keep their waveform
+
+**Decision**: `Media::sound` has the title of a song and the waveform of a voice message, which
+both backends get from Telegram, unpacked into a byte for each of its values. It is one pointer,
+since media is part of commands that are to stay small. **Why**: Telegram Desktop shows the
+waveform in place of a name. **Alternatives**: reading it from the sound itself, which has to be
+downloaded and decoded for that. **Cost**: `base64` in `tgrs-tdlib` as well, which gets the waveform
+as text; `tgrs-engine` has it already. Messages stored before this have none, until they are
+fetched again.
+
+## 2026-12-31 Files, small pictures and what floats without a bubble (`#88`-`#105`)
+
+**Decision**: each is a word of `[chat]` or `[chat_list]` with the look of 0.5.0 as its default
+(`files`, `amounts`, `bare`, `media`), drawn by all three GUIs at once.
+
+**Decided on the way**:
+- The small blurred pictures that come with messages are kept by their content, not by the
+  number of the message: numbers are only unique within a channel or a supergroup, and the
+  chat list shows pictures of many chats side by side.
+- With `files = "circle"` the files of an album are rows with their own text; an album that has
+  photos too keeps its tiles.
+- Which characters are emoji is a table of ranges in `tgrs-app`
+  (`session::view_model::message::emoji`), not a crate: the question is only whether a message is
+  one to three of them and nothing else, and a wrong answer costs its size.
+- A video message without a picture stays a file, for a circle with nothing in it says nothing.
+
+**Alternatives**: moving stickers and emoji, which need a player of their animations in each
+toolkit.
+
+## 2026-12-31 Buttons of bots, selected messages and the corner of a chat
+
+**Decision**: `[chat] bot_buttons`, `selection`, `selection_bar` and `corner_buttons`, each with
+the look of 0.5.0 as its default. What is on a button is told by the session, so that the GUIs
+only draw it.
+
+**Decided on the way**:
+- What is in a selected bubble takes its colors from a second palette (`in_message`), so that
+  whatever a message can hold, today or later, is colored without knowing of it.
+- `selection_bar = "filled"` has no button to copy the texts, as Telegram Desktop has none;
+  `Ctrl+C` does it in both looks.
+- In both looks a press on a message while others are selected selects it, also on its text, its
+  picture or its file; links, quotes, reactions and buttons still do what they do. An album is
+  selected as a whole, for it is one row; the terminal shows its messages one by one and marks
+  them so.
+- `tgrs-rune-ui` turns on Rune's feature `css-grid`, for rows of equally wide buttons. Without it
+  Rune stops with a panic at the first grid; columns of our own would have to measure every text.
+
+## 2026-12-31 Animated stickers are drawn by a crate of our own
+
+**Decision** (the user's choice in the QA selector): a new crate, `tgrs-lottie`, draws the frames
+of `.tgs` stickers in pure Rust. Only `tgrs-app` uses it. It reads JSON with `serde_json`,
+unpacks with `flate2` and draws on `tiny-skia`; all three were in `Cargo.lock` before, so nothing
+is added to what is built but the crate itself.
+
+**Measured** on the 125 `.tgs` files in the sources of Telegram Desktop, six frames of each at
+256 × 256, against its own engine (its fork of rlottie, built from source): the mean difference
+over gray is 0.3 of 255 for the median file and over 3 for two. Those two are bugs of rlottie
+that depend on which frame was drawn before, and its rounding. A frame takes 0.4 ms (median) to
+5.6 ms (release).
+
+**Alternatives**, on the same files:
+- `rasterlottie` 0.3: refuses 14 of them and panics on 2; holes in shapes are filled, some
+  gradients and trimmed lines are wrong.
+- `velato` 0.13: refuses 29; 60 of the 94 others differ by more than 1, 29 by more than 3.
+- rlottie or ThorVG through C++: exact, but every build would need a C++ compiler, and code
+  without memory safety would read files that anyone can send.
+
+**Decided on the way**:
+- What a sticker looks like is what Telegram Desktop shows, also where its engine is not exact:
+  the first step of opacity of a gradient at or after a color has no place of its own there.
+- What the rules for stickers forbid is not drawn: merged paths, effects, expressions, texts,
+  pictures, solids, stars, repeaters, turns out of the plane.
+- The work for one frame has a limit in steps that also count the area that is painted, for a
+  composition that contains itself needs few layers to paint without an end. The largest sticker
+  of Telegram Desktop takes 2,700 steps of 20,000.
+- `tiny-skia` is optimized in dev builds, as other libraries that draw are.
+
+## 2026-12-31 Stickers and GIFs move by one player, and videos through `ffmpeg`
+
+**Decision**: `tgrs_app::player` prepares every frame, in a thread for each sticker or GIF that is
+on the screen, and gives it to the toolkit when it is due. Videos (GIFs as Telegram sends them,
+and video stickers) are decoded by the installed program `ffmpeg`, which writes its pictures into
+a pipe; without it they stay still (both the user's choice in the QA selector). Only stickers and
+GIFs move by themselves, not video messages and not videos (the user's choice too).
+
+**Why**: the three toolkits play different files at different rates, or none; so it is the same
+in all of them. `ffmpeg` was used before, but it converted each GIF into an animated WebP file
+of 12 frames a second first, with a cache of its own, and nothing moved until that was done.
+
+**Alternatives**: decoders in the program (`ffmpeg-next`: a C library to link and headers to build
+with; `openh264` and `vpx` crates: C code too, and one for each format); GStreamer (several
+plugins, each of which may be missing).
+
+**Decided on the way**:
+- Frames are due on a beat of 1/60 second that is the same for everything that moves, so a window
+  with twenty stickers is still drawn once per frame. A sticker that is late leaves frames out.
+- `ffmpeg` gives 60 pictures a second and those that are the same are shown as one: so a GIF keeps
+  its own rate and nothing has to ask for it.
+- The frames of a short video are kept in memory, packed, up to 4 MiB for each; then `ffmpeg` ends
+  after decoding it once. No more than six run at the same time.
+- A file comes from anyone. What it is is told from its first bytes, and `ffmpeg` is told to read
+  it as that (`-f mov` or `-f matroska`) and to open nothing but files, for some of the formats it
+  knows are lists of other files and addresses.
+- VP9 with transparency needs the decoder `libvpx-vp9`: `ffmpeg`'s own shows a black square
+  around the sticker. An `ffmpeg` built without it leaves video stickers still.
+- As in Telegram Desktop, nothing moves in a window that isn't active, nor in the chat while a
+  panel is over it.
+
+## 2027-01-01 Theme extras: `[[decorations]]` via `player`, `[icons] dir`, and opt-in `theme-sounds` (`rodio`)
+
+**Decision** (the user, QA selector):
+- Merge and complete the theme extras on `feat/m9-ui-parity` matching the layered `base`-theme
+  and `tgrs_app::player` architecture:
+  1. `[[decorations]]`: up to 16 click-through overlays per theme (`target`: `chat`/`chats`/
+     `folders`/`window`; `layer`: `behind`/`above`; `anchor`: corners/`center`/`fill`; `fit`;
+     `size`; `offset`; `opacity`) drawn across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem`.
+     Animated files (`.gif`, `.tgs`, `.webm`, `.mp4`) reuse `tgrs_app::player` (`Stage`) so they
+     animate identically across all three GUIs, with static decoding for still pictures or when
+     `playback` is disabled.
+  2. `[icons] dir = "./icons"`: extends `[icons]` to auto-load any `<name>.svg` matching a
+     built-in `Icon` name from a directory before applying explicit per-icon overrides, keeping
+     `own`, `line_width`, and icon aliasing intact across all three GUIs.
+  3. `[sounds]`: directory (`dir = "./sounds"`) and/or per-event audio overrides (`receive`,
+     `send`, `mention`, `click`, or `"none"` to mute an event from `dir`, bounded to 4 MiB,
+     WAV/OGG/FLAC/MP3) with `volume` (`0.0..=1.0`), played behind opt-in Cargo feature
+     `theme-sounds` (off in `default`, enabled in `.github/workflows/deploy.yml`) using `rodio`
+     (MIT OR Apache-2.0, restricted to `tgrs-app`). When `[sounds]` plays a `receive` or
+     `mention` sound, the OS notification daemon sound is suppressed for that alert to avoid
+     double-chimes; silent messages and muted chats stay silent.
+
+**Why**: reuses the shared frame player already wired into all three GUIs, keeps minimal and
+default builds free of audio dependencies, and lets themes ship drop-in icon/sound packs and
+animated overlays (e.g. spinning busts or tiled scanlines) purely from `theme.toml`.
+**Alternatives**: toolkit-specific GIF playback (inconsistent across GPUI/Xilem), raster icon
+packs (diverges from monochrome tinted SVG pipeline), or spawning OS CLI audio players.
+
+## 2027-01-02 What was left of the look of Telegram Desktop
+
+**Decision**: what differs between the two looks stays an entry of `theme.toml`, and when something
+comes and goes is told by the session, not by a toolkit.
+
+**Menus and questions**:
+- `[menus]` lists the entries of each menu in their order; one that isn't listed isn't shown. So
+  the order is the theme's, and what an entry does is the session's. The reactions in the strip
+  are seven that don't change: Telegram's list of the top ones isn't read yet.
+- `confirm = "box"` is a question of the session. While it is open, `Enter`, `Space` and `Esc`
+  are its keys in all GUIs, whatever had the focus.
+- "Forward" and "Delete" in the menu of an album ask for all of its messages.
+
+**Files and pictures**:
+- Which files are on the disk is known by the store, not asked of the disk for each frame.
+- A press on the ring of something that is loaded stops that.
+- A blurred preview is a JPEG of 160 pixels at its longer side, made once. One that is
+  see-through stays as it came, for a blur has a dark edge there.
+- The messages of an album at the end of a chat are asked for once per album and only when it is
+  in view: the chat list knows one of them.
+- A voice message that was heard has no dot any more, and in channels there is none after a week,
+  as in Telegram Desktop. Telegram isn't told that it was heard.
+- Selected stickers are colored; large emoji only in Xilem, for Rune and GPUI can't color the
+  letters of a font with colors of its own.
+
+**What moves**:
+- `[motion] chat`: Rune moves things by itself. GPUI and Xilem move nothing, so `Sliding` in
+  `tgrs-app` tells both where everything is at a time, and one test covers it.
+- The time of a frame in Xilem comes from a widget (`frames`), for only widgets hear of frames.
+- Less motion: Rune and GPUI ask the desktop themselves, Xilem through the portal
+  (`tgrs-linux`, `ashpd` with `settings`). On Windows nothing asks yet.
+- Pages of signing in that have fields leave at once: a field that slides out would still have
+  the focus.
+
+**The buttons at the corners of a message** (`[chat] beside`):
+- `session::pointed` holds which message the pointer is over and since when, with the times of
+  Telegram Desktop: 300 ms until the button to react comes, 300 ms until both go, 50 ms after
+  the pointer has left the reactions. All three GUIs only tell it what the pointer is over.
+- They are over other messages. Rune has `raise` for that; GPUI gets the atom `above`, which is
+  `deferred` but ends where the list does; in Xilem they are in a layer over the whole list
+  (`over`), for an older row is painted over a newer one there. A bubble tells that layer where
+  it is in the window.
+- Xilem looked every 120 ms whether it was time for something. After a move of the pointer it
+  now asks to be told at the time itself.
+
+**Cost**: playing stickers and GIFs that are in view takes, in milliseconds of one core per
+second (release without LTO, no window that is seen): Rune 48 to 220, GPUI 110 to 302, Xilem 166 to
+326, and 0 to 4 when nothing moves.
+
+## 2027-01-03 Where chats are in their list
+
+**Decision**: `tgrs-engine` numbers the places of chats as TDLib does (`order`): the time of the
+last message times 2^32, and for a pinned chat a time that no message has.
+**Why**: there were two ways before. A chat that came with the list had the seconds of its last
+message, one with a new message 2^32 times that, and a pinned one 2^40, so every new message went
+over the pinned chats, and after a start the chats of the last time over those of today.
+**Price**: a place that an older version saved is counted anew when it is read from the database.
+
+## 2027-01-03 The pictures of emoji fonts are read by `image`
+
+**Decision** (the user's): `tgrs-xilem` has no `png` of its own any more; `image`, which reads all
+other pictures there, reads those in fonts too.
+**Price**: `image` is in a build without `media-preview` as well.
+
+## 2027-01-03 Animated stickers are drawn by `vello_cpu`
+
+**Decision** (the user's idea, after measuring): `tgrs-lottie` draws on `vello_cpu` 0.5, no longer
+on `tiny-skia`; its points and matrices are those of `kurbo`, which comes with it.
+
+**Measured** on the same 125 stickers as before, six frames of each (release, one core with AVX2):
+
+| | `tiny-skia` | `vello_cpu` |
+| --- | --- | --- |
+| a frame at 256 × 256, median, mean and worst | 0.70, 1.03, 5.9 ms | 0.17, 0.27, 1.7 ms |
+| a frame at 128 × 128, median, mean and worst | 0.30, 0.46, 2.6 ms | 0.09, 0.15, 1.3 ms |
+| difference from Telegram Desktop's engine, median and mean, of 255 | 0.22, 0.33 | 0.23, 0.31 |
+| files that differ by more than 1, by more than 3 | 6, 0 | 5, 0 |
+
+It is faster for each of them. `tiny-skia` uses only what every processor has; `vello_cpu` looks
+at what this one can do.
+
+**Files made to do harm**: a circle a million wide, a million percent large, stopped `tiny-skia`
+with a panic, and a line around it took 2 s. `vello_cpu` has a panic of its own for curves that
+large. So nothing farther than 100,000 pixels from the picture is drawn, and the dashes of a line
+count as work of the frame. 170,000 stickers with wrong numbers in them (500,000 frames) gave no
+panic and no frame over 100 ms; the worst that was put together by hand takes 190 ms at 512 × 512.
+
+**Price**: `tgrs-rune` has six more crates than before (ten come, four go), `tgrs-gpui` six;
+Xilem had them all.
+
+## 2027-01-03 The wave of a press
+
+**Decision**: `[motion] press = "ripple"` makes a wave in what is pressed, as in Telegram Desktop
+(`Ui::RippleAnimation` and the sizes and colors of its styles): a circle that grows in 650 ms from
+the pointer to the farthest corner and fades in 200 ms once the button is let go. It is part of
+`base = "tdesktop"`; by default a pressed button is only a little darker, as before. The keys
+make none, and who wants less motion sees it whole at once and gone at once.
+
+Each design system has an atom for it, `ripple`, for none of the three has one:
+
+- **Rune** builds what it draws anew each time, so the waves are kept beside it, by the path of
+  their button.
+- **GPUI** clips only to rectangles, so the circle is cut to the round button as a polygon.
+- **Xilem**: Masonry's button draws nothing between its background and what is in it, so
+  `tgrs-xilem-ui` has a button of its own, `push_button`, with the same properties.
+
+**Left out**: links, emoji and reactions to choose from, pictures and files have no wave.
+Telegram Desktop's have none either, or it wasn't found in its sources.
+
+## 2027-01-03 The frame of the window
+
+**Decision**: `[window] frame = "own"` lets the three GUIs draw the bar at the top of the window,
+as Telegram Desktop does (`Ui::Platform::DefaultTitleWidget`): 24 pixels high, with buttons to
+minimize, maximize and close at its right, and another color while another window is used. It is
+part of `base = "tdesktop"`; by default the desktop draws the frame, as before. An entry of the
+theme and no Cargo feature, for the theme alone says what tgrs looks like.
+
+- **Who decides**: on Linux the program can only ask. A desktop that draws the frame all the same
+  (a tiled window in Sway) leaves no bar by tgrs, and there never are two. macOS keeps its own
+  frame, as Telegram Desktop does there.
+- **Rune** takes it when the window opens, so a change of the theme needs a new start. It draws
+  corners of 10 points and no shadow.
+- **GPUI** changes it at once, but on Windows with a new start. The shadow, the line around the
+  window and the edges to size it by are gpui-component's. GPUI clips only to rectangles, so the
+  panels at the bottom have round corners of their own. Where the desktop leaves the frame to
+  the programs (GNOME), the bar is there in any case, for the window had none before.
+- **Xilem** changes it at once. winit has no shadows, so there is none, and the edges to size it by
+  are 5 pixels inside of the window. The corners are round, 6 pixels as in Telegram Desktop, if
+  the theme had that when the window opened: only then may it be transparent. Masonry tells its
+  widgets nothing of the window, so the event loop asks winit after each change and sends that
+  to the app.
+
+**Left different**: the buttons are always at the right, where Telegram Desktop follows the
+desktop's settings, and their drawings are tgrs's own. Tried in Sway
+and COSMIC on Wayland, and not on GNOME, X11 or Windows.
+
+## 2027-01-03 What the animated stickers were compared with
+
+The entries above call rlottie the engine of Telegram Desktop. It was that; the sources of today
+build [tlottie](https://github.com/dkaraush/tlottie), a newer one in Rust, instead. The numbers
+are right, but they say how far the pictures of `tgrs-lottie` are from those of rlottie. They
+were not compared with tlottie's.

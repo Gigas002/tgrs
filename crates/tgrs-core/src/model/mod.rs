@@ -69,10 +69,10 @@ pub use inline_query::{
 };
 pub use message::{
     BlockquoteBlock, ChatSearchFilter, CodeBlock, EntityTarget, ForwardOrigin, GlobalSearchHit,
-    LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, Reaction,
-    ReplyReturnStack, SharedMediaFilter, TextLine, TextSpan, TextStyle, format_duration,
-    format_short_timestamp_at, format_short_timestamp_on, format_size, format_timestamp_at,
-    format_timestamp_on, one_line, parse_search_tokens, time_in_zone,
+    LinkPreview, Media, MediaCounts, MediaFile, MediaKind, MessageContentType, MessageEntry,
+    Reaction, ReplyReturnStack, SharedMediaFilter, Sound, TextLine, TextSpan, TextStyle,
+    format_duration, format_short_timestamp_at, format_short_timestamp_on, format_size,
+    format_timestamp_at, format_timestamp_on, one_line, parse_search_tokens, time_in_zone,
 };
 pub use moderation::{BlockedSender, ReportOption, ReportStep};
 pub use notification_settings::{

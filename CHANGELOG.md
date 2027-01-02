@@ -5,6 +5,55 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/) and this p
 
 ## [Unreleased]
 
+### Added
+
+- **`base = "tdesktop"` in `theme.toml`: Telegram Desktop's look for signing in and for the main window (`#81`–`#105`), in all three graphical frontends.** The look of 0.5.0 stays the default. Both are made of the same entries, so they can be mixed, and changed while tgrs runs; [`examples/theme.toml`](examples/theme.toml) lists them all:
+  - `[sign_in]`: a card or the whole window (`layout`, `width`), a `cover` with tgrs's mark or your own `logo`, the calling code in its own field (`phone`), the countries in a box (`countries`), a cell for each digit of the code (`code`), `wide_buttons`, `numbered_steps`, `settings` before signing in, and `start_at_once` to choose how to sign in before there is a connection.
+  - `[forms]`: fields with a line under them, and the size of what is typed. `[qr]`: tgrs's mark in the middle, size, margin and corners of every QR code.
+  - `[chat]`: the time on the last line of a message, tails, names only in groups, how days are written, reactions as pills, moving dots over spoilers, pictures from edge to edge of their bubble, files as a circle with the title of a song or the waveform of a voice message, and those of an album under each other, stickers, video messages and a few emoji without a bubble, the buttons of bots, the round buttons over the messages, and the colors of selected messages with the buttons for them. Albums are laid out by the rules of Telegram Desktop (`albums`), a ring shows how much of a file is loaded, and a press on it stops that (`loading`), the time on a picture can be seen only under the pointer (`picture_time`), pictures that aren't loaded yet are blurred (`previews`), and buttons beside a message forward it, reply to it and react to it (`beside`).
+  - `[chat_list]`: what kind of chat it is, who wrote last, a small picture of what they sent, the archive over the chats.
+  - `[panels]`, `[menus]` and `[buttons]`: the bars of a chat, pinned messages, folders, horizontal `[panels.chats]` (`side = "top" | "bottom"` across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem`), Settings with one line for each entry, a profile in sections with the counts of its shared media, the main menu from the edge of the window, an icon for each entry of a menu, and when a button is there. `[menus]` also lists the entries of each menu in their order, in tgrs's words or in those of Telegram Desktop, puts the reactions in a strip over the menu of a message, lets "Forward" and "Delete" concern all of an album, and asks in a box over the window before something is deleted, left or pinned.
+  - `[icons]`: another picture for each icon, tgrs's or an SVG of your own, directory drop-in packs (`dir = "./icons"`), and how thick their lines are.
+  - `[[decorations]]`: up to 16 click-through static or animated overlays (`.png`, `.jpg`, `.webp`, `.gif`, `.tgs`, `.webm`, `.mp4`) behind or above `chat`, `chats`, `folders`, or `window` panes across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem`, animated via `tgrs-app::player`.
+  - `[sounds]` behind opt-in `--features theme-sounds` (enabled in release binaries): custom WAV/OGG/FLAC/MP3 sound packs (`dir` and/or per-event `receive`, `send`, `mention`, `click`, `"none"` to mute, and `volume`) played via `rodio` across all four frontends, suppressing OS notification daemon sound when `receive`/`mention` is overridden.
+  - `[motion]`: how one page of signing in takes the place of another, how notices come and go, how the ring turns while tgrs waits, how the bar for selected messages, their marks and the round buttons of a chat come and go, and whether a press makes a wave in a button (`press`).
+  - `[window]`: whether the desktop draws the frame of the window, or tgrs with a bar of its own (`frame`). `tgrs-rune` takes a change of it when it is started again.
+  - Many more names for `[colors]`, `[sizes]` and `[fonts]`.
+- `"system"` in `[fonts] fallback`, now in the default list, stands for any other font of the system: letters that none of the named fonts has, such as Japanese or mathematical ones, are no longer empty boxes (`#98`). A list without it has what was before.
+- **Stickers and GIFs move in the graphical frontends**, in a chat and in the panel to choose them from. tgrs draws animated stickers (`.tgs`) itself; video stickers and most GIFs need the program `ffmpeg`, and are still pictures without it. `autoplay = false` under `[media]` in `config.toml` turns it off.
+- A dot is at voice and video messages that nobody has played. Telegram isn't told that one was played in tgrs.
+- The chat list shows up to three pictures of an album, and what all of it is.
+- `tgrs-xilem` moves nothing when the desktop asks for less motion (Linux).
+- Voice messages keep their waveform, for messages that arrive or are fetched from now on.
+- While waiting for the code, the page tells when Telegram calls with one.
+- Settings can be opened before signing in.
+- `Enter` in the search for a country takes the first one that is found.
+- **`tgrs-xilem` caught up with the other graphical frontends.** It draws emoji in color, photos of people and chats, albums, the buttons of bots, blocks of code with their colors and a copy button, quotes that fold, and what a text can go on with over the composer. Menus open at the pointer and emoji, stickers and GIFs at their button, panels are resized by dragging, round buttons over the messages lead to the newest one, to mentions and to reactions, and the menu of a message opens with the right button of the mouse, not with one on it.
+
+### Changed
+
+- The default look of `tgrs-gpui` and `tgrs-xilem` moved by some pixels to the sizes of `tgrs-rune`, so that a theme means the same in each of them. `tgrs-gpui` shows the reactions to choose from inside the menu of a message.
+- Songs are called by their title and artist, and saved by the name of their file.
+- GIFs aren't converted any more before they are shown: the folder `~/.cache/tgrs/gifs` isn't used and can be deleted.
+
+### Fixed
+
+- Starting without a network showed an error, and nothing happened when there was one. The graphical frontends now say that they wait for it, and go on by themselves (`#82`).
+- After "Log out" nobody could sign in again until tgrs was started anew.
+- A notice stayed until something else was to be told (`#96`), and lay over the field to write in.
+- The QR codes of profiles couldn't be scanned.
+- When the QR code to sign in with was renewed, tgrs left the start page for it, and forgot what was typed into the search for a country.
+- A phone number that Telegram refused was gone, and after a QR code the error was shown beside the code instead of the number.
+- Selecting an album selected one message of it, and "Delete" and "Forward" left the others out.
+- Every chat with a new message went over the pinned ones, after a start the chats of the last time were over those of today, and a chat that was pinned in tgrs, or moved among the pinned ones, stayed where it was.
+- Pictures of older messages, and of what an inline bot found, weren't loaded.
+- A downloaded file was shown as one that isn't, and a cancelled download that was started again counted from where it had been.
+- A message in a topic of a group was missing from it without a connection, once it had been edited.
+- While messages were being selected, a press on a picture or a file opened it. It selects the message now, as one on the text does.
+- In `tgrs-rune`, a message could show the blurred picture of one in another chat until its own was there, a long menu was cut by the edge of the window, and some emoji were drawn with a font of text.
+- In `tgrs-gpui`, the button to the newest message came only after all loaded ones had been seen, tiny pictures had a dark edge, two quick presses on a reaction or a button answered the message, `❤` and `😂` had no color, and a high picture stood out of its place in an album.
+- In `tgrs-xilem`, a click on a notice was lost for what is behind it, translucent icons weren't translucent, the memory grew a little with every message that was shown, the password was readable while it was typed, text left the card to sign in with, icons and QR codes were blurry on dense screens, and a press beside a box didn't close it.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

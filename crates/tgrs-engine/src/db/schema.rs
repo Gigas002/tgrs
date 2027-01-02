@@ -94,3 +94,9 @@ pub const DDL_STATEMENTS: &[&str] = &[
 /// Clears everything stored about messages.
 pub const CLEAR_MESSAGES: &str =
     "DELETE FROM messages; DELETE FROM message_expiry; DELETE FROM history_gaps;";
+
+/// Stores a message: the chat, its topic if that is known, its id, when it was sent and the rest.
+/// Without a topic it stays in the one it is in.
+pub const UPSERT_MESSAGE: &str =
+    "INSERT OR REPLACE INTO messages (chat_id, topic_id, message_id, timestamp, record_json)
+     VALUES (?1, COALESCE(?2, (SELECT topic_id FROM messages WHERE chat_id = ?1 AND message_id = ?3), 0), ?3, ?4, ?5)";

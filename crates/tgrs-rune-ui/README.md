@@ -14,5 +14,6 @@ May depend on: no workspace crate; restricted libraries: `rune`
 | | `icons` | Draws the SVGs it is given |
 | atoms | `atoms` | One element per module, from plain values |
 | | `message_text` | A message's styled text with links and spoilers |
+| | `ripple` | The wave a press makes in a button |
 | | `text_box` | Text boxes over an editor of the caller |
 | molecules | `molecules` | Elements built from atoms: message bubbles, rows of a list |

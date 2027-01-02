@@ -6,11 +6,14 @@ use tgrs_app::session::{
     Action, Input,
     shortcuts::{
         ComposerKey, also_for_text, apply_composer_format, chord, composer_key,
-        is_composer_link_shortcut, shortcut,
+        is_composer_link_shortcut,
     },
 };
 
-use crate::app::{TelegramApp, input_key};
+use crate::{
+    app::{TelegramApp, input_key},
+    screens::question::NO,
+};
 
 /// What the session calls `key`; `None` for one it has no use for.
 fn name(key: &Key) -> Option<String> {
@@ -86,7 +89,11 @@ pub fn take(app: &mut TelegramApp, event: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
     }
-    if let Some(action) = shortcut(&chord) {
+    // That button is pressed then, and what a yes is for otherwise
+    if chord == "enter" && tx.focused() == Some(NO) {
+        return false;
+    }
+    if let Some(action) = app.session.shortcut(&chord) {
         app.dispatch(action);
         if !also_for_text(&chord) {
             return true;

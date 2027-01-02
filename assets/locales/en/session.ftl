@@ -87,6 +87,43 @@ auth-use-phone = Log in by phone number
 auth-resend-sms = Send code via SMS
 auth-country-search = Search country…
 auth-country-none = Choose country
+auth-country-title = Select Country
+auth-country-find = Search
+auth-country-close = Close
+auth-country-unknown = Invalid Country Code
+auth-calling-code = Country code
+auth-phone-number = Phone number
+# Those of the page, as in Telegram Desktop.
+auth-page-phone = Your Phone Number
+auth-page-phone-hint = Please confirm your country code
+    and enter your phone number.
+auth-page-next = Next
+auth-page-code-by-app = A code was sent { $how } to your other
+    devices, if you have any connected.
+auth-page-code-app = via Telegram
+auth-page-code-hint = We've sent an activation code to your phone.
+    Please enter it below.
+auth-page-call = Telegram will call you in { $time }
+auth-page-call-asked = Requesting a call from Telegram...
+auth-page-call-made = Telegram dialed your number
+auth-page-email = Choose a login email
+auth-page-email-hint = You will receive Telegram login codes via email and not SMS. Please enter an email address to which you have access.
+auth-page-email-code-hint = Please check your email { $email } (don't forget the spam folder) and enter the code we just sent you.
+auth-page-password = Cloud password check
+auth-page-password-hint = Please enter your cloud password.
+auth-page-password-field = Your cloud password
+auth-page-password-note = Hint: { $hint }
+auth-page-submit = Submit
+auth-page-name = Your Info
+auth-page-name-hint = Please enter your name.
+auth-page-last-name = Last name
+auth-page-sign-up = Sign Up
+auth-page-qr = Scan From Mobile Telegram
+auth-page-use-qr = Quick log in using QR code
+auth-page-use-phone = Log in using phone number
+auth-qr-step-open = Open Telegram on your phone
+auth-qr-step-link = Go to Settings > Devices > Link Desktop Device
+auth-qr-step-scan = Scan this image to Log In
 auth-unofficial-notice = Unofficial client using the Telegram API. Account recovery: recover@telegram.org
 
 ## chat
@@ -104,8 +141,12 @@ chat-view-forward = Forward ({ $count })
 chat-view-copy = Copy ({ $count })
 chat-view-delete = Delete ({ $count })
 chat-view-cancel = Cancel
+chat-view-forward-capitals = FORWARD
+chat-view-delete-capitals = DELETE
+chat-view-cancel-capitals = CANCEL
 chat-view-pinned-message = Pinned message
 chat-view-pinned-message-number = Pinned message #{ $number }
+chat-view-pinned-message-previous = Previous message
 chat-view-sponsored-badge = Sponsored
 chat-view-recommended-badge = Recommended
 chat-view-sponsored-about = About
@@ -115,6 +156,8 @@ drawer-sponsored-explain = Official sponsored messages are provided by Telegram 
 
 ## chat-list
 
+chat-list-archive = Archived chats
+chat-list-album = { $count } media
 chat-list-forum = Forum { $id }
 chat-list-loading-topics = Loading topics…
 chat-list-topics =
@@ -267,7 +310,16 @@ drawer-remove-contact = Delete
 drawer-show-read-date = Show read date
 drawer-notifications = Notifications
 drawer-menu = Menu
+main-menu-version = Version { $version }
 drawer-settings = Settings
+drawer-connection = Connection type
+drawer-connection-direct = Direct; [telegram.proxy] of config.toml sets a proxy
+drawer-connection-proxied = Through the proxy of config.toml
+drawer-by-itself = Direct
+drawer-by-proxy = Proxy
+drawer-theme = Theme
+drawer-theme-hint = theme.toml, which is applied as soon as it is saved
+drawer-faq = Telegram FAQ
 drawer-settings-hint = Profile, notifications, privacy, storage, and shortcuts
 drawer-log-out = Log out
 drawer-log-out-hint = Sign out and clear this local session
@@ -292,6 +344,9 @@ drawer-chat-info = Chat Info
 drawer-chat = Chat #{ $id }
 drawer-open-chat = Open chat
 bubble-copy-code = Copy
+bubble-file-download = Download
+bubble-file-cancel = Cancel
+bubble-file-open = Open With
 bubble-code-label = Code
 bubble-expand-quote = Show more
 bubble-collapse-quote = Show less
@@ -310,6 +365,7 @@ drawer-members = MEMBERS · { $count }
 
 menu-view-profile = View profile
 menu-mute-for = Mute for…
+menu-mute-notifications = Mute notifications
 menu-auto-delete = Auto-delete timer…
 menu-seen-by = Seen by…
 menu-add-contact = Add contact
@@ -340,6 +396,20 @@ menu-copy-image = Copy image
 menu-copy-filename = Copy filename
 menu-show-in-folder = Show in folder
 menu-report = Report
+menu-copy-phone-number = Copy Phone Number
+menu-telegram-block = Block user
+menu-telegram-block-bot = Stop and block bot
+menu-telegram-copy-filename = Copy Filename
+menu-telegram-copy-image = Copy Image
+menu-telegram-copy-message-link = Copy Message Link
+menu-telegram-copy-post-link = Copy Post Link
+menu-telegram-copy-selected-text = Copy Selected Text
+menu-telegram-copy-text = Copy Text
+menu-telegram-save-media = Save to Downloads
+menu-telegram-show-in-folder = Show in Folder
+menu-telegram-unblock = Unblock user
+menu-telegram-view-channel = View channel info
+menu-telegram-view-group = View group info
 menu-delete-for-me = Delete for me
 menu-delete-for-everyone = Delete for everyone
 composer-schedule-message = Schedule message…
@@ -398,3 +468,60 @@ bubble-message-number = Message #{ $id }
 bubble-story = Story
 bubble-replied-to-story = Replied to story
 bubble-forwarded-from = Forwarded from { $name }
+
+## question
+
+question-sure = Are you sure?
+question-continue = Continue
+question-no = Cancel
+question-no-undo = This action cannot be undone.
+question-delete =
+    { $count ->
+        [one] Do you want to delete this message?
+       *[other] Do you want to delete { $count } messages?
+    }
+question-delete-yes = Delete
+question-delete-for-other = Also delete for { $person }
+question-delete-for-everyone = Delete for everyone
+question-delete-hint-everyone =
+    { $count ->
+        [one] This will delete it for everyone in this chat.
+       *[other] This will delete them for everyone in this chat.
+    }
+question-delete-hint-me =
+    { $count ->
+        [one] This will delete it just for you.
+       *[other] This will delete them just for you.
+    }
+question-delete-hint-me-in-chat =
+    { $count ->
+        [one] This will delete it just for you, not for other participants of the chat.
+       *[other] This will delete them just for you, not for other participants of the chat.
+    }
+question-delete-contact = Are you sure you want to delete { $contact } from your contact list?
+question-pin = Would you like to pin this message?
+question-pin-in-group = Pin this message in the group?
+question-pin-for-other = Also pin for { $person }
+question-notify = Notify all members
+question-unpin = Would you like to unpin this message?
+question-clear = Are you sure you want to delete all message history with { $contact }?
+question-clear-group = Are you sure you want to delete all messages in "{ $group }"?
+question-clear-saved = Are you sure you want to delete all your saved messages?
+question-clear-hint-me = This will clear history just for you, not for other participants of the chat.
+question-leave-channel = Are you sure you want to leave this channel?
+question-leave-group = Are you sure you want to leave this group?
+question-leave-yes = Leave
+question-log-out = Are you sure you want to log out?
+question-terminate = Do you want to terminate this session?
+question-terminate-others = Are you sure you want to terminate all other sessions?
+question-terminate-yes = Terminate
+question-disconnect = Are you sure you want to disconnect all websites where you logged in with Telegram?
+question-disconnect-yes = Disconnect
+question-clear-cache = Do you want to clear the cache? What was in it is loaded again when it is needed.
+question-clear-cache-yes = Clear
+
+## The buttons of the window, where tgrs draws its frame
+window-minimize = Minimize
+window-maximize = Maximize
+window-restore = Restore
+window-close = Close

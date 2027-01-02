@@ -16,6 +16,7 @@ fn a_button_runs_an_action() {
         kind: Kind::Action(Box::new(Action::ToggleArchiveFolder)),
         icon: Some(Icon::FolderArchive),
         text: Some("Archive".to_owned()),
+        when: When::Always,
     };
     assert_eq!(buttons.get("archive"), Some(&archive));
 }
@@ -27,6 +28,16 @@ fn a_button_of_tgrs_can_look_different() {
     let send = buttons.get("send").unwrap();
     assert_eq!(send.kind, Kind::BuiltIn(BuiltIn::Send));
     assert_eq!(send.text.as_deref(), Some("Send"));
+}
+
+#[test]
+fn a_button_says_when_it_is_there() {
+    let (buttons, warnings) = read("[buttons.silent]\nwhen = 'channel'");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(buttons.get("silent").unwrap().when, When::Channel);
+    // It stays so for a theme that only draws it differently
+    let (buttons, _) = read("base = 'tdesktop'\n[buttons.send]\ntext = 'Send'");
+    assert_eq!(buttons.get("send").unwrap().when, When::Typed);
 }
 
 #[test]

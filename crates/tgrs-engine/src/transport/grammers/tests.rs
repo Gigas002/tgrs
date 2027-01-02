@@ -1203,11 +1203,67 @@ fn inline_result_maps_all_12_kinds_and_sticker_doc_extracts_metadata() {
             .into(),
         ],
     };
+    let animated = tl::types::Document {
+        mime_type: "application/x-tgsticker".into(),
+        ..sticker_doc.clone()
+    };
+    let entry = sticker_entry_from_doc(&animated, None);
+    assert_eq!(entry.moving.unwrap().id, entry.file_id);
+    assert!(entry.preview.is_none(), "it is no picture");
     let entry = sticker_entry_from_doc(&sticker_doc, None);
+    assert!(entry.moving.is_none());
     assert_eq!(entry.id, 777);
     assert_eq!(entry.emoji, "🎉");
     assert_eq!((entry.width, entry.height), (512, 512));
     assert!(entry.preview.is_some());
+}
+
+fn sound(attribute: tl::types::DocumentAttributeAudio) -> tl::types::Document {
+    let name = tl::types::DocumentAttributeFilename {
+        file_name: "01.flac".into(),
+    };
+    tl::types::Document {
+        id: 777,
+        access_hash: 888,
+        file_reference: vec![9, 8, 7],
+        date: 100,
+        mime_type: "audio/flac".into(),
+        size: 2048,
+        thumbs: None,
+        video_thumbs: None,
+        dc_id: 2,
+        attributes: vec![attribute.into(), name.into()],
+    }
+}
+
+/// Regression: its title was left out.
+#[test]
+fn a_song_has_the_title_it_is_tagged_with() {
+    let song = sound(tl::types::DocumentAttributeAudio {
+        voice: false,
+        duration: 192,
+        title: Some("Title".into()),
+        performer: Some("Performer".into()),
+        waveform: None,
+    });
+    let media = media_from_document(&song, 1, 2, None);
+    assert_eq!(media.kind, MediaKind::Audio);
+    assert_eq!(media.title(), "Performer – Title");
+    assert_eq!(media.file_name, "01.flac");
+}
+
+#[test]
+fn a_voice_message_has_its_waveform() {
+    let voice = sound(tl::types::DocumentAttributeAudio {
+        voice: true,
+        duration: 12,
+        title: None,
+        performer: None,
+        waveform: Some(vec![0x1f, 0x7c]),
+    });
+    let media = media_from_document(&voice, 1, 2, None);
+    assert_eq!(media.kind, MediaKind::Voice);
+    assert_eq!(media.waveform(), [31, 0, 31]);
 }
 
 #[test]
@@ -1375,4 +1431,64 @@ qwIDAQAB
         keys[&205][0].fingerprint(),
         "PKCS#1 and SPKI encodings of the same RSA key must share a fingerprint"
     );
+}
+
+#[test]
+fn counts_of_shared_media_are_told_apart_by_what_was_counted() {
+    let counter = |filter, count| {
+        let counter = tl::types::messages::SearchCounter {
+            inexact: false,
+            filter: media_filter(filter),
+            count,
+        };
+        tl::enums::messages::SearchCounter::Counter(counter)
+    };
+    // Telegram may answer in another order, and not to everything
+    let counters = vec![
+        counter(SharedMediaFilter::Links, 7),
+        counter(SharedMediaFilter::Photos, 12),
+    ];
+    let expected = [
+        (SharedMediaFilter::Photos, 12),
+        (SharedMediaFilter::Links, 7),
+    ];
+    assert_eq!(media_counts(counters), expected);
+}
+
+/// It also marks messages that mention the user, whatever is in them.
+#[test]
+fn a_voice_message_nobody_has_played_is_unheard() {
+    let mut message = tl_message(7, tl::types::PeerUser { user_id: 9 }.into());
+    message.media_unread = true;
+    let is_unheard = |message: &tl::types::Message| {
+        let message = message.clone().into();
+        let (_, entry) = message_from_tl(&message, None, None).unwrap();
+        entry.is_unheard()
+    };
+    assert!(!is_unheard(&message), "it is a text");
+    let voice = sound(tl::types::DocumentAttributeAudio {
+        voice: true,
+        duration: 12,
+        title: None,
+        performer: None,
+        waveform: None,
+    });
+    message.media = Some(
+        tl::types::MessageMediaDocument {
+            nopremium: false,
+            spoiler: false,
+            video: false,
+            round: false,
+            voice: true,
+            document: Some(voice.into()),
+            alt_documents: None,
+            video_cover: None,
+            video_timestamp: None,
+            ttl_seconds: None,
+        }
+        .into(),
+    );
+    assert!(is_unheard(&message));
+    message.media_unread = false;
+    assert!(!is_unheard(&message));
 }

@@ -3,18 +3,28 @@
 use std::collections::HashMap;
 
 use rune::Tx;
-use tgrs_app::theme::{self, Theme, fonts::Element};
+use tgrs_app::theme::{
+    self, Theme,
+    fonts::Element,
+    forms::Fields,
+    motion::{Chat, Notices, Press, Spinner},
+};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_rune_ui::{
     icons::install_icons,
-    tokens::{Control, Font, NightPalette, Size, Style, Typeface, rgba},
+    tokens::{Control, Font, Form, Motion, NightPalette, Size, Style, Typeface, rgba},
 };
 
 /// Draws with the colors, sizes and fonts of `theme` from now on; without its `families`,
 /// every element has the app's.
 pub fn install(theme: &Theme, families: Option<&Families>) {
+    if let Some(families) = families {
+        rune::text::set_system_fonts(families.any_other);
+    }
     let tokens = &theme.tokens;
     NightPalette::install(|name| tokens.color(name));
+    let peers = theme.chat.peer_colors;
+    NightPalette::install_peers(|name| tokens.color(name), peers.numbers());
     Size::install(|name| tokens.size(name));
     Typeface::install(|name| {
         let element = Element::ALL.iter().find(|element| element.name() == name);
@@ -47,10 +57,26 @@ pub fn install(theme: &Theme, families: Option<&Families>) {
             border_width: style.border_width,
         }
     });
-    install_icons(Icon::ALL.iter().map(|icon| (icon.path(), icon.svg())));
+    let form = Form {
+        underlined: theme.forms.fields == Fields::Underlined,
+        text_size: theme.forms.text_size,
+    };
+    form.install();
+    let motion = Motion {
+        breathing_spinner: theme.motion.spinner == Spinner::Breathing,
+        fading_notices: theme.motion.notices == Notices::Fade,
+        sliding_chat: theme.motion.chat == Chat::Slide,
+        rippling: theme.motion.press == Press::Ripple,
+    };
+    motion.install();
+    install_icons(
+        Icon::ALL
+            .iter()
+            .map(|icon| (icon.path(), theme.icons.svg(*icon))),
+    );
 }
 
-/// The fonts of a theme. Rune looks for no others.
+/// The fonts of a theme.
 #[derive(Debug, Clone, Default)]
 pub struct Families {
     /// The files: they are used until the program ends, and stay mapped into memory as long.
@@ -63,6 +89,8 @@ pub struct Families {
     emoji: Option<String>,
     /// What the system calls those that single elements have.
     own: HashMap<String, String>,
+    /// Rune looks for others of the system for what these lack.
+    any_other: bool,
 }
 
 impl Families {
@@ -90,6 +118,7 @@ impl Families {
             code: code.or_else(|| fonts.code()).unwrap_or_default(),
             emoji: fonts.emoji(),
             own,
+            any_other: fonts.any_other(),
         }
     }
 
@@ -103,3 +132,6 @@ impl Families {
         tx.set_emoji_family(self.emoji.as_deref());
     }
 }
+
+#[cfg(test)]
+mod tests;

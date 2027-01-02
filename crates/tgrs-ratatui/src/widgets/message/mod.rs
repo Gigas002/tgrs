@@ -868,10 +868,10 @@ pub fn attachment_label(media: &Media) -> String {
         MediaKind::Sticker => t!("tui-message-sticker"),
         MediaKind::Document => t!("tui-message-file"),
     };
-    let mut label = if media.file_name.is_empty() {
-        format!("[{kind}]")
-    } else {
-        format!("[{kind}: {}]", media.file_name)
+    let mut label = match (media.title(), media.file_name.as_str()) {
+        ("", "") => format!("[{kind}]"),
+        ("", name) => format!("[{kind}: {name}]"),
+        (title, _) => format!("[{kind}: {title}]"),
     };
     let mut details = Vec::new();
     if media.duration_secs > 0 {

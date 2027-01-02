@@ -1,20 +1,44 @@
 //! Atomic Xilem views for `tgrs-xilem`, one component per module.
 
+pub mod attached;
 pub mod avatar;
 pub mod badge;
 pub mod button;
 pub mod date_pill;
 pub mod divider;
+pub mod dot;
+mod dust;
+pub mod frames;
 pub mod label;
+pub mod laid_out;
+pub mod line;
 pub mod message_text;
+pub mod message_time;
+pub mod moving;
+pub mod notice;
+pub mod over;
 pub mod picture;
+pub mod pointed;
+pub mod pressable;
+pub mod push_button;
+pub mod qr_code;
+pub mod reaction;
+pub mod ripple;
+pub mod scrolled;
+pub mod spinner;
+pub mod splitter;
 pub mod status_banner;
+pub mod switch;
 pub mod tab;
 pub mod text_box;
+pub mod unread_bar;
+pub mod window_corners;
+pub mod window_edges;
+pub mod window_part;
 
 pub use avatar::avatar;
 pub use badge::badge;
-pub use button::{chip, corner_button, panel_button, svg_icon_button, text_button};
+pub use button::{chip, panel_button, svg_icon_button, text_button};
 pub use date_pill::date_pill;
 pub use divider::{h_divider, separator, v_divider};
 pub use label::{heading_label, muted_label};

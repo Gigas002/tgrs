@@ -1,3 +1,5 @@
+use tgrs_core::model::{Media, MediaKind, MessageContentType, TextSpan};
+
 use super::*;
 
 /// 2026-12-15 06:00 UTC: far from midnight in every time zone.
@@ -8,6 +10,19 @@ const ALICE: i64 = 2;
 
 fn msg(id: i64, from: i64, at: i32) -> MessageEntry {
     MessageEntry::plain(id, TdMessageSender::User(from), "hi", at)
+}
+
+/// A photo from Alice in the album `album_id`.
+fn photo(id: i64, album_id: i64) -> MessageEntry {
+    let media = Media {
+        kind: MediaKind::Photo,
+        file_name: format!("p{id}.jpg"),
+        width: 800,
+        height: 600,
+        ..Media::default()
+    };
+    MessageEntry::with_media(id, TdMessageSender::User(ALICE), media, BASE + id as i32)
+        .with_media_album_id(Some(album_id))
 }
 
 fn layout(last_read_inbox: i64) -> RowLayout {
@@ -220,29 +235,6 @@ fn newer_messages_are_missing_only_after_a_jump_back() {
 
 #[test]
 fn consecutive_media_with_same_album_id_fold_into_one_row_and_row_of_finds_every_tile() {
-    use tgrs_core::model::{Media, MediaFile, MediaKind};
-
-    let photo = |id: i64, album_id: i64| {
-        let m = Media {
-            kind: MediaKind::Photo,
-            file: MediaFile {
-                id: id as i32,
-                local_path: String::new(),
-                is_downloaded: false,
-                size: 1024,
-            },
-            file_name: format!("p{id}.jpg"),
-            mime_type: "image/jpeg".into(),
-            duration_secs: 0,
-            width: 800,
-            height: 600,
-            preview: None,
-            thumbnail: None,
-            minithumbnail: None,
-        };
-        MessageEntry::with_media(id, TdMessageSender::User(ALICE), m, BASE + id as i32)
-            .with_media_album_id(Some(album_id))
-    };
     let mut t = TimelineState::default();
     t.refresh(
         vec![
@@ -271,6 +263,49 @@ fn consecutive_media_with_same_album_id_fold_into_one_row_and_row_of_finds_every
 }
 
 #[test]
+fn an_album_is_selected_as_a_whole() {
+    let mut t = TimelineState::default();
+    let mut last = photo(12, 777);
+    last.set_parsed_content(
+        vec![vec![], vec![TextSpan::plain("The caption of all")]],
+        MessageContentType::Media(last.media().cloned().unwrap()),
+        None,
+    );
+    let album = [photo(10, 777), photo(11, 777), last];
+    let mut messages = vec![msg(9, ME, BASE)];
+    messages.extend(album);
+    messages.push(msg(13, ME, BASE + 20));
+    t.refresh(messages, &layout(0));
+    // The row is that of the picture with the caption
+    let shown = TimelineRow::Message {
+        msg_index: 3,
+        album_indices: vec![1, 2, 3],
+        is_grouped: false,
+        is_last_in_group: true,
+    };
+    assert!(t.rows.contains(&shown), "{:?}", t.rows);
+
+    t.toggle_row(12);
+    assert_eq!(t.selected_ids(), [10, 11, 12]);
+    // What is left of it goes, whichever picture was pressed
+    t.toggle_row(10);
+    assert!(t.selected.is_empty());
+    t.toggle_selected(11);
+    t.toggle_row(12);
+    assert_eq!(t.selected_ids(), [10, 11, 12]);
+    t.selected.clear();
+    t.select_row(11);
+    assert_eq!(t.selected_ids(), [10, 11, 12]);
+    t.selected.clear();
+    // The pointer went from the album to the message under it, and from the one over it
+    t.select_range(12, 13);
+    assert_eq!(t.selected_ids(), [10, 11, 12, 13]);
+    t.selected.clear();
+    t.select_range(9, 11);
+    assert_eq!(t.selected_ids(), [9, 10, 11, 12]);
+}
+
+#[test]
 fn prior_year_same_month_day_is_not_labeled_today_and_last_own_skips_stickers() {
     let mut t = TimelineState::default();
     let one_year_ago = BASE + DAY - 365 * DAY;
@@ -292,6 +327,7 @@ fn prior_year_same_month_day_is_not_labeled_today_and_last_own_skips_stickers() 
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..tgrs_core::model::Media::default()
     };
     let own_text = msg(10, ME, BASE);
     let own_sticker = MessageEntry::with_media(11, TdMessageSender::User(ME), sticker, BASE + 1);

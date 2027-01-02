@@ -12,7 +12,7 @@ use super::codec::{
     StoredChat, StoredMessage, StoredTopic, StoredUser, chat_aad, chat_list_orders, message_aad,
     open_record_json, rotate_record_json, seal_record_json, send_queue_aad, topic_aad, user_aad,
 };
-use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION};
+use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION, UPSERT_MESSAGE};
 use super::{
     CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
 };
@@ -488,24 +488,26 @@ impl SqliteStorage {
             return Ok(());
         }
         let key = self.key();
-        let tid = topic_id.unwrap_or(0);
         let mut conn = self.conn.lock().unwrap();
         let tx = conn
             .transaction()
             .map_err(|e| DbError::Backend(e.to_string()))?;
         {
             let mut stmt = tx
-                .prepare_cached(
-                    "INSERT OR REPLACE INTO messages (chat_id, topic_id, message_id, timestamp, record_json)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                )
+                .prepare_cached(UPSERT_MESSAGE)
                 .map_err(|e| DbError::Backend(e.to_string()))?;
             for msg in messages {
                 let json = serde_json::to_string(&StoredMessage::from(msg))
                     .map_err(|e| DbError::Codec(e.to_string()))?;
                 let stored = seal_record_json(&key, &message_aad(chat_id, msg.id()), &json)?;
-                stmt.execute(params![chat_id, tid, msg.id(), msg.timestamp(), stored])
-                    .map_err(|e| DbError::Backend(e.to_string()))?;
+                stmt.execute(params![
+                    chat_id,
+                    topic_id,
+                    msg.id(),
+                    msg.timestamp(),
+                    stored
+                ])
+                .map_err(|e| DbError::Backend(e.to_string()))?;
                 if let Some(expires_at) = msg.expires_at() {
                     tx.execute(
                         "INSERT OR REPLACE INTO message_expiry (chat_id, message_id, expires_at)

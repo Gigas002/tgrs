@@ -150,12 +150,12 @@ impl MemoryStorage {
         topic_id: Option<i32>,
         messages: &[MessageEntry],
     ) -> Result<(), DbError> {
-        let topic = topic_id.unwrap_or(0);
         let mut inner = self.inner.lock().unwrap();
         for msg in messages {
-            inner
-                .messages
-                .insert((chat_id, msg.id()), (topic, msg.clone()));
+            let key = (chat_id, msg.id());
+            let known = inner.messages.get(&key).map(|(topic, _)| *topic);
+            let topic = topic_id.or(known).unwrap_or(0);
+            inner.messages.insert(key, (topic, msg.clone()));
         }
         Ok(())
     }

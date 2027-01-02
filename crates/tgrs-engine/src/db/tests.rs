@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use tgrs_core::model::{
-    ChatPeerKind, ChatPosition, ChatRecord, MessageEntry, TdChatList, TdMessageSender, TopicEntry,
-    UserKind, UserRecord, UserStatusKind,
+    ChatPeerKind, ChatPosition, ChatRecord, Media, MediaKind, MessageEntry, TdChatList,
+    TdMessageSender, TopicEntry, UserKind, UserRecord, UserStatusKind,
 };
 
 use super::*;
@@ -226,6 +226,15 @@ async fn run_shared_storage_suite(db: EngineDb) {
     assert_eq!(db.expired_messages(2000).await.unwrap(), [(101, 40)]);
     db.delete_messages(101, &[40]).await.unwrap();
     assert_eq!(db.expired_messages(2000).await.unwrap(), []);
+    let voice = Media {
+        kind: MediaKind::Voice,
+        ..Media::default()
+    };
+    let voice = MessageEntry::with_media(41, TdMessageSender::User(101), voice, 1030);
+    let voices = [voice.clone().with_unheard(true)];
+    db.upsert_messages(101, None, &voices).await.unwrap();
+    assert_eq!(db.load_messages_by_id(101, &[41]).await.unwrap(), voices);
+    db.delete_messages(101, &[41]).await.unwrap();
 
     // 8. Delete messages & chat & auth keys
     let channel_id = MAX_CHANNEL_CHAT_ID - 5;
@@ -249,6 +258,24 @@ async fn run_shared_storage_suite(db: EngineDb) {
             .collect::<Vec<_>>(),
         vec![10, 30]
     );
+    // Regression: an edited message of a topic was in none from then on
+    let in_topic = |topic| {
+        let db = &db;
+        async move { db.load_messages(200, Some(topic), 0, 10).await.unwrap() }
+    };
+    db.upsert_messages(200, Some(5), &msgs[..2]).await.unwrap();
+    let edited = MessageEntry::plain(20, TdMessageSender::User(42), "second, edited", 1010);
+    db.upsert_messages(200, None, &[edited.clone(), msgs[2].clone()])
+        .await
+        .unwrap();
+    assert_eq!(in_topic(5).await, [msgs[0].clone(), edited.clone()]);
+    db.upsert_messages(200, Some(6), std::slice::from_ref(&edited))
+        .await
+        .unwrap();
+    assert_eq!(in_topic(5).await, msgs[..1]);
+    assert_eq!(in_topic(6).await, [edited]);
+    db.delete_chat(200).await.unwrap();
+
     db.delete_chat(101).await.unwrap();
     assert!(db.load_chats().await.unwrap().is_empty());
     assert!(db.load_messages(101, None, 0, 10).await.unwrap().is_empty());
@@ -775,4 +802,22 @@ async fn search_messages_limit_zero_returns_empty() {
                 .is_empty()
         );
     }
+}
+
+/// What is stored in the database of an older version still opens.
+#[cfg(any(feature = "sqlite", feature = "turso"))]
+#[test]
+fn media_stored_without_its_sound_has_none() {
+    use super::codec::StoredMedia;
+    use tgrs_core::model::{Media, Sound};
+
+    let song = Media {
+        sound: Sound::song("Performer", "Title").known(),
+        ..Media::default()
+    };
+    let mut stored = serde_json::to_value(StoredMedia::from(&song)).unwrap();
+    let read = |stored| Media::from(serde_json::from_value::<StoredMedia>(stored).unwrap());
+    assert_eq!(read(stored.clone()), song);
+    stored.as_object_mut().unwrap().remove("sound");
+    assert_eq!(read(stored), Media::default());
 }

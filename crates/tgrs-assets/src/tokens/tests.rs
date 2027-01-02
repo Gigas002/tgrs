@@ -47,6 +47,48 @@ fn an_own_value_replaces_the_token() {
     assert_eq!(tokens.find_size("no.such"), None);
 }
 
+#[test]
+fn a_size_like_another_follows_it() {
+    let compact = Tokens::new(28.0, true);
+    assert_eq!(compact.size("message.gap"), compact.size("space.sm"));
+    assert_eq!(compact.size("service.textSize"), compact.size("text.small"));
+    let mut tokens = Tokens::new(14.0, false);
+    tokens.set_size("space.sm", 3.0);
+    assert_eq!(tokens.size("message.gap"), 3.0);
+    tokens.set_size("message.gap", 5.0);
+    assert_eq!(
+        (tokens.size("message.gap"), tokens.size("space.sm")),
+        (5.0, 3.0)
+    );
+    // None leads nowhere, or to itself
+    for name in NIGHT.sizes.keys() {
+        assert!(tokens.find_size(name).is_some(), "{name}");
+    }
+}
+
+#[test]
+fn a_color_like_another_follows_it() {
+    let mut tokens = Tokens::new(14.0, false);
+    let same = |tokens: &Tokens| {
+        assert_eq!(
+            tokens.color("accent.buttonHover"),
+            tokens.color("accent.primary")
+        );
+    };
+    same(&tokens);
+    tokens.set_color("accent.primary", 0x0102_03ff);
+    same(&tokens);
+    tokens.set_color("accent.buttonHover", 0x0405_06ff);
+    assert_eq!(tokens.color("accent.buttonHover"), 0x0405_06ff);
+    // Of what is behind a box, only the color
+    tokens.set_color("surface.bg", 0x1122_33ff);
+    assert_eq!(tokens.color("surface.dim"), 0x1122_338c);
+    // None leads nowhere, or to itself
+    for name in NIGHT.colors.keys() {
+        assert!(tokens.find_color(name).is_some(), "{name}");
+    }
+}
+
 /// Everything in the folders `names` of `crates/`.
 fn sources(names: &[&str]) -> String {
     fn read(dir: &std::path::Path, all: &mut String) {
@@ -77,11 +119,11 @@ fn role<'a>(roles: &'a str, name: &str) -> Option<&'a str> {
 
 #[test]
 fn a_theme_offers_nothing_that_does_nothing() {
-    // The elements of `[fonts]` have these
-    let fonts = sources(&["tgrs-app/src/theme/fonts"]);
+    // The elements of `[fonts]` have these, and the pictures of QR codes
+    let shared = sources(&["tgrs-app/src/theme/fonts", "tgrs-app/src/theme/qr"]);
     // How the design systems name the groups of roles
-    let functions = ["P::", "NightPalette::", "Size::"].as_slice();
-    let fields = ["palette.", "p.", "spacing.", "gaps.", "typography."].as_slice();
+    let functions = ["P::", "NightPalette::", "Size::", "p."].as_slice();
+    let fields = ["palette.", "p.", "spacing.", "sizes.", "typography."].as_slice();
     for (design, frontend, groups) in [
         ("tgrs-gpui-ui", "tgrs-gpui", functions),
         ("tgrs-xilem-ui", "tgrs-xilem", fields),
@@ -91,10 +133,11 @@ fn a_theme_offers_nothing_that_does_nothing() {
         let uses = sources(&[&format!("{design}/src"), &format!("{frontend}/src")]);
         for name in NIGHT.colors.keys().chain(NIGHT.sizes.keys()) {
             // The compact mode's are chosen by `Tokens::size`
-            if name.starts_with("spaceCompact.") || fonts.contains(&format!("\"{name}\"")) {
+            if name.starts_with("spaceCompact.") || shared.contains(&format!("\"{name}\"")) {
                 continue;
             }
-            if name.starts_with("peer.") {
+            let of_people = ["peer.", "avatar.", "avatarEnd."];
+            if NIGHT.colors.contains_key(name) && of_people.iter().any(|of| name.starts_with(of)) {
                 assert!(roles.contains(&format!("\"{name}\"")), "{design}: {name}");
                 continue;
             }

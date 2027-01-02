@@ -229,6 +229,8 @@ pub struct CodeSent {
     pub by_app: bool,
     /// After this many seconds Telegram can be asked to call with a code.
     pub call_after: Option<u32>,
+    /// It is in an email to this address, most of which is hidden (`a***@example.com`).
+    pub email: Option<String>,
 }
 
 /// What a backend knows for the screens that ask how to sign in.
@@ -262,6 +264,9 @@ pub trait Authenticator {
     fn can_answer(&self) -> bool {
         true
     }
+    /// The database holds no session, so somebody has to sign in. Told before Telegram is
+    /// reached, with what is known until then.
+    fn sign_in_needed(&mut self, _details: LoginDetails) {}
     /// How to log in.
     fn login(&mut self) -> Login;
     /// The code Telegram sent.
@@ -279,6 +284,12 @@ pub trait Authenticator {
     fn confirm_link(&mut self, link: &str);
     /// Telegram rejected the last answer.
     fn report_error(&mut self, message: &str);
+    /// Telegram can't be reached, and `message` says why. Whether to try again after a pause;
+    /// asked each time.
+    fn unreachable(&mut self, message: &str) -> bool {
+        self.report_error(message);
+        false
+    }
     /// What the backend knows for the next step.
     fn told(&mut self, _details: LoginDetails) {}
     /// What the user wants instead of the step they were asked for: called after each answer,

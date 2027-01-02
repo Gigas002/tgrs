@@ -18,6 +18,7 @@ default = [
     "keychain",
     "media-preview",
     "notifications",
+    "playback",
     "scheduled-messages",
     "sponsored-messages",
     "sqlite",
@@ -28,6 +29,7 @@ keychain = ["tgrs-app/keychain"]
 media-preview = ["tgrs-app/media-preview"]
 jxl = ["tgrs-app/jxl"]
 notifications = ["tgrs-app/notifications"]
+playback = ["tgrs-app/playback"]
 sponsored-messages = ["tgrs-app/sponsored-messages", "tgrs-client/sponsored-messages"]
 tdlib = ["tgrs-app/tdlib", "tgrs-client/tdlib"]
 grammers = ["tgrs-app/grammers", "tgrs-client/grammers"]
@@ -40,6 +42,7 @@ scheduled-messages = ["tgrs-app/scheduled-messages", "tgrs-client/scheduled-mess
 bot-keyboards = ["tgrs-app/bot-keyboards", "tgrs-client/bot-keyboards"]
 extended-profile = ["tgrs-app/extended-profile", "tgrs-client/extended-profile"]
 tdesktop-theme = ["tgrs-app/tdesktop-theme", "tgrs-client/tdesktop-theme"]
+theme-sounds = ["tgrs-app/theme-sounds"]
 
 [dependencies]
 tgrs-assets = { path = "../tgrs-assets", version = "0.5", features = ["fonts"] }

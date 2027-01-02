@@ -6,6 +6,16 @@ Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico 
 
 > **Disclaimer**: `tgrs` is an unofficial client and is not affiliated with or endorsed by Telegram. It uses the official Telegram API without reproducing Telegram's logo or branding. For account recovery or login issues, contact Telegram directly at `recover@telegram.org`.
 
+## Theming showcase
+
+The entire visual layout and identity of `tgrs` is driven by a single hot-reloading [`theme.toml`](examples/theme.toml) file—from a Telegram Desktop-like look (`base = "tdesktop"`) to a completely rearranged custom messenger with flipped panels, horizontal chat strips, custom SVG icon directories, click-through animated GIF/TGS/WebM overlays (`[[decorations]]`), custom sign-in/QR branding, and opt-in sound packs (`[sounds]`). Both screenshots below are the **exact same `tgrs-rune --demo` binary** with zero code changes:
+
+| Telegram Desktop look (`base = "tdesktop"`) | Custom Y2K / Vaporwave HUD (`theme.toml` + assets) |
+| :---: | :---: |
+| ![tgrs-rune with base = "tdesktop"](docs/screenshots/theme-tdesktop.webp) | ![tgrs-rune with custom Y2K Vaporwave HUD theme](docs/screenshots/theme-y2k.webp) |
+
+See [`examples/theme.toml`](examples/theme.toml) and [Usage → Theme](docs/USAGE.md#theme) for every token, panel, button, decoration, icon, and sound option.
+
 ## Installation
 
 ### Requirements
@@ -19,6 +29,7 @@ On Linux, `tgrs` does not download or bundle any native library. Install these s
 | `pkg-config`                                    | `tdlib`, `sqlite`, desktop | Used to locate native libraries.                                                                                                                                   |
 | `xdg-desktop-portal` and a backend              | `file-chooser` (default)  | The desktop's file dialog for sending files, e.g. `xdg-desktop-portal-gtk`, `-kde` or `-cosmic`; without one, the built-in file explorer is used.                 |
 | `xdg-open` (`xdg-utils`)                        | opening media             | Media is opened with your default applications, e.g. mpv for videos and audio, an image viewer for photos.                                                         |
+| `ffmpeg`, with `libvpx`                         | `playback` (default)      | Optional: moves GIFs and video stickers in the graphical frontends. Without it they are still pictures; animated stickers move all the same.                       |
 | D-Bus (`libdbus-1`)                             | `keychain`, `file-chooser` | Found with `pkg-config` (`dbus-1`); talks to the keychain and the desktop portal.                                                                                                       |
 | A Secret Service provider                       | `keychain` (default)      | E.g. GNOME Keyring or KeePassXC. Without one, `store = "auto"` leaves the database unencrypted.                                                              |
 | A notification server                           | `notifications` (default) | E.g. mako, dunst or your desktop's own; reached over D-Bus.                                                                                                        |
@@ -47,7 +58,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 
 | Feature              | Description                                                                                                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default`            | Enables `bot-keyboards`, `cdn`, `contacts`, `extended-profile`, `file-chooser`, `grammers`, `keychain`, `media-preview`, `notifications`, `scheduled-messages`, `sponsored-messages`, `sqlite`, and `timed-ttl`. |
+| `default`            | Enables `bot-keyboards`, `cdn`, `contacts`, `extended-profile`, `file-chooser`, `grammers`, `keychain`, `media-preview`, `notifications`, `playback` (not in the terminal), `scheduled-messages`, `sponsored-messages`, `sqlite`, and `timed-ttl`. |
 | `tdlib`              | Compile the TDLib backend (`tgrs-tdlib`), the backup for the default one: `cargo build --release -p tgrs-rune --features tdlib`, then `[telegram] backend = "tdlib"`. Linux only. |
 | `grammers`           | Compile the native Rust MTProto backend engine (`tgrs-engine` on our independent `grammers` fork), the default. Without any compiled backend (`grammers` or `tdlib`), only `--demo` and tests run. |
 | `sqlite`             | Default persistent SQLite storage (`rusqlite` / system `libsqlite3`) inside `tgrs-engine` when `grammers` is enabled (weak dependency: adds nothing to `tdlib`-only builds).    |
@@ -57,6 +68,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 | `keychain`           | Encrypt the database (your login session) with a key kept in the system keychain (Secret Service). See `[credentials]` in `config.toml`.                                  |
 | `media-preview`      | Image previews in the chat: photos, static stickers and the thumbnails of videos, GIFs, video messages and files; a picture behind the messages.                                                             |
 | `notifications`      | Desktop notifications for new messages, following each chat's Telegram notification settings. See `[notifications]` in `config.toml`.                                           |
+| `playback`           | Stickers and GIFs that move, in the graphical frontends. Video stickers and most GIFs need the program `ffmpeg` too: without it they are still pictures. See `[media] autoplay` in `config.toml`. |
 | `sponsored-messages` | Show official Telegram sponsored messages in public channels (enabled by default; a build without this feature does not comply with Telegram API terms §3.3).                    |
 | `cdn`                | Enabled by default: SHA-256 & RSA-verified Telegram CDN file downloads inside `tgrs-engine` (zero extra dependencies).                                                          |
 | `timed-ttl`          | Enabled by default: timed mute durations, per-chat & global auto-delete timers, account self-destruct TTL, and outgoing message `Seen by` list (`#49`).                         |
@@ -65,6 +77,7 @@ Build features can be combined (e.g. `cargo build --release --no-default-feature
 | `bot-keyboards`      | Enabled by default: bot inline keyboards (callback answers, URL, copy text, switch-inline), custom reply keyboards, and `/start` button (`#52`).                                |
 | `extended-profile`   | Enabled by default: connected Login Widget websites, scannable `t.me` profile QR codes, birthday/personal-channel/accent-color editor, and phone privacy mask (`#53`).          |
 | `tdesktop-theme`     | Opt-in (off by default, included in release binaries): `tgrs-tdesktop-theme` converter (`.tdesktop-theme` / `.tdesktop-palette` ↔ `theme.toml`) plus Telegram Cloud Themes & Cloud Theme Editor (`#75`). |
+| `theme-sounds`       | Opt-in (off by default, included in release binaries): custom `[sounds]` WAV/OGG/FLAC/MP3 sound packs in `theme.toml` played via `rodio` (`receive`, `send`, `mention`, `click`). |
 
 ## Documentation
 

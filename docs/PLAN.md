@@ -451,6 +451,196 @@ Store/Deflate ZIP codec on `flate2` (zero new third-party dependencies).
 - [x] 29.5 Opt-in `extended-profile` (`#53`): connected Telegram Login Widget websites (`WebSessions`), scannable `t.me` Profile QR code, birthday/personal-channel/profile-accent-color editor, and screen-privacy phone number masking (`4296828`).
 - [x] 29.6 Opt-in `tdesktop-theme` (`#75`): new workspace crate `crates/tgrs-tdesktop-theme` (`.tdesktop-palette` parser/serializer with alias-cycle detection, bounded Store/Deflate ZIP `.tdesktop-theme` reader/writer with zip-bomb & CRC-32 guards, bidirectional `theme.toml` converter) plus Cloud Themes (`getThemes`, `installTheme`, `createTheme`, `updateTheme`, `saveTheme`) and Cloud Theme Editor (`3ccebf1`).
 
+### M30. True 1:1 look, screen by screen: signing in (`feat/m9-ui-parity`, GitHub milestone M9, `#81`-`#85`)
+
+Decided with the user (QA selector, 2026-12-30): the look of today stays the default; the look
+of Telegram Desktop comes beside it and is chosen in `theme.toml` alone, applied when it is
+saved. `base = "tdesktop"` lays a built-in theme file under the user's own, made of nothing but
+public entries, so the two looks can be mixed entry by entry. Where Telegram Desktop shows the
+paper plane (Telegram's logo, `docs/COMPLIANCE.md` §2.2) tgrs draws a mark of its own: a speech
+bubble with a "t". Rune first, GPUI after its example, Xilem last.
+
+```toml
+base = "tdesktop"        # or "tgrs", the default
+
+[sign_in]
+layout = "page"          # or "card"
+cover = true             # the coloured top of the start page
+logo = "mine.svg"        # instead of tgrs's mark
+start_at_once = true     # don't wait for the connection to show the start page
+phone = "split"          # country, code and number; or "joined"
+countries = "box"        # or "list"
+numbered_steps = true    # under the QR code
+wide_buttons = true
+width = 300
+
+[forms]
+fields = "underlined"    # or "filled"; every form has them
+text_size = 16
+
+[qr]                     # every QR code
+mark = true              # tgrs's mark in the middle
+size = 180
+margin = 12
+radius = 8
+```
+
+What other screens need as well is a widget of `tgrs-rune-ui`, not a part of the sign-in screen:
+the QR code (the profile's; later invite links, folder links, proxies), the box over a dimmed
+window with a title, a search and buttons, the underlined field, the wide button, the link and
+the spinner.
+
+- [x] 30.1 The first connection is tried again until there is a network, in every look (`#82`).
+- [x] 30.2 One `Qr` in `tgrs-app` for signing in, the profile and the terminal.
+- [x] 30.3 `base`, `[sign_in]`, `[forms]` and `[qr]` in `theme.toml`, and the built-in `tdesktop` theme.
+- [x] 30.4 The session's side: the start page at once, the split number, the wording.
+- [x] 30.5 The widgets in `tgrs-rune-ui`, and tgrs's mark.
+- [x] 30.6 `tgrs-rune` draws the page, the cover and the box of countries; the profile's QR code is a picture.
+- [x] 30.7 Compared side by side with Telegram Desktop 7.5.4; the default look unchanged to the pixel.
+
+Left for later: M31.
+
+### M31. True 1:1 look: the rest of signing in (`feat/m9-ui-parity`, `#82`, `#86`, `#87`)
+
+Asked for by the user (2026-12-30): what M30 left out, except Telegram's plane in the QR code.
+Every new part is an entry of `theme.toml` as well, and the default look stays the same to the
+pixel.
+
+```toml
+[sign_in]
+code = "cells"           # a cell for each digit; or "field"
+settings = true          # Settings in the corner of every page after the first
+
+[motion]
+pages = "slide"          # from one page of signing in to the next; or "none"
+spinner = "breathing"    # the ring's length changes while it turns; or "steady"
+```
+
+- [x] 31.1 Whoever signs out can sign in again without starting tgrs anew.
+- [x] 31.2 `[motion]`: the pages slide, the ring's length changes.
+- [x] 31.3 `#86` The code in cells, the password's and the name's page.
+- [x] 31.4 `#87` Settings before signing in: what works without an account.
+- [x] 31.5 `[sign_in]`, `[forms]` and `[qr]` in GPUI, then in Xilem.
+
+### M32. True 1:1 look: the main window (`feat/m9-ui-parity`, `#88`-`#105`)
+
+The same rule: a difference between the looks is an entry of `theme.toml`, and
+`assets/themes/tdesktop.toml` holds nothing else. Measured against the sources of Telegram
+Desktop, for there is no screenshot of its chats. Rune first.
+
+- [x] 32.1 Bugs of both looks: a message that never goes away (`#96`), letters without a font (`#98`).
+- [x] 32.2 `#89` The sizes and fonts of the chat list, the header, the pinned message and the composer.
+- [x] 32.3 `#90` The chat list: what kind of chat it is, who wrote, the colors of the open one.
+- [x] 32.4 `#91` `#92` `#93` `#97` Messages: the time on the last line, no names in private chats, tails, dates.
+- [x] 32.5 `#95` `#103` The buttons of the composer and the header.
+- [x] 32.6 `#99` `#100` `#101` `#102` The main menu, menu icons, the folders and the archive, profiles.
+- [x] 32.7 `#88` `#105` Rows of Settings, moving dots over spoilers.
+- [x] 32.8 Photos, videos and albums from one edge of their bubble to the other.
+- [x] 32.9 The same in GPUI and Xilem, and what was still different in all three: files, voice messages, stickers, video messages and large emoji.
+
+`#94` asks for a pattern behind the messages, which the Night theme has none of: its picture is
+one pixel of `#0e1621`, the color tgrs has there already.
+
+### M33. True 1:1 look: what a chat does (`feat/m9-ui-parity`)
+
+Found while M32 was compared with the sources of Telegram Desktop, in all three GUIs at once.
+
+```toml
+[chat]
+bot_buttons = "wide"     # rows from side to side under the bubble; or "chips"
+corner_buttons = "icons" # with how many are unread at the top; or "signs"
+selection = "bubbles"    # colors the bubble, with a mark at the right; or "rows"
+selection_bar = "filled" # the buttons for selected messages; or "chips"
+```
+
+- [x] 33.1 The buttons of bots, under a message and in place of the composer.
+- [x] 33.2 Selected messages, and the buttons for them.
+- [x] 33.3 The round buttons over the corner of the messages.
+- [x] 33.4 Bugs found on the way: albums selected in part, presses that opened a picture while messages were selected.
+
+### M34. What moves: stickers and GIFs (`feat/m9-ui-parity`)
+
+Asked for by the user (2026-12-31): animated stickers don't move. In both looks, for it is no
+matter of the look; only stickers and GIFs, not video messages and not videos (the user's
+choice). Nothing is played by the toolkits: one player in `tgrs-app` gives all three GUIs the
+frame that is due, at the size it is shown in, and only of what is on the screen.
+
+```toml
+# config.toml
+[media]
+autoplay = true          # stickers and GIFs move by themselves; false for still pictures
+```
+
+| Sticker or GIF | Drawn by | Without it |
+| -------------- | -------- | ---------- |
+| `.tgs` (animated) | `tgrs-lottie`, a new crate that only `tgrs-app` uses | |
+| `.webm` (video) and GIFs, which are MP4 | the installed program `ffmpeg`, frame by frame through a pipe | the still picture |
+| `.gif` | the crate `image` | |
+
+- [x] 34.1 `tgrs-lottie`: a sticker's frames, compared with the engine of Telegram Desktop.
+- [x] 34.2 The player in `tgrs-app`, and `[media] autoplay`.
+- [x] 34.3 Stickers and GIFs move in Rune: in the chat and in the panel to choose them from.
+- [x] 34.4 The same in GPUI.
+- [x] 34.5 The same in Xilem.
+- [x] 34.6 `ffmpeg` is documented as what it is: useful, not needed.
+
+### M35. True 1:1 look: what is left (`feat/m9-ui-parity`)
+
+What M32 to M34 leave different and needs no feature tgrs doesn't have. As before, a difference
+between the looks is an entry of `theme.toml`, in the three GUIs.
+
+- [x] 35.1 Albums: the tiles are laid out by the rules of Telegram Desktop.
+- [x] 35.2 Reactions to choose from are in a strip over the message's menu.
+- [x] 35.3 A ring shows how much of a file or a picture is loaded.
+- [x] 35.4 The time on a picture, a sticker or a large emoji is seen under the pointer only.
+- [x] 35.5 The chat list shows up to three pictures of an album, and what all of it is.
+- [x] 35.6 `[motion]` in GPUI and Xilem: the pages of signing in, the ring, and notices, which fade.
+- [x] 35.7 Selected stickers are colored, and large emoji in Xilem: Rune and GPUI have no way to color
+  the letters of a font that has its own colors.
+- [x] 35.8 A dot on voice and round video messages that nobody has played. One is taken away when the
+  message is opened in tgrs, but Telegram isn't told that, so it can come back.
+- [x] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
+- [x] 35.10 Nothing moves in Xilem when the desktop asks for less motion (Linux; Rune and GPUI ask it
+  themselves).
+- [x] 35.11 The menu of a message has the entries of Telegram Desktop, in their order.
+- [x] 35.12 A box over the window asks before something is deleted, left or pinned.
+- [x] 35.13 `[motion] chat`: the bar for selected messages, their marks and the buttons over the
+  corner slide in Rune and GPUI.
+- [x] 35.14 The same in Xilem.
+- [x] 35.15 `[sizes] "cornerButton.after"`: how far up the messages are scrolled until the button to
+  the end is there; GPUI showed it only after every loaded message was seen.
+- [x] 35.16 `[chat] previews`: a picture that isn't loaded yet is blurred.
+- [x] 35.17 `[chat] beside`: a button to forward a post of a channel beside it.
+- [x] 35.18 The same entry: a button to reply and one to react, at the corners of the message under
+  the pointer.
+- [x] 35.19 The ring of something that is loaded grows by and by.
+- [x] 35.20 Animated stickers are drawn by `vello_cpu`, four times faster, and no file stops it.
+- [x] 35.21 `[motion] press`: a press makes a wave in the button.
+- [x] 35.22 `[window] frame`: a bar by tgrs with the buttons of the window, instead of the desktop's.
+
+### M36. Theme extras: `[[decorations]]`, `[icons] dir`, and opt-in `[sounds]` (`feat/m9-ui-parity`)
+
+Decided with the user (QA selector, 2026-12-30 & 2027-01-01):
+- `[[decorations]]` in `theme.toml`: click-through image or animated overlays (`.png`, `.jpg`,
+  `.webp`, `.gif`, `.tgs`, `.webm`, `.mp4`, bounded to max 16 per theme) anchored or tiled behind
+  or above `chat`, `chats`, `folders`, or `window` panes, reusing `tgrs-app::player` (`Stage`)
+  so animated decorations play uniformly across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem` (with
+  static fallback when `playback` is off or for still images).
+- `[icons] dir = "./icons"` extending `[icons]` in `theme.toml` to scan a folder for `<name>.svg`
+  drop-ins (bounded to 64 KiB per SVG) while keeping per-icon overrides, `own`, and `line_width`
+  intact across all three GUI frontends.
+- `[sounds]` in `theme.toml`: directory (`dir = "./sounds"`) and/or per-event sound overrides
+  (`receive`, `send`, `mention`, `click`, `"none"` to mute) plus `volume`, played behind opt-in
+  Cargo feature `theme-sounds` (using `rodio`, off in `default`, enabled in
+  `.github/workflows/deploy.yml`). When `[sounds]` supplies `receive`/`mention` and
+  `theme-sounds` is enabled, it plays in-app and suppresses the OS notification daemon sound for
+  that alert (muted chats and silent messages stay silent).
+
+- [x] 36.1 Theme schema (`tgrs-app::theme::{decorations, icons, sounds}`): layered `base`-aware parsing, bounds validation, and unit tests for `[[decorations]]`, `[icons] dir`, and `[sounds]`.
+- [x] 36.2 Opt-in `theme-sounds` (`tgrs-app::sound` on `rodio` + `notifier` suppression + `Backend`/`Session` triggers wired across all 4 frontends).
+- [x] 36.3 `[[decorations]]` rendered across `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem` with animated playback via `tgrs-app::player`.
+- [x] 36.4 Docs (`examples/theme.toml`, `docs/USAGE.md`, `README.md`), `.github/workflows/deploy.yml` (`theme-sounds`), `CHANGELOG.md`, and full `scripts/gates.sh`.
+
 ## Progress
 
 - `1deb638`: Plan and architecture decision recorded on `refactor/architecture-rework`.
@@ -489,3 +679,12 @@ Store/Deflate ZIP codec on `flate2` (zero new third-party dependencies).
 - 28.1–28.6 (`a5beea2`..`20d23cd` on `feat/m4-ui-parity`): Completed Milestone 4 (`#43`–`#48`): resizable panel splitters & adaptive `<640px` narrow layout, clickable inline entities + zero-dep `tgrs-core::syntax` code highlighting + expandable blockquotes, grouped album collage mosaic + real circular incoming sender avatars, quote-reply wire protocol (`TextQuote`) + forward options (`drop_captions`, forum topic, comment) + `edit_message_media` + Pin confirmation dialog + `Copy image`/`Copy filename`/`Show in folder`, in-chat search sender/date filters + unread reactions `♥` corner button + `tdesktop` shortcuts (MRU `Ctrl+Tab`, `Ctrl+Alt+Home/End`, `Ctrl+Q/W`, `Ctrl+U`, `Ctrl+Shift+>/N`, context-aware `Ctrl+K`), and composer `@`/`#`/`/`/`:` autocomplete + WebPage link preview controls + `send_with_ctrl_enter` + `SendAsPrompt` spoiler/reorder. Not run locally: live Telegram traffic and Windows runtime.
 - 29.1–29.6 (`60bd823`..`3ccebf1` on `feat/m5-opt-in-features`): Completed Milestone 5 (`#49`–`#53`, `#75`) with six granular Cargo features (`timed-ttl`, `contacts`, `scheduled-messages`, `bot-keyboards`, `extended-profile`, `tdesktop-theme`) and new workspace crate `crates/tgrs-tdesktop-theme` (18 crates total). Not run locally: live Telegram traffic and Windows runtime.
 - Audit 3 & `v0.5.0` release (`c0eaceb`, `#80`): Completed whole-workspace security, correctness, and performance audit (`docs/AUDIT.md`), promoted `cdn` and core M5 features (`timed-ttl`, `contacts`, `scheduled-messages`, `bot-keyboards`, `extended-profile`) to `default`, moved `jxl` to opt-in, updated `.github/workflows/deploy.yml` to ship all features except `tdlib`/`turso`, filed `#79` (M6) for `tgrs-ratatui` `Session` view-model migration, and bumped workspace crates to `0.5.0`.
+- 30.1–30.7 (`c036e11`..`2282335` on `feat/m9-ui-parity`, `#81`–`#85`): `base = "tdesktop"` and the entries `[sign_in]`, `[forms]` and `[qr]` of `theme.toml` give `tgrs-rune` Telegram Desktop's screens to sign in with (the start page with its cover, the QR code, the phone number with its countries), whole or part by part, while it runs. The first connection is tried again until there is a network, in the graphical frontends (the terminal says what is wrong and ends, as before); a real process without one was seen to connect a second after there was a listener. Found on the way and fixed: QR codes of profiles that couldn't be scanned, a renewed QR code that changed the open page, a refused number that was lost. Compared with screenshots of Telegram Desktop 7.5.4 (1280×800): within 2 px on the start page, the QR code and the phone number. The default look of seven screens is the same to the pixel as before. Not checked: signing in to the live Telegram. A ring that waits always has the same length, while Telegram Desktop's grows and shrinks, and pages change without its slide.
+- 31.1–31.4 (`fe9a4d7`..`33e93ef`): Signing in again after signing out, `[motion]`, the code in cells, the pages for the password and the name, Settings before signing in. Compared with the sources of Telegram Desktop, for there are no screenshots of these pages. Left out: "Forgot password?", a photo on the page for the name, and the language and the interface scale in Settings. Not checked: signing in to the live Telegram.
+- 32.1–32.8 (`59dd537`..`cf8b657`): Every difference between the two looks of the main window is an entry of `theme.toml`, drawn by `tgrs-rune`. Compared with a picture painted by a script from the numbers and the palette of Telegram Desktop's sources, for there is no screenshot of its chats: positions and colors are the same, the width of a line of text differs by 1 to 2 %, for the text engines differ. After each step 14 scenes of the default look were compared with those of `4fa8704`: the same to the pixel, but for a noise of up to 2 of 255 in two menus. Left different: reactions are in the message's menu and not in a pill over it, a call and voice messages have no buttons (tgrs has neither), and the icons are drawn anew.
+- 31.5 (`857230a`..`a56f047`): `tgrs-gpui` and `tgrs-xilem` draw the screens to sign in with as `tgrs-rune` does, but for `[motion]`, which is Rune's only. The screens of `tgrs-xilem` have tests that lay out, type and click through the whole app, in Masonry's own harness. Found on the way and fixed in Xilem: a password that was readable while it was typed, words that left the card, icons blurry on dense screens. The default look of these screens is the same to the pixel in GPUI and moved by some pixels in Xilem. Left out there: a password can still be copied out of its field.
+- 32.9 (`9e61583`..`5ab4c0e`): The main window in `tgrs-gpui` and `tgrs-xilem`, whose default look moved by some pixels to the sizes of `tgrs-rune` (`docs/DECISIONS.md`). New entries in all three: `[chat] files` (a circle, the title of a song, the waveform of a voice message, the files of an album under each other), `[chat] amounts`, `[chat] bare` (stickers, video messages and up to three emoji without a bubble) and small pictures in the chat list. Emoji are in color in both. Compared with pictures painted from the numbers of Telegram Desktop's sources and with `tgrs-rune`, scene by scene. Left different: nothing plays inside tgrs, so there is no played part of a waveform and no ring of a download; stickers, video messages and emoji don't move; a sticker shows its time always, not only under the pointer; the chat list has one picture of an album, not three; albums that mix files with photos stay tiles.
+- 33.1–33.4 (`013d680`..`7ece74a`): In the three GUIs, compared as above. The mark of a selected message differs from a painted one by 0.6 (Rune), 1.3 (GPUI) and 1.8 (Xilem) of 255 on average. The default look: the same to the pixel in Rune and GPUI, the edge of one button by half a pixel in Xilem. Left different: nothing fades or slides in, stickers and large emoji aren't colored when they are selected, and one picture of an album can't be selected by itself. The moving dots over a spoiler cost 48 (Rune), 62 (GPUI) and 142 (Xilem) ms of CPU time for each second they are on the screen, against 2, 6 and 4 without one (release builds, 1280×800). Not checked for all of M31 to M33: anything against the live Telegram, and Windows.
+- 34.1–34.6 (`ec2cbac`..`be9fd0c`): Every `.tgs` of Telegram Desktop's sources drawn and compared with its own engine (docs/DECISIONS.md). In a headless window with all of them moving, for each second: 56 to 302 ms of one core, 0 to 4 when nothing moves. Not checked: stickers of a live account.
+- 35.1–35.22 (`56f0b91`..HEAD): Looked at in headless windows of the three GUIs beside Telegram Desktop's sources and sizes, with slowed motion for what moves. The default look has none of it. Left different: large emoji and video messages stand still, custom emoji are plain ones, menus in GPUI are there at once, nothing glares on a bot's button that waits, and the button to react doesn't grow as the pointer comes near. Not checked: anything against the live Telegram, and Windows.
+- 36.1–36.4 (`394c170`..HEAD on `feat/m9-ui-parity`): Merged and completed theme extras matching M9's layered `base` theme and `tgrs-app::player` architecture: `[[decorations]]` (up to 16 click-through static/animated overlays across `chat`/`chats`/`folders`/`window` panes in `tgrs-rune`, `tgrs-gpui`, and `tgrs-xilem`, animating `.gif`/`.tgs`/`.webm`/`.mp4` via `Stage`), `[icons] dir` folder auto-discovery alongside per-icon SVG overrides, and opt-in `theme-sounds` (`[sounds]` WAV/OGG/FLAC/MP3 packs via `rodio 0.23` across all 4 frontends, suppressing OS notification sound when `receive`/`mention` is overridden, enabled in `.github/workflows/deploy.yml`).

@@ -109,6 +109,7 @@ impl AppContext {
             media_max_width: f32::INFINITY,
             group_gap: settings.look.group_window_secs,
             send_with_ctrl_enter: settings.app.send_with_ctrl_enter,
+            ..SessionConfig::default()
         };
         let session_clock = Arc::new(SessionClock(Arc::clone(&clock)));
         let mut session = Session::new(Arc::clone(&store), config, session_clock);
@@ -183,12 +184,22 @@ impl AppContext {
     /// Takes the look of a changed `theme.toml`, if it can be used, and says what became of
     /// it in the status bar.
     pub fn restyle(&self, restyled: &Restyled) {
+        let prev_sounds = self.look.read().unwrap().sounds.clone();
         if let Some(look) = &restyled.look {
             *self.look.write().unwrap() = Arc::clone(look);
         }
         self.session().tell_theme(&restyled.change);
-        // For the status to be shown
-        self.effects.lock().unwrap().push(Effects::default());
+        // For the status to be shown, and to update active theme sounds when they changed
+        let mut fx = Effects::default();
+        if let tgrs_app::theme::watch::Change::Theme(theme, _) = &restyled.change
+            && theme.sounds != prev_sounds
+        {
+            fx.commands
+                .push(tgrs_app::bridge::BackendCommand::SetThemeSounds(
+                    theme.sounds.clone(),
+                ));
+        }
+        self.effects.lock().unwrap().push(fx);
         self.mark_dirty();
     }
 

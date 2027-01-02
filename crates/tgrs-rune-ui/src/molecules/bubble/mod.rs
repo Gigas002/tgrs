@@ -1,11 +1,20 @@
 //! Message bubbles: as wide as what is in them, at the left or the right.
 
-use rune::{Color, El, col, el, row};
+use rune::{Color, El, Shape, canvas, col, el, row};
 
 use crate::{
-    atoms::button::pressable,
+    atoms::{button::pressable, ripple::ripple},
     tokens::{Control, NightPalette as P, Size, Style},
 };
+
+/// What shows who the last bubble of a group is from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tail {
+    /// A sharper corner.
+    Corner,
+    /// A curved tip beside it.
+    Curve,
+}
 
 /// What a bubble looks like.
 #[derive(Debug, Clone, Copy)]
@@ -14,12 +23,16 @@ pub struct Bubble {
     pub outgoing: bool,
     /// Nothing around what is in it, for stickers.
     pub bare: bool,
+    /// A picture is over all of it, from edge to edge.
+    pub covered: bool,
     /// Continues a message group from the same sender.
     pub grouped: bool,
     /// Last message of its group.
     pub last_in_group: bool,
-    /// Sharpen the tail corner on the last bubble of a group (`[chat] bubble_tails`).
-    pub tails: bool,
+    /// Buttons are under it.
+    pub over_buttons: bool,
+    /// What the last bubble of a group has, if any.
+    pub tail: Option<Tail>,
     /// The widest it gets.
     pub max_width: f32,
 }
@@ -33,58 +46,172 @@ fn padding(outgoing: bool) -> [f32; 2] {
 impl Bubble {
     /// The widest that what is in it gets.
     pub fn content_width(&self) -> f32 {
-        (self.max_width - padding(self.outgoing)[0] * 2.0).max(1.0)
+        (self.max_width - self.padding()[0] * 2.0).max(1.0)
     }
+
+    /// Around what is in it: at its sides, and over and under it.
+    pub fn padding(&self) -> [f32; 2] {
+        padding(self.outgoing)
+    }
+
+    /// The tail it has, if any.
+    fn shown_tail(&self) -> Option<Tail> {
+        let tip = |tail: &Tail| !self.covered || *tail != Tail::Curve;
+        let last = self.last_in_group && !self.over_buttons;
+        self.tail.filter(|_| last).filter(tip)
+    }
+
+    /// How round its corners are, and those of the messages of a group beside each other.
+    fn radii(&self) -> [f32; 2] {
+        let style = Control::bubble(self.outgoing).style();
+        let radius = style.radius.unwrap_or_else(Size::bubble_radius);
+        [radius, radius.min(Size::bubble_tail())]
+    }
+
+    /// How round the lower corners of the buttons under it are, the left one first.
+    pub fn corners_of_buttons(&self) -> [f32; 2] {
+        let [radius, small] = self.radii();
+        match (self.last_in_group, self.outgoing) {
+            (true, _) => [radius; 2],
+            (false, true) => [radius, small],
+            (false, false) => [small, radius],
+        }
+    }
+
+    /// How round its corners are, from the top left on.
+    pub fn corners(&self) -> [f32; 4] {
+        let [radius, small] = self.radii();
+        if self.over_buttons {
+            let above = Self {
+                over_buttons: false,
+                ..*self
+            };
+            let [left, right, ..] = above.corners();
+            return [left, right, small, small];
+        }
+        let above = if self.grouped { small } else { radius };
+        let below = match (self.last_in_group, self.shown_tail()) {
+            (true, None) => radius,
+            (true, Some(Tail::Curve)) => 0.0,
+            (true, Some(Tail::Corner)) | (false, _) => small,
+        };
+        if self.outgoing {
+            [radius, above, below, radius]
+        } else {
+            [above, radius, radius, below]
+        }
+    }
+}
+
+/// Width and height of a curved tip.
+const TIP: [f32; 2] = [6.0, 10.0];
+
+/// The curved tip of a bubble filled with `fill`, at its bottom.
+fn tip(outgoing: bool, fill: Color) -> El {
+    let [width, height] = TIP;
+    let curve = if outgoing {
+        "M0 0C.4 4.2 2 7.2 5.7 8.8 6.3 9.1 6.1 10 5.4 10H0z"
+    } else {
+        "M6 0C5.6 4.2 4 7.2 .3 8.8-.3 9.1-.1 10 .6 10H6z"
+    };
+    let tip = canvas(Shape::new().fill_svg(curve, fill)).size(width, height);
+    let [left, right] = if outgoing {
+        [None, Some(-width)]
+    } else {
+        [Some(-width), None]
+    };
+    tip.a11y_hidden().pin(left, None, right, Some(0.0))
 }
 
 /// `content` under each other in `bubble`, to put in a row.
 pub fn bubble(bubble: Bubble, content: impl IntoIterator<Item = El>) -> El {
-    let column = col().max_w(bubble.max_width).shrink().gap(3.0);
+    let column = col().max_w(bubble.max_width).shrink().gap(Size::part_gap());
     if bubble.bare {
-        return column.padding(2.0).children(content);
+        let space = if bubble.covered { 0.0 } else { 2.0 };
+        return column.padding(space).children(content);
     }
     let style = Control::bubble(bubble.outgoing).style();
-    let radius = style.radius.unwrap_or_else(Size::bubble_radius);
-    let tail = radius.min(Size::bubble_tail());
-    let (fill, corners) = if bubble.outgoing {
-        let top_right = if bubble.grouped { tail } else { radius };
-        let bottom_right = if !bubble.last_in_group || bubble.tails {
-            tail
-        } else {
-            radius
-        };
-        (P::bubble_out(), [radius, top_right, bottom_right, radius])
+    let fill = if bubble.outgoing {
+        P::bubble_out()
     } else {
-        let top_left = if bubble.grouped { tail } else { radius };
-        let bottom_left = if !bubble.last_in_group || bubble.tails {
-            tail
-        } else {
-            radius
-        };
-        (P::bubble_in(), [top_left, radius, radius, bottom_left])
+        P::bubble_in()
     };
-    let [x, y] = padding(bubble.outgoing);
-    let column = column.px(x).py(y).fill(fill);
+    let [x, y] = bubble.padding();
+    let column = column.px(x).py(y);
+    if bubble.covered {
+        return column.children(content);
+    }
+    let column = column.fill(fill);
     // A bubble isn't something to press
     let still = Style {
         hover: None,
         ..style
     };
-    still.on(column).corners(corners).children(content)
+    let tip = (bubble.shown_tail() == Some(Tail::Curve)).then(|| {
+        let fill = style.background.unwrap_or(fill);
+        tip(bubble.outgoing, fill).key("tail")
+    });
+    let column = still.on(column).corners(bubble.corners());
+    column.children(content).children(tip)
 }
 
-/// Something quoted in a bubble: `content` beside a bar of the color `bar`, on a darker
-/// background. It is hovered and pressed as one.
-pub fn quote(clickable: bool, bar: Color, content: El) -> El {
-    let bar = el().w(2.0).radius(1.0).fill(bar);
-    let quote = row()
+/// What is behind something quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Behind {
+    /// The same color everywhere.
+    Plain,
+    /// A shade of its bar.
+    Bar,
+    /// What it is on, a panel of its own.
+    Panel,
+}
+
+/// Something quoted: `content` beside a bar of the color `bar`, on this background. It is
+/// hovered and pressed as one.
+pub fn quote(clickable: bool, bar: Color, behind: Behind, content: El) -> El {
+    let content = content
         .shrink()
-        .radius(6.0)
-        .fill(P::reply_bg())
-        .child(bar)
-        .child(content.shrink().grow(1.0).pl(7.0).pr(8.0).pt(3.0).pb(4.0));
+        .grow(1.0)
+        .pl(Size::quote_left())
+        .pr(Size::quote_right())
+        .pt(Size::quote_top())
+        .pb(Size::quote_bottom());
+    let quote = row().shrink().radius(Size::quote_radius());
+    let quote = if clickable {
+        let wave = match behind {
+            Behind::Plain => P::ripple(),
+            Behind::Bar => bar.alpha(0.12),
+            Behind::Panel => bar.alpha(0.06),
+        };
+        ripple(quote, wave, Size::quote_radius())
+    } else {
+        quote
+    };
+    let edge = el().w(Size::quote_bar()).fill(bar.alpha(0.9));
+    let quote = match behind {
+        Behind::Plain => {
+            let line = el().w(Size::quote_bar()).radius(1.0).fill(bar);
+            quote.fill(P::reply_bg()).child(line)
+        }
+        Behind::Bar => {
+            let quote = quote.fill(bar.alpha(0.12));
+            quote.clip_rounded(Size::quote_radius()).child(edge)
+        }
+        Behind::Panel => quote.clip_rounded(Size::quote_radius()).child(edge),
+    };
+    let quote = if behind == Behind::Panel {
+        quote
+    } else {
+        quote.my(Size::quote_margin())
+    };
+    let quote = quote.child(content);
     if clickable {
-        pressable(quote).hover_fill(P::surface_elevated())
+        let hovered = match behind {
+            Behind::Plain => P::surface_elevated(),
+            Behind::Bar => bar.alpha(0.18),
+            Behind::Panel => bar.alpha(0.06),
+        };
+        pressable(quote).hover_fill(hovered)
     } else {
         quote
     }

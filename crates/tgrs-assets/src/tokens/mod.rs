@@ -15,15 +15,32 @@ static NIGHT: LazyLock<Values> = LazyLock::new(|| {
 
 #[derive(Debug, Default)]
 struct Values {
-    /// `0xRRGGBBAA`.
-    colors: HashMap<String, u32>,
+    colors: HashMap<String, Color>,
+    sizes: HashMap<String, Length>,
+}
+
+#[derive(Debug)]
+enum Length {
     /// Logical pixels.
-    sizes: HashMap<String, f32>,
+    Is(f32),
+    /// The size of the token called so, also when the theme gives that another.
+    Like(String),
+}
+
+#[derive(Debug)]
+enum Color {
+    /// `0xRRGGBBAA`.
+    Is(u32),
+    /// The color of the token called so, also when the theme gives that another; with an
+    /// opacity of its own, if there is one.
+    Like(String, Option<u8>),
 }
 
 impl Values {
     /// Reads W3C design tokens: a token is an object with a `$value`, and is called by the
-    /// path to it inside `color` or `dimension`.
+    /// path to it inside `color` or `dimension`. `{color.accent.primary}` is the value of
+    /// another color, and `{color.accent.primary}80` half of it; `{dimension.space.sm}` that
+    /// of another size.
     fn parse(json: &str) -> Result<Self, String> {
         let root: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
         let mut values = Self::default();
@@ -49,16 +66,31 @@ impl Values {
         };
         let value = value.as_str().ok_or(format!("{path}: not a string"))?;
         let unknown = || format!("{path}: {value:?}");
-        if let Some(hex) = value.strip_prefix('#') {
+        let other = value.strip_prefix("{color.");
+        if let Some((name, opacity)) = other.and_then(|rest| rest.split_once('}')) {
+            let opacity = match opacity {
+                "" => None,
+                hex => Some(u8::from_str_radix(hex, 16).map_err(|_| unknown())?),
+            };
+            let like = Color::Like(name.to_owned(), opacity);
+            self.colors.insert(path.to_owned(), like);
+        } else if let Some(hex) = value.strip_prefix('#') {
             let rgb = u32::from_str_radix(hex, 16).map_err(|_| unknown())?;
             let color = match hex.len() {
                 6 => rgb << 8 | 0xff,
                 8 => rgb,
                 _ => return Err(unknown()),
             };
-            self.colors.insert(path.to_owned(), color);
+            self.colors.insert(path.to_owned(), Color::Is(color));
         } else {
-            let size = value.strip_suffix("px").and_then(|px| px.parse().ok());
+            let other = value.strip_prefix("{dimension.");
+            let size = match other.and_then(|rest| rest.strip_suffix('}')) {
+                Some(other) => Some(Length::Like(other.to_owned())),
+                None => value
+                    .strip_suffix("px")
+                    .and_then(|px| px.parse().ok())
+                    .map(Length::Is),
+            };
             self.sizes
                 .insert(path.to_owned(), size.ok_or_else(unknown)?);
         }
@@ -99,8 +131,16 @@ impl Tokens {
 
     /// The color called `name`, if there is one.
     pub fn find_color(&self, name: &str) -> Option<u32> {
-        let own = self.own_colors.get(name);
-        own.or_else(|| NIGHT.colors.get(name)).copied()
+        if let Some(color) = self.own_colors.get(name) {
+            return Some(*color);
+        }
+        match NIGHT.colors.get(name)? {
+            Color::Is(color) => Some(*color),
+            Color::Like(other, None) => self.find_color(other),
+            Color::Like(other, Some(opacity)) => {
+                Some(self.find_color(other)? & 0xffff_ff00 | u32::from(*opacity))
+            }
+        }
     }
 
     /// The size called `name`, if there is one.
@@ -113,11 +153,11 @@ impl Tokens {
             Some(step) => NIGHT.sizes.get(&format!("spaceCompact.{step}")),
             None => NIGHT.sizes.get(name),
         }?;
-        Some(if name.starts_with("text.") {
-            size * self.text_scale
-        } else {
-            *size
-        })
+        match size {
+            Length::Is(size) if name.starts_with("text.") => Some(size * self.text_scale),
+            Length::Is(size) => Some(*size),
+            Length::Like(other) => self.find_size(other),
+        }
     }
 
     /// The color called `name`, as `0xRRGGBBAA`.

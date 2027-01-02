@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use tgrs_client::{LoginDetails, SendAs};
 use tgrs_core::model::{
     BlockedSender, ChatCommand, ChatSearchFilter, GlobalSearchHit, InlineQueryResponse,
-    LinkPreviewOptions, Media, MessageEntry, MessageTopicRef, NotificationOption,
+    LinkPreviewOptions, Media, MediaCounts, MessageEntry, MessageTopicRef, NotificationOption,
     NotificationSettings, NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings,
     ProfileChange, ProfileField, ReportStep, SessionEntry, SharedMediaFilter, SignInAlert,
     StickerEntry, StickerSetEntry, StorageUsage, TdMessageSender, TextQuote, TransferPurpose,
@@ -23,8 +23,6 @@ pub enum AuthPrompt {
     QrCode {
         /// `tg://login?token=...` link.
         link: String,
-        /// Crisp PNG bytes of the QR code.
-        qr_png: Vec<u8>,
     },
     /// Verification code sent by Telegram.
     Code,
@@ -45,10 +43,9 @@ impl std::fmt::Debug for AuthPrompt {
         match self {
             Self::Connecting => f.write_str("Connecting"),
             Self::Login => f.write_str("Login"),
-            Self::QrCode { qr_png, .. } => f
+            Self::QrCode { .. } => f
                 .debug_struct("QrCode")
                 .field("link", &"<redacted>")
-                .field("qr_png_bytes", &qr_png.len())
                 .finish(),
             Self::Code => f.write_str("Code"),
             Self::EmailAddress => f.write_str("EmailAddress"),
@@ -87,6 +84,15 @@ impl std::fmt::Debug for AuthAnswer {
     }
 }
 
+/// A file that tgrs reads its settings from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnFile {
+    /// `config.toml`.
+    Config,
+    /// `theme.toml`.
+    Theme,
+}
+
 /// What a frontend asks of the backend.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BackendCommand {
@@ -96,6 +102,14 @@ pub enum BackendCommand {
     OpenChat(i64),
     /// Load more chats of the main list, or of the archive (`true`).
     LoadMoreChats(bool),
+    /// Load the album that the last message of a chat is in, then
+    /// [`BackendEvent::AlbumLoaded`].
+    LoadAlbum {
+        /// The chat.
+        chat_id: i64,
+        /// That message.
+        message_id: i64,
+    },
     /// Load older history for the open chat.
     LoadMoreHistory,
     /// Load history newer than what's loaded, after a jump back.
@@ -241,20 +255,16 @@ pub enum BackendCommand {
         /// Pagination cursor (`0` for first page).
         from_message_id: i64,
     },
+    /// Count the shared media of a chat of each kind.
+    CountSharedMedia(i64),
     /// Save the media attached to a message to the downloads directory.
     SaveMedia(i64),
     /// Open an `http(s)://` URL via XDG Desktop Portal.
     OpenUrl(String),
+    /// Open the file with some of tgrs's settings, or the folder where it belongs.
+    OpenOwnFile(OwnFile),
     /// Download a preview/sticker file and notify the UI with its local path.
     EnsureFileDownloaded {
-        /// TDLib file id.
-        file_id: i32,
-        /// Existing local path if already downloaded.
-        path: String,
-    },
-    /// Download a GIF/animation, transcode MP4/WebM to cached animated WebP if needed,
-    /// and notify the UI with the local path.
-    EnsureAnimationReady {
         /// TDLib file id.
         file_id: i32,
         /// Existing local path if already downloaded.
@@ -554,6 +564,10 @@ pub enum BackendCommand {
         /// Draft text.
         text: String,
     },
+    /// Replace the active theme sound pack (e.g. after `theme.toml` hot-reload).
+    SetThemeSounds(crate::theme::sounds::Sounds),
+    /// Play a custom theme sound event if configured and `theme-sounds` is enabled.
+    PlaySound(crate::theme::sounds::SoundEvent),
     /// Query an inline bot (`@gif cat`, `@pic sunset`).
     QueryInlineBot {
         /// Active chat id.
@@ -619,6 +633,8 @@ pub enum BackendEvent {
     AuthError(String),
     /// What the backend knows for the step it asks for next.
     AuthDetails(LoginDetails),
+    /// Somebody has to sign in, though Telegram isn't reached yet; what is known until then.
+    SignInNeeded(LoginDetails),
     /// Shared [`tgrs_client::store::Store`] changed; selectively refresh sidebar and/or timeline.
     StoreUpdated {
         /// Sidebar chat list changed.
@@ -656,6 +672,13 @@ pub enum BackendEvent {
         chat_id: i64,
         /// Why it couldn't be loaded.
         error: Option<String>,
+    },
+    /// The messages around the end of a chat, for the album there.
+    AlbumLoaded {
+        /// The chat.
+        chat_id: i64,
+        /// The messages.
+        messages: Vec<MessageEntry>,
     },
     /// Every profile edit was saved.
     ProfileSaved,
@@ -701,6 +724,13 @@ pub enum BackendEvent {
         /// True if appending a pagination page.
         append: bool,
     },
+    /// How many shared media of each kind a chat has.
+    SharedMediaCounted {
+        /// Chat id.
+        chat_id: i64,
+        /// Those that could be counted.
+        counts: MediaCounts,
+    },
     /// Sticker sets loaded.
     StickerSetsLoaded(Vec<StickerSetEntry>),
     /// Single sticker set loaded.
@@ -722,8 +752,7 @@ pub enum BackendEvent {
         /// Local filesystem path.
         path: PathBuf,
     },
-    /// A file asked for by [`BackendCommand::EnsureFileDownloaded`] or
-    /// [`BackendCommand::EnsureAnimationReady`] can't be had.
+    /// A file asked for by [`BackendCommand::EnsureFileDownloaded`] can't be had.
     FileFailed {
         /// TDLib file id.
         file_id: i32,

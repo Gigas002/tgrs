@@ -1,4 +1,5 @@
 use ratatui::{Terminal, backend::TestBackend};
+use tgrs_app::qr::{Qr, Style};
 
 use super::*;
 use crate::{app::action::Action, ui::tests::buffer_lines};
@@ -62,6 +63,41 @@ fn a_long_list_scrolls_to_the_highlight() {
     assert!(screen.contains("▸ row 29"), "{screen}");
     assert!(screen.contains("stays"), "{screen}");
     assert_eq!(at.entries.last(), Some(&Some(29)));
+}
+
+#[test]
+fn a_qr_code_is_drawn_as_it_is() {
+    let code = Qr::new("https://t.me/alice", Style::default())
+        .unwrap()
+        .lines();
+    let vm = PopupVm {
+        code: code.clone(),
+        ..PopupVm::default()
+    };
+    let mut terminal = Terminal::new(TestBackend::new(60, 30)).unwrap();
+    terminal
+        .draw(|frame| {
+            let input = TextInput::default();
+            draw(frame, frame.area(), &Theme::default(), &vm, 0, &input);
+        })
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let screen = buffer_lines(buffer);
+    // The empty rows and columns around it as well
+    let top = screen
+        .iter()
+        .position(|line| line.contains(&code[2]))
+        .unwrap()
+        - 2;
+    let left = screen[top + 2].find(&code[2]).unwrap();
+    let left = screen[top + 2][..left].chars().count();
+    for (y, line) in code.iter().enumerate() {
+        for (x, block) in line.chars().enumerate() {
+            let cell = &buffer[((left + x) as u16, (top + y) as u16)];
+            assert_eq!(cell.symbol(), block.to_string(), "{x} {y}");
+            assert_eq!((cell.fg, cell.bg), (Color::Black, Color::White), "{x} {y}");
+        }
+    }
 }
 
 #[test]

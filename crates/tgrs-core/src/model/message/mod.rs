@@ -250,7 +250,7 @@ impl TextSpan {
 pub type TextLine = Vec<TextSpan>;
 
 /// What kind of file a [`Media`] attachment is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum MediaKind {
     /// A photo.
     Photo,
@@ -267,6 +267,7 @@ pub enum MediaKind {
     /// A sticker.
     Sticker,
     /// Any other file.
+    #[default]
     Document,
 }
 
@@ -326,7 +327,7 @@ impl MediaFile {
 }
 
 /// The file attached to a message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Media {
     /// What kind of file it is.
     pub kind: MediaKind,
@@ -350,12 +351,80 @@ pub struct Media {
     /// A smaller version of [`Self::preview`] for showing in the chat, when
     /// Telegram has one (photos come in several sizes).
     pub thumbnail: Option<MediaFile>,
+    /// What there is to hear, if it tells.
+    pub sound: Option<Box<Sound>>,
+}
+
+/// What is known of a song or a voice message.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Sound {
+    /// What a song calls itself: `Performer – Title`, or what there is of it; may be empty.
+    pub title: String,
+    /// How loud a voice message is from its beginning to its end, each from 0 to 31; may be
+    /// empty.
+    pub waveform: Vec<u8>,
+}
+
+impl Sound {
+    /// A song of a `performer`, either may be empty.
+    pub fn song(performer: &str, title: &str) -> Self {
+        let title = match (performer.is_empty(), title.is_empty()) {
+            (false, false) => format!("{performer} – {title}"),
+            (true, _) => title.to_owned(),
+            (_, true) => performer.to_owned(),
+        };
+        Self {
+            title,
+            ..Self::default()
+        }
+    }
+
+    /// A voice message with a waveform as Telegram sends it: 5 bits each, the lowest first.
+    pub fn voice(waveform: &[u8]) -> Self {
+        let byte = |at: usize| u16::from(waveform.get(at).copied().unwrap_or(0));
+        let values = (0..waveform.len() * 8 / 5).map(|at| {
+            let bit = at * 5;
+            let bytes = byte(bit / 8) | byte(bit / 8 + 1) << 8;
+            (bytes >> (bit % 8) & 31) as u8
+        });
+        Self {
+            waveform: values.collect(),
+            ..Self::default()
+        }
+    }
+
+    /// It, unless nothing is known.
+    pub fn known(self) -> Option<Box<Self>> {
+        (self != Self::default()).then(|| Box::new(self))
+    }
 }
 
 impl Media {
+    /// How loud a voice message is, see [`Sound::waveform`]; empty if it isn't known.
+    pub fn waveform(&self) -> &[u8] {
+        self.sound.as_ref().map_or(&[], |sound| &sound.waveform)
+    }
+
+    /// What a song calls itself; empty for anything else.
+    pub fn title(&self) -> &str {
+        self.sound.as_ref().map_or("", |sound| &sound.title)
+    }
+
     /// The image to show in the chat: the thumbnail, else the preview.
     pub fn inline_preview(&self) -> Option<&MediaFile> {
         self.thumbnail.as_ref().or(self.preview.as_ref())
+    }
+
+    /// Whether its file is one that moves by itself in the chat: a GIF, or a sticker that is
+    /// animated or a video.
+    pub fn moves(&self) -> bool {
+        match self.kind {
+            MediaKind::Animation => true,
+            MediaKind::Sticker => ["application/x-tgsticker", "video/webm"]
+                .iter()
+                .any(|moving| self.mime_type.eq_ignore_ascii_case(moving)),
+            _ => false,
+        }
     }
 
     /// A file name to save the media under: the original name, else one
@@ -368,6 +437,7 @@ impl Media {
             return name;
         }
         let stem = match self.kind {
+            _ if !self.title().is_empty() => self.title(),
             MediaKind::Photo => "photo",
             MediaKind::Video => "video",
             MediaKind::Animation => "animation",
@@ -389,6 +459,15 @@ impl Media {
         }
     }
 
+    /// What it is called: a song's title, a file's name, or what kind of media it is.
+    pub fn name(&self) -> &str {
+        match self.kind {
+            _ if !self.title().is_empty() => self.title(),
+            MediaKind::Audio | MediaKind::Document if !self.file_name.is_empty() => &self.file_name,
+            kind => kind.label(),
+        }
+    }
+
     /// One-line description for the chat, e.g. `🎥 Video (0:12)`.
     pub fn summary(&self) -> String {
         let icon = match self.kind {
@@ -401,13 +480,7 @@ impl Media {
             MediaKind::Sticker => "🎨",
             MediaKind::Document => "📄",
         };
-        let name = match self.kind {
-            MediaKind::Audio | MediaKind::Document if !self.file_name.is_empty() => {
-                self.file_name.as_str()
-            }
-            kind => kind.label(),
-        };
-        let mut summary = format!("{icon} {name}");
+        let mut summary = format!("{icon} {}", self.name());
         if self.duration_secs > 0 {
             summary.push_str(&format!(" ({})", format_duration(self.duration_secs)));
         } else if self.kind == MediaKind::Document && self.file.size > 0 {
@@ -543,7 +616,24 @@ impl SharedMediaFilter {
             Self::Gifs => t!("message-gifs"),
         }
     }
+
+    /// Whether `message` is one of these.
+    pub fn takes(self, message: &MessageEntry) -> bool {
+        let kind = match self {
+            Self::Links => return !message.links().is_empty(),
+            Self::Photos => MediaKind::Photo,
+            Self::Videos => MediaKind::Video,
+            Self::Files => MediaKind::Document,
+            Self::Music => MediaKind::Audio,
+            Self::Voice => MediaKind::Voice,
+            Self::Gifs => MediaKind::Animation,
+        };
+        message.media().is_some_and(|media| media.kind == kind)
+    }
 }
+
+/// How many messages of each kind a chat has.
+pub type MediaCounts = Vec<(SharedMediaFilter, i32)>;
 
 /// `text` without line breaks and other runs of spaces, cut to `max_chars`.
 pub fn one_line(text: &str, max_chars: usize) -> String {
@@ -748,6 +838,8 @@ pub struct MessageEntry {
     timestamp: i32,
     is_edited: bool,
     is_pinned: bool,
+    /// A voice or round video message that nobody it was sent to has played.
+    is_unheard: bool,
     reactions: Vec<Reaction>,
     /// False for protected content, which can't be forwarded or saved.
     can_be_forwarded: bool,
@@ -775,6 +867,7 @@ impl MessageEntry {
             timestamp,
             is_edited: false,
             is_pinned: false,
+            is_unheard: false,
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
@@ -810,6 +903,7 @@ impl MessageEntry {
             timestamp,
             is_edited: false,
             is_pinned: false,
+            is_unheard: false,
             reactions: Vec::new(),
             can_be_forwarded: true,
             expires_at: None,
@@ -958,6 +1052,11 @@ impl MessageEntry {
     /// Whether it is pinned.
     pub fn is_pinned(&self) -> bool {
         self.is_pinned
+    }
+
+    /// Whether it is a voice or round video message that nobody it was sent to has played.
+    pub fn is_unheard(&self) -> bool {
+        self.is_unheard
     }
 
     /// Its reactions.
@@ -1119,6 +1218,7 @@ impl MessageEntry {
             timestamp,
             is_edited,
             is_pinned,
+            is_unheard: false,
             reactions,
             can_be_forwarded,
             expires_at: None,
@@ -1141,6 +1241,20 @@ impl MessageEntry {
     /// Marks it pinned or not.
     pub fn set_is_pinned(&mut self, is_pinned: bool) {
         self.is_pinned = is_pinned;
+    }
+
+    /// Marks a voice or round video message as one that nobody it was sent to has played, or not.
+    /// Other messages stay as they are.
+    pub fn with_unheard(mut self, is_unheard: bool) -> Self {
+        let kind = self.media().map(|media| media.kind);
+        let is_heard = matches!(kind, Some(MediaKind::Voice | MediaKind::VideoNote));
+        self.is_unheard = is_unheard && is_heard;
+        self
+    }
+
+    /// Someone it was sent to has played it. Says whether that wasn't known.
+    pub fn hear(&mut self) -> bool {
+        std::mem::take(&mut self.is_unheard)
     }
 
     /// Replaces the message's reactions.

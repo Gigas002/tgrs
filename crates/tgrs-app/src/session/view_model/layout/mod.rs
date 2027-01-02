@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::{
     session::{Overlay, Session, Status},
-    theme::panels::{InfoMode, Panel, Panels, Side, StatusStyle},
+    theme::panels::{InfoMode, Panel, Panels, Side, StatusPlace, StatusStyle},
 };
 
 #[cfg(test)]
@@ -61,6 +61,17 @@ impl PanelLayout {
     pub fn reset_widths(&mut self) {
         self.widths.clear();
     }
+}
+
+/// Where a floating notice is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToastAt {
+    /// Over the last messages of the open chat, for it must not cover what is written.
+    Messages,
+    /// At the bottom of the window: no messages are in view.
+    Window,
+    /// In the middle of the window, over everything.
+    Middle,
 }
 
 impl Session {
@@ -120,6 +131,7 @@ impl Session {
         let topics = self.sidebar.forum_chat_id.is_some();
         let info_in_side = match (&self.overlay, panels.info_mode) {
             (Overlay::None, _) => false,
+            _ if self.main_menu_slides() => false,
             (_, InfoMode::Panel) => true,
             (Overlay::Profile { .. }, InfoMode::Modal) => true,
             (_, InfoMode::Modal) => false,
@@ -136,10 +148,11 @@ impl Session {
     }
 
     /// Whether the active overlay should render in a centered dimmed modal layer rather than
-    /// in the [`Panel::Info`] side column.
+    /// in the [`Panel::Info`] side column, which there is none of until somebody is signed in.
     pub fn modal_overlay(&self, panels: &Panels) -> bool {
-        panels.info_mode == InfoMode::Modal
+        (panels.info_mode == InfoMode::Modal || !self.auth.is_ready())
             && !matches!(self.overlay, Overlay::None | Overlay::Profile { .. })
+            && !self.main_menu_slides()
     }
 
     /// The status bar's line (only when `[panels.status] style = "bar"`); of a hidden status
@@ -152,12 +165,25 @@ impl Session {
         self.status.as_ref().filter(|s| visible || s.is_error)
     }
 
-    /// The floating toast notice (only when `[panels.status] style = "toast"`).
-    pub fn status_toast(&self, panels: &Panels) -> Option<&Status> {
+    /// The floating notice (only when `[panels.status] style = "toast"`), and where it is in a
+    /// window that wide.
+    pub fn status_toast(&self, panels: &Panels, window_width: f32) -> Option<(ToastAt, &Status)> {
         if panels.status_style != StatusStyle::Toast {
             return None;
         }
         let visible = panels.get(Panel::Status).visible;
-        self.status.as_ref().filter(|s| visible || s.is_error)
+        let status = self.status.as_ref().filter(|s| visible || s.is_error)?;
+        let messages_shown = self.auth.is_ready()
+            && self.open_chat_id() != 0
+            && self.show_chat_pane(window_width)
+            && !self.modal_overlay(panels);
+        let at = if panels.status_place == StatusPlace::Middle {
+            ToastAt::Middle
+        } else if messages_shown {
+            ToastAt::Messages
+        } else {
+            ToastAt::Window
+        };
+        Some((at, status))
     }
 }

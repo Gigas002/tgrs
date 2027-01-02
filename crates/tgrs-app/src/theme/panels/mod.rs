@@ -1,5 +1,7 @@
 //! `[panels]`: where each panel is, how big, and the buttons on it.
 
+use std::time::Duration;
+
 use super::{
     buttons::{Button, Buttons},
     reader::Reader,
@@ -25,6 +27,15 @@ pub enum Side {
 const BESIDE: &[(&str, Side)] = &[("left", Side::Left), ("right", Side::Right)];
 /// The sides of a panel as wide as the chat.
 const ACROSS: &[(&str, Side)] = &[("top", Side::Top), ("bottom", Side::Bottom)];
+/// Any edge of the window (used by [`Panel::Chats`], which can be vertical or horizontal).
+const ANY_SIDE: &[(&str, Side)] = &[
+    ("left", Side::Left),
+    ("right", Side::Right),
+    ("top", Side::Top),
+    ("bottom", Side::Bottom),
+];
+/// Minimum, default, and maximum height of a horizontal [`Panel::Chats`] strip.
+const CHATS_ACROSS_SIZES: [f32; 3] = [48.0, 76.0, 400.0];
 
 macro_rules! panels {
     ($($(#[$doc:meta])* $panel:ident = $name:literal, $side:ident, $sizes:expr;)*) => {
@@ -99,6 +110,15 @@ pub enum StatusStyle {
     Toast,
 }
 
+/// Where a floating notice is (`[panels.status] place`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusPlace {
+    /// Over the last messages, or at the bottom of the window.
+    Bottom,
+    /// In the middle of the window.
+    Middle,
+}
+
 /// How overlays (Settings, Main Menu, Pickers, Search) are presented (`[panels.info] mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InfoMode {
@@ -108,9 +128,41 @@ pub enum InfoMode {
     Modal,
 }
 
+/// The lines of Settings and of what else is chosen from (`[panels.info] rows`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InfoRows {
+    /// What each does is explained under it.
+    Explained,
+    /// Each is one line, with what is set at its right, as in Telegram Desktop.
+    Plain,
+}
+
+/// How a profile is shown (`[panels.info] profile`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InfoProfile {
+    /// Its fields, and under them one kind of its media.
+    #[default]
+    Fields,
+    /// A cover with what there is to do, its fields, how many media of each kind there are and
+    /// the members, as in Telegram Desktop; a kind of media is a page of its own.
+    Sections,
+}
+
 const STATUS_STYLES: &[(&str, StatusStyle)] =
     &[("bar", StatusStyle::Bar), ("toast", StatusStyle::Toast)];
+const STATUS_PLACES: &[(&str, StatusPlace)] = &[
+    ("bottom", StatusPlace::Bottom),
+    ("middle", StatusPlace::Middle),
+];
 const INFO_MODES: &[(&str, InfoMode)] = &[("panel", InfoMode::Panel), ("modal", InfoMode::Modal)];
+const INFO_ROWS: &[(&str, InfoRows)] = &[
+    ("explained", InfoRows::Explained),
+    ("plain", InfoRows::Plain),
+];
+const INFO_PROFILES: &[(&str, InfoProfile)] = &[
+    ("fields", InfoProfile::Fields),
+    ("sections", InfoProfile::Sections),
+];
 
 /// The place of every panel.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,8 +170,18 @@ pub struct Panels {
     places: Vec<Place>,
     /// How status notices are shown (`[panels.status] style`).
     pub status_style: StatusStyle,
+    /// Where a floating one is (`[panels.status] place`).
+    pub status_place: StatusPlace,
+    /// For how long each of them is (`[panels.status] seconds`).
+    pub status_time: Duration,
     /// How non-profile overlays are shown (`[panels.info] mode`).
     pub info_mode: InfoMode,
+    /// The lines in them (`[panels.info] rows`).
+    pub info_rows: InfoRows,
+    /// How profiles are shown (`[panels.info] profile`).
+    pub info_profile: InfoProfile,
+    /// Profiles tell the ID Telegram knows them by (`[panels.info] ids`).
+    pub info_ids: bool,
     /// Keep a compact avatar-only chat strip beside forum topics (`[panels.chats] topics_avatar_strip`).
     pub topics_avatar_strip: bool,
 }
@@ -163,7 +225,12 @@ impl Panels {
         Self {
             places: Panel::ALL.iter().enumerate().map(place).collect(),
             status_style: StatusStyle::Toast,
+            status_place: StatusPlace::Bottom,
+            status_time: Duration::from_secs(5),
             info_mode: InfoMode::Modal,
+            info_rows: InfoRows::Explained,
+            info_profile: InfoProfile::Fields,
+            info_ids: true,
             topics_avatar_strip: true,
         }
     }
@@ -211,10 +278,33 @@ impl Panels {
                         .choice(&entry, value, STATUS_STYLES)
                         .unwrap_or(self.status_style);
                 }
+                (Panel::Status, "place") => {
+                    self.status_place = reader
+                        .choice(&entry, value, STATUS_PLACES)
+                        .unwrap_or(self.status_place);
+                }
+                (Panel::Status, "seconds") => {
+                    if let Some(seconds) = reader.number(&entry, value, 0.5, 60.0) {
+                        self.status_time = Duration::from_secs_f32(seconds);
+                    }
+                }
                 (Panel::Info, "mode") => {
                     self.info_mode = reader
                         .choice(&entry, value, INFO_MODES)
                         .unwrap_or(self.info_mode);
+                }
+                (Panel::Info, "rows") => {
+                    self.info_rows = reader
+                        .choice(&entry, value, INFO_ROWS)
+                        .unwrap_or(self.info_rows);
+                }
+                (Panel::Info, "profile") => {
+                    self.info_profile = reader
+                        .choice(&entry, value, INFO_PROFILES)
+                        .unwrap_or(self.info_profile);
+                }
+                (Panel::Info, "ids") => {
+                    self.info_ids = reader.flag(&entry, value).unwrap_or(self.info_ids);
                 }
                 (Panel::Chats, "topics_avatar_strip") => {
                     self.topics_avatar_strip = reader
@@ -232,9 +322,30 @@ impl Panels {
 
 impl Place {
     fn read(&mut self, reader: &mut Reader, panel: Panel, fields: &toml::Table, all: &Buttons) {
+        // Read `side` first so `size` bounds and horizontal default height match the chosen axis.
+        if let Some(value) = fields.get("side") {
+            let entry = format!("[panels.{}] side", panel.name());
+            let sides = match panel {
+                Panel::Chats => ANY_SIDE,
+                _ => match panel.side() {
+                    Side::Left | Side::Right => BESIDE,
+                    Side::Top | Side::Bottom => ACROSS,
+                },
+            };
+            let before = self.side;
+            self.side = reader.choice(&entry, value, sides).unwrap_or(self.side);
+            if panel == Panel::Chats
+                && matches!(before, Side::Left | Side::Right)
+                && matches!(self.side, Side::Top | Side::Bottom)
+                && !fields.contains_key("size")
+            {
+                self.size = CHATS_ACROSS_SIZES[1];
+            }
+        }
         for (name, value) in fields {
             let entry = format!("[panels.{}] {name}", panel.name());
             match name.as_str() {
+                "side" => continue,
                 // It is there only while something was opened in it
                 "visible" if panel == Panel::Info => {
                     reader.skip(&entry, "does nothing: it is hidden until it is needed");
@@ -245,15 +356,11 @@ impl Place {
                 "visible" => {
                     self.visible = reader.flag(&entry, value).unwrap_or(self.visible);
                 }
-                "side" => {
-                    let sides = match panel.side() {
-                        Side::Left | Side::Right => BESIDE,
-                        Side::Top | Side::Bottom => ACROSS,
-                    };
-                    self.side = reader.choice(&entry, value, sides).unwrap_or(self.side);
-                }
                 "size" => {
-                    let [min, _, max] = panel.sizes();
+                    let [min, _, max] = match (panel, self.side) {
+                        (Panel::Chats, Side::Top | Side::Bottom) => CHATS_ACROSS_SIZES,
+                        _ => panel.sizes(),
+                    };
                     self.size = reader.number(&entry, value, min, max).unwrap_or(self.size);
                 }
                 "order" => match value.as_integer().and_then(|n| i32::try_from(n).ok()) {

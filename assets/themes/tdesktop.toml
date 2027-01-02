@@ -1,0 +1,453 @@
+# Telegram Desktop's look, which `base = "tdesktop"` of theme.toml lays under the user's
+# own entries. It holds nothing but entries any theme.toml can have; see examples/theme.toml.
+
+[colors]
+"accent.buttonHover" = "#3476ab"      # activeButtonBgOver
+"answerButton.bg" = "#242f3d"          # botKbBg
+"answerButton.hoverBg" = "#2d3a49"     # botKbDownBg
+"answerButton.text" = "#e9e9e9"        # botKbColor
+"avatar.1" = "#ff845e"                # historyPeer1UserpicBg
+"avatar.2" = "#9ad164"                # historyPeer2UserpicBg
+"avatar.3" = "#e5ca77"                # historyPeer3UserpicBg
+"avatar.4" = "#5caffa"                # historyPeer4UserpicBg
+"avatar.5" = "#b694f9"                # historyPeer5UserpicBg
+"avatar.6" = "#ff8aac"                # historyPeer6UserpicBg
+"avatar.7" = "#5bcbe3"                # historyPeer7UserpicBg
+"avatar.8" = "#febb5b"                # historyPeer8UserpicBg
+"avatar.archive" = "#3e546a"          # historyPeerArchiveUserpicBg
+"avatarEnd.1" = "#d45246"             # historyPeer1UserpicBg2
+"avatarEnd.2" = "#46ba43"             # historyPeer2UserpicBg2
+"avatarEnd.3" = "#e5ca77"             # historyPeer3UserpicBg2
+"avatarEnd.4" = "#408acf"             # historyPeer4UserpicBg2
+"avatarEnd.5" = "#6c61df"             # historyPeer5UserpicBg2
+"avatarEnd.6" = "#d95574"             # historyPeer6UserpicBg2
+"avatarEnd.7" = "#359ad4"             # historyPeer7UserpicBg2
+"avatarEnd.8" = "#f68136"             # historyPeer8UserpicBg2
+"botButton.bg" = "#213040d5"           # msgServiceBg
+"botButton.hoverBg" = "#28394bd8"      # msgBotKbOverBgAdd on it
+"botButton.text" = "#ffffff"           # msgServiceFg
+"chatList.activeDate" = "#ffffff"     # dialogsDateFgActive
+"chatList.activeDraft" = "#a9caf0"    # dialogsDraftFgActive
+"chatList.activeName" = "#ffffff"     # dialogsNameFgActive
+"chatList.activeOnline" = "#ffffff"   # dialogsOnlineBadgeFgActive
+"chatList.activePin" = "#7aa3ca"      # dialogsUnreadBgMutedActive
+"chatList.activeRing" = "#2b5278"     # dialogsBgActive
+"chatList.activeSent" = "#ffffff"     # dialogsSentIconFgActive
+"chatList.activeText" = "#ffffff"     # dialogsTextFgActive
+"chatList.activeUnreadMuted" = "#7aa3ca" # dialogsUnreadBgMutedActive
+"chatList.author" = "#73b9f5"         # dialogsTextFgService
+"chatList.pin" = "#3e546a"            # dialogsUnreadBgMuted
+"chatList.sent" = "#72bcfd"           # dialogsSentIconFg
+"check.on" = "#5598db"                # boxTextFgGood
+"composer.send" = "#5288c1"           # historySendIconFg
+"cornerButton.border" = "#00000000"
+"cornerButton.hoverBg" = "#243446"    # historyToDownBgOver
+"cornerButton.icon" = "#adb4ba"       # historyToDownFg
+"dialog.buttonHover" = "#1d2a39"      # lightButtonBgOver
+"dialog.check" = "#4f6276"            # checkboxFg
+"dialog.dangerHover" = "#592a2a64"    # attentionButtonBgOver
+"drawer.border" = "#00000000"
+"field.cellActive" = "#6ab3f3"        # windowActiveTextFg
+"field.cellLine" = "#24303d"          # windowBgRipple
+"field.error" = "#ef5959"             # activeLineFgError
+"field.lineActive" = "#6396cb"        # activeLineFg
+"file.inBg" = "#3f96d0"               # msgFileInBg
+"file.inPress" = "#6ab2f2"            # msgFileThumbLinkInFg
+"file.inWave" = "#3a4d61"             # msgWaveformInInactive
+"file.outBg" = "#4c9ce2"              # msgFileOutBg
+"file.outPress" = "#6c9ecf"           # msgFileThumbLinkOutFg
+"file.outWave" = "#4b7fb3"            # msgWaveformOutInactive
+"folder.activeBg" = "#25303e"         # sideBarBgActive
+"folder.activeIcon" = "#5eb5f7"       # sideBarIconFgActive
+"folder.badge" = "#5eb5f7"            # sideBarBadgeBg
+"folder.badgeActive" = "#5eb5f7"      # sideBarBadgeBgActive
+"folder.badgeMuted" = "#768c9e"       # sideBarBadgeBgMuted
+"folder.button" = "#768c9e"           # sideBarIconFg
+"folder.hoverBg" = "#00000000"        # SideBarButton is a RippleButton
+"iconButton.activeBg" = "#00000000"
+"iconButton.hoverIcon" = "#dcdcdc"    # menuIconFgOver
+"menu.icon" = "#e9e8e8"               # menuIconColor
+"message.codeBg" = "#00000000"         # none
+"message.inCode" = "#5a8cb7"          # msgInMonoFg
+"message.inFrom" = "#71bafa"          # msgInServiceFg
+"message.inLink" = "#70baf5"          # historyLinkInFg
+"message.outCode" = "#aed1f3"         # msgOutMonoFg
+"message.outFrom" = "#90caff"         # msgOutServiceFg
+"message.outLink" = "#83caff"         # historyLinkOutFg
+"message.selectionOverlay" = "#3585d44c" # msgSelectOverlay
+"message.sent" = "#6bbfff"            # historyOutIconFg
+"option.divider" = "#232e3c"          # boxDividerBg
+"option.hint" = "#708499"             # windowSubTextFg
+"option.icon" = "#e9e8e8"             # menuIconColor
+"option.off" = "#6c7883"              # menuIconFg
+"option.on" = "#5288c1"               # windowBgActive
+"option.text" = "#e9e8e8"             # windowBoldFg
+"option.value" = "#6ab3f3"            # windowActiveTextFg
+"pinned.bar" = "#429bdb"              # msgInReplyBarColor
+"pinned.bg" = "#1b2734"               # historyPinnedBg
+"profile.button" = "#17212bd6"        # boxBg, 84 %
+"profile.cover" = "#232e3c"           # boxDividerBg
+"qr.code" = "#000000"                 # Ui::PrepareQr (intro_qr.cpp)
+"qr.mark" = "#40a7e3"                 # QrActiveColor (intro_qr.cpp)
+"quote.text" = "#f5f5f5"              # historyTextInFg
+"reaction.chosenText" = "#ffffff"     # historyFileInIconFg
+"reaction.inBg" = "#3f96d01f"         # msgFileInBg, 12 %
+"reaction.inChosen" = "#3f96d0"       # msgFileInBg
+"reaction.inText" = "#71bafa"         # msgInServiceFg
+"reaction.outBg" = "#4c9ce22e"        # msgFileOutBg, 18 %
+"reaction.outChosen" = "#4c9ce2"      # msgFileOutBg
+"reaction.outText" = "#90caff"        # msgOutServiceFg
+"reactionStrip.bg" = "#17212b"        # emojiPanBg
+"reactionStrip.more" = "#708499"      # windowSubTextFg
+"reactionStrip.moreBg" = "#24303d"    # windowBgRipple
+"ripple.activeChat" = "#315a80"       # dialogsRippleBgActive
+"ripple.answerButton" = "#2d3a49"     # botKbDownBg
+"ripple.botButton" = "#92c0e50b"      # msgBotKbRippleBg
+"ripple.button" = "#3b7cb1"           # activeButtonBgRipple
+"ripple.chat" = "#25313d"             # dialogsRippleBg
+"ripple.cornerButton" = "#2b3c4f"     # historyToDownBgRipple
+"ripple.danger" = "#68323264"         # attentionButtonBgRipple
+"ripple.dialog" = "#223143"           # lightButtonBgRipple
+"ripple.folder" = "#1e2733"           # sideBarBgRipple
+"ripple.menu" = "#1f2934"             # menuBgRipple
+"ripple.plain" = "#24303d"            # windowBgRipple
+"service.text" = "#ffffff"            # msgServiceFg
+"signIn.error" = "#72879b"            # introError (intro.style): its color is that of the text
+"signIn.text" = "#72879b"             # introDescriptionFg
+"signIn.title" = "#eeeeee"            # introTitleFg
+"strip.button" = "#737e87"            # historyReplyCancelFg
+"strip.icon" = "#5288c1"              # historyReplyIconFg
+"strip.text" = "#f5f5f5"              # historyComposeAreaFg
+"surface.activeHover" = "#2b5278"     # dialogsBgActive
+"surface.border" = "#04080e56"        # shadowFg
+"surface.dim" = "#0000007f"           # layerBg
+"text.caret" = "#f5f5f5"              # windowFg, as what is typed
+"text.placeholder" = "#6d7883"        # placeholderFg
+"toast.bg" = "#000000b2"              # toastBg
+"toast.border" = "#00000000"
+"toast.errorBg" = "#000000b2"         # they are all alike
+"toast.shadow" = "#00000000"
+"toast.text" = "#ffffff"              # toastFg
+"unreadBar.bg" = "#182433"            # historyUnreadBarBg
+"unreadBar.text" = "#ffffff"          # historyUnreadBarFg
+"windowTitle.bg" = "#242f3d"          # titleBgActive
+"windowTitle.closeBg" = "#e92539"     # titleButtonCloseBgActiveOver
+"windowTitle.closeIcon" = "#ffffff"   # titleButtonCloseFgActiveOver
+"windowTitle.hoverBg" = "#2c3847"     # titleButtonBgActiveOver
+"windowTitle.hoverIcon" = "#e0e0e0"   # titleButtonFgActiveOver
+"windowTitle.icon" = "#576673"        # titleButtonFgActive
+"windowTitle.inactiveBg" = "#1f2936"  # titleBg
+
+[sizes]
+"avatar.letters" = 0.394              # fsize of 33 (ui/empty_userpic.cpp)
+"avatar.onlineRight" = 0              # dialogsOnlineBadgeSkip
+"avatar.onlineSize" = 10              # dialogsOnlineBadgeSize
+"badge.minWidth" = 19                 # dialogsUnreadHeight
+"banner.gap" = 11                     # msgReplyPadding
+"banner.height" = 49                  # historyReplyHeight
+"banner.iconGap" = 18                 # historyReplySkip
+"banner.iconSize" = 24                # historyReplyIcon
+"banner.lineGap" = 1.75
+"banner.paddingLeft" = 11             # historyReplyIconPosition
+"banner.paddingRight" = 0
+"banner.paddingY" = 0
+"chatList.avatarSize" = 46            # defaultDialogRow (dialogs.style)
+"chatList.gap" = 12                   # its nameLeft
+"chatList.kindSize" = 17              # dialogsChatIcon
+"chatList.lineGap" = 4                # its nameTop and textTop
+"chatList.markGap" = 0                # they have it in their rooms
+"chatList.markSize" = 17              # dialogsSentIcon
+"chatList.pinSize" = 16               # dialogsPinnedIcon
+"chatList.readRoom" = 20              # dialogsReceivedIcon
+"chatList.sentRoom" = 15              # dialogsSentIcon
+"composer.buttonGap" = 0
+"composer.buttonPadding" = 10         # historyAttach, 44 wide
+"composer.iconSize" = 24              # historyAttach
+"composer.paddingX" = 2               # historySendRight
+"composer.paddingY" = 1               # historySendSize
+"composer.textPadding" = 0            # historyComposeField
+"cornerButton.after" = 480            # historyToDownShownAfter
+"cornerButton.countUp" = 15           # historyToDownPaddingTop, and the 5 around the circle
+"cornerButton.gap" = 24               # historyToDown and historyUnreadThingsSkip
+"cornerButton.iconSize" = 24
+"cornerButton.marginBottom" = 15      # historyToDownPosition
+"cornerButton.marginRight" = 17
+"cornerButton.size" = 42              # history_down_circle
+"drawer.height" = 0
+"drawer.radius" = 8                   # boxRadius
+"drawer.top" = 33                     # infoLayerTopMinimal: 1/24 of the window
+"drawer.width" = 392                  # boxWideWidth
+"edge.out" = 1                        # historyScroll (chat.style): bottomsh
+"folder.badgeHeight" = 17             # badgeHeight
+"folder.badgeRight" = 10              # defaultScrollArea
+"folder.badgeRing" = 2                # badgeStroke
+"folder.badgeRoom" = 23               # badgePosition
+"folder.badgeTop" = 7                 # badgePosition
+"folder.barWidth" = 0
+"folder.gap" = 0
+"folder.height" = 62                  # windowFiltersButton (window.style)
+"folder.iconHeight" = 34              # windowFiltersButton
+"folder.iconSize" = 30                # the 24 px of its picture
+"folder.listGap" = 10                 # windowFiltersMainMenu
+"folder.paddingX" = 0
+"folder.radius" = 0
+"folder.textGap" = 0
+"header.buttonGap" = 0
+"header.buttonPadding" = 9.5          # topBarSearch, 40 wide
+"header.iconSize" = 21                # topBarSearch
+"header.lineGap" = 3.75               # topBarArrowPadding
+"header.menuPadding" = 4.5            # topBarSkip
+"header.paddingLeft" = 17             # topBarArrowPadding
+"header.paddingRight" = 9             # topBarMenuToggle
+"iconButton.ripple" = 40              # rippleAreaSize of most of them
+"menu.entryRadius" = 0
+"menu.iconGap" = 15                   # menuWithIcons
+"menu.iconSize" = 24                  # its icons
+"menu.line" = 6                       # expandedMenuSeparator
+"menu.minWidth" = 156                 # defaultMenu (widgets.style)
+"menu.paddingX" = 0
+"menu.paddingY" = 5                   # popupMenuWithIcons
+"message.avatarGap" = 7               # msgPhotoSkip
+"message.farMargin" = 56              # msgMargin
+"message.gap" = 6                     # msgMargin
+"message.gapBelow" = 2                # msgMargin
+"message.groupGap" = 0                # msgMarginTopAttached
+"message.lineHeight" = 1.385          # normalFont: 18 for 13
+"message.listBottom" = 8              # historyPaddingBottom
+"message.margin" = 16                 # msgMargin
+"message.markGap" = 9                 # historySendStateSpace
+"message.markSize" = 18               # historySentIcon
+"message.nameHeight" = 1.385          # semiboldFont
+"message.partGap" = 0
+"message.readRoom" = 15               # two stand out more
+"message.sentRoom" = 15
+"message.timeDown" = 5                # msgDateDelta
+"message.timeHeight" = 1.385          # normalFont
+"message.timeRight" = 2               # msgDateDelta
+"pinned.barGap" = 7                   # msgReplyBarSkip
+"pinned.barHeight" = 36               # msgReplyBarSize
+"pinned.barWidth" = 2                 # msgReplyBarSize
+"pinned.gap" = 11                     # msgReplyPadding
+"pinned.lineGap" = 1.75
+"pinned.listSize" = 32                # historyPinnedShowAll
+"pinned.paddingLeft" = 11             # msgReplyBarPos
+"pinned.paddingRight" = 0
+"quote.barWidth" = 3                  # historyQuoteStyle
+"quote.lineGap" = 1.75
+"quote.margin" = 2                    # historyReplyTop
+"quote.paddingBottom" = 2.875
+"quote.paddingLeft" = 8               # historyReplyPadding
+"quote.paddingRight" = 6              # historyReplyPadding
+"quote.paddingTop" = 2.875            # historyReplyPadding, in a line of 18
+"quote.radius" = 5                    # historyQuoteStyle
+"quote.textSize" = 13                 # normalFont
+"radius.control" = 6                  # introNextButton (intro.style)
+"reaction.inset" = 3                  # reactionInlineInBubbleLeft
+"reaction.margin" = 5                 # mediaInBubbleSkip
+"search.buttonGap" = 7                # dialogsFilterPadding
+"search.buttonPadding" = 10           # dialogsMenuToggle
+"search.marginLeft" = 7               # dialogsFilterPadding
+"search.marginRight" = 11             # dialogsFilterSkip
+"search.paddingX" = 17                # dialogsFilter (dialogs.style)
+"search.paddingY" = 9.375             # 35 high
+"service.marginBottom" = 2            # msgServiceMargin
+"service.marginTop" = 10              # msgServiceMargin
+"service.paddingBottom" = 4.875
+"service.paddingTop" = 3.875          # msgServicePadding, in a line of 18
+"service.paddingX" = 12               # msgServicePadding
+"service.textSize" = 13               # msgServiceFont
+"splitter.width" = 0                  # its edge is dragged
+"strip.buttonPadding" = 12.5          # historyReplyCancel, 49 wide
+"strip.buttonSize" = 24               # historyReplyCancel
+"strip.paddingBottom" = 1             # msgReplyPadding
+"strip.textSize" = 13                 # msgServiceNameFont, normalFont
+"toast.paddingX" = 19
+"toast.paddingY" = 12.5
+"toast.radius" = 8                    # defaultToast (widgets.style)
+"unreadBar.marginBottom" = 1          # its border
+"unreadBar.marginTop" = 9             # historyUnreadBarMargin
+"unreadBar.paddingY" = 6.875          # historyUnreadBarHeight
+"unreadBar.textSize" = 13             # historyUnreadBarFont
+
+[fonts]
+family = "Open Sans"                  # its own copy of it
+size = 13                             # fsize (basic.style)
+
+[fonts.sender]
+size = 13                             # msgNameStyle (chat.style)
+
+[fonts.time]
+size = 13                             # normalFont
+
+[fonts.chat_preview]
+size = 13                             # dialogsTextFont
+
+[fonts.panel_subtitle]
+size = 13                             # normalFont
+
+[fonts.folder]
+size = 11                             # defaultSideBarButton (widgets.style)
+bold = true
+
+[fonts.badge]
+size = 12                             # dialogsUnreadFont
+
+[sign_in]
+layout = "page"
+cover = true
+start_at_once = true
+phone = "split"
+countries = "box"
+code = "cells"
+wide_buttons = true
+numbered_steps = true
+settings = true
+
+[forms]
+fields = "underlined"
+text_size = 16                        # introCountry (intro.style)
+reveal = false                        # Ui::PasswordInput
+
+[qr]
+mark = true
+size = 180                            # introQrMaxSize
+margin = 12                           # introQrBackgroundSkip
+radius = 8                            # introQrBackgroundRadius
+
+[icons]
+own = true
+line_width = 1.5                      # Resources/icons/menu
+attach = "attach_light"               # tgrs's own drawings in their manner
+check = "check_light"
+check_double = "check_double_light"
+down_light = "down_light"             # as wide as drawn
+emoji = "emoji_light"
+folder_all = "folder_all_filled"
+folder_archive = "folder_archive_filled"
+folder_channels = "folder_channels_filled"
+folder_groups = "folder_groups_filled"
+folder_personal = "folder_personal_filled"
+folder_unread = "folder_unread_filled"
+menu = "menu_light"
+more = "more_large"
+picked = "picked"                     # as wide as drawn
+pin = "pin_filled"
+search = "search_light"
+
+[chat]
+tail_shape = "curve"                  # historyBubbleTailInLeft
+group_window_secs = 900               # kAttachMessageToPreviousSecondsDelta
+dates = "long"                        # langDayOfMonthFull, FormatDialogsDate
+initials = "first_and_last"           # Ui::EmptyUserpic
+peer_colors = [1, 8, 5, 2, 7, 4, 6]   # Data::DecideColorIndex
+links = "plain"                       # kLinkUnderlineActive: only under the pointer
+link_row = false                      # there is none
+quotes = "colored"                    # Ui::Text::QuotePaintCache
+spoilers = "dust"                     # Ui::SpoilerAnimation
+time = "inline"                       # Message::skipBlockWidth
+fit_text = true                       # Message::resizeContentGetHeight
+sender_names = "groups"               # Message::displayFromName
+reactions = "pills"                   # history_view_reactions.cpp
+statuses = "small"                    # lng_status_online
+pinned = "parts"                      # Ui::MessageBar
+media = "edges"                       # Message::draw
+media_max_width = 430                 # maxMediaSize
+albums = "mosaic"                     # Ui::LayoutMediaGroup
+amounts = "long"                      # Ui::FormatDurationAndSizeText
+files = "circle"                      # Document::draw
+loading = "ring"                      # Ui::RadialAnimation
+previews = "blurred"                  # Images::Option::Blur
+bare = "floating"                     # Media::customInfoLayout
+picture_time = "pointed"              # Media::needInfoDisplay
+bot_buttons = "wide"                  # Message::draw, HistoryWidget::updateControlsGeometry
+corner_buttons = "icons"              # Ui::JumpDownButton
+beside = ["share", "reply", "react"] # Message::displayFastShare, displayFastReply, reactionButtonParameters
+selection = "bubbles"                 # Message::draw
+selection_bar = "filled"              # TopBarWidget::updateControlsGeometry
+
+[chat_list]
+kinds = true                          # Dialogs::Ui::ChatTypeIcon
+authors = true                        # HistoryItem::toPreview
+media = "pictures"
+snippet = 200
+archive = "row"                       # Data::Folder
+
+[menus]
+main = "drawer"                       # Window::MainMenu
+mute = "together"                     # MuteMenu::FillMuteMenu
+reactions = "strip"                   # HistoryView::Reactions::AttachSelectorToMenu
+confirm = "box"                       # DeleteMessagesBox, PinMessageBox, Ui::MakeConfirmBox
+words = "telegram"                    # lang.strings: lng_context_, lng_profile_
+fitting = true                        # HistoryItem::hasDirectLink, suggestReport
+albums = "whole"                      # HistoryInner::forwardAsGroup, deleteAsGroup
+# HistoryInner::showContextMenu
+message = [
+  "reply", "quote", "copy_selected", "edit", "pin",
+  "show_in_folder", "save_media", "copy_image", "copy_filename", "copy_phone",
+  "copy_text", "copy_link", "forward", "delete", "report", "select",
+  "line", "seen_by",
+]
+# Filler::fillContextMenuActions and fillHistoryActions
+chat = ["archive", "pin", "mute", "read", "block", "clear_history", "remove"]
+open_chat = ["mute", "line", "profile", "report", "clear_history", "remove"]
+
+[controls.bubble_out]
+foreground = "#e4ecf2"                # historyTextOutFg
+
+[controls.badge]
+padding = [5, 2]                      # dialogsUnreadPadding
+
+[controls.icon_button]
+foreground = "#6c7883"                # menuIconFg, historyComposeIconFg
+hover = "#00000000"
+
+[controls.menu]
+radius = 8                            # defaultPopupMenu
+padding = [15, 5]                     # menuWithIcons
+border = "#00000000"
+
+[buttons.send]
+when = "typed"                        # computeSendButtonType
+
+[buttons.silent]
+when = "channel"                      # hasSilentToggle
+
+# Telegram Desktop shows the folders if there are any of one's own, with the button of the main
+# menu over them: visible = true here, and left = [] for the chats
+[panels.folders]
+visible = false
+size = 72                             # windowFiltersWidth (window.style)
+
+[panels.chats]
+left = ["main_menu"]
+
+[panels.info]
+rows = "plain"                        # Ui::SettingsButton
+profile = "sections"                  # Info::Profile::InnerWidget
+ids = false                           # kOptionShowPeerIdBelowAbout
+
+[panels.header]
+size = 54                             # topBarHeight (info.style)
+right = ["topics", "search", "info", "menu"]
+
+[panels.pinned]
+size = 49                             # historyReplyHeight
+
+[panels.composer]
+size = 46                             # historySendSize
+left = ["attach"]
+right = ["silent", "picker", "send"]  # HistoryWidget::moveFieldControls
+
+[panels.status]
+seconds = 1.5                         # Ui::Toast::kDefaultDuration
+place = "middle"                      # RectPart::None (toast.h)
+
+[motion]
+pages = "slide"                       # Ui::SlideAnimation (intro_step.cpp)
+spinner = "breathing"                 # defaultInfiniteRadialAnimation (widgets.style)
+notices = "fade"                      # defaultToast (widgets.style)
+chat = "slide"                        # TopBarWidget, CornerButtons, Message::draw
+press = "ripple"                      # Ui::RippleAnimation
+
+[window]
+frame = "own"                         # Ui::Platform::DefaultWindowHelper

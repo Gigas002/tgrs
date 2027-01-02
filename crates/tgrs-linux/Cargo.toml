@@ -17,6 +17,7 @@ notifications = ["dep:notify-rust"]
 [target.'cfg(not(windows))'.dependencies]
 tgrs-i18n = { path = "../tgrs-i18n", version = "0.5" }
 ashpd.workspace = true
+futures.workspace = true
 notify-rust = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 tracing.workspace = true

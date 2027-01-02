@@ -16,9 +16,9 @@ use tgrs_core::client::LoginDetails;
 use tgrs_core::model::SponsoredMessage;
 use tgrs_core::model::{
     BasicGroupFullRecord, BasicGroupRecord, BlockedSender, ChatRecord, ChatSearchFilter,
-    ClientError, Destination, ForwardOptions, InlineQueryResponse, MessageEntry, MessageTopicRef,
-    NotificationOption, NotificationSettings, NotificationTarget, PinOptions, PrivacyRules,
-    PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry,
+    ClientError, Destination, ForwardOptions, InlineQueryResponse, MediaCounts, MessageEntry,
+    MessageTopicRef, NotificationOption, NotificationSettings, NotificationTarget, PinOptions,
+    PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry,
     SharedMediaFilter, StickerEntry, StickerSetEntry, SupergroupFullRecord, SupergroupRecord,
     TdChatList, TdMessageSender, TopicEntry, UserFullRecord, UserRecord,
 };
@@ -442,6 +442,13 @@ pub trait MtprotoTransport: Send + Sync + std::fmt::Debug {
         from_message_id: i64,
         limit: i32,
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>>;
+
+    /// Counts the shared media in `chat_id` of each kind.
+    fn count_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<MediaCounts, ClientError>>;
 
     /// Queries an inline bot.
     fn query_inline_bot<'a>(
@@ -1062,6 +1069,13 @@ impl MtprotoTransport for UnwiredTransport {
         _from_message_id: i64,
         _limit: i32,
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
+        Box::pin(async { Err(unwired_err()) })
+    }
+    fn count_shared_media(
+        &self,
+        _chat_id: i64,
+        _topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<MediaCounts, ClientError>> {
         Box::pin(async { Err(unwired_err()) })
     }
     fn query_inline_bot<'a>(

@@ -5,28 +5,46 @@ use rune::{El, ScrollSpec, col, el, row};
 use tgrs_app::{
     session::{
         Action, Input,
-        view_model::drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+        view_model::{
+            color_seed,
+            drawer::{DrawerRow, DrawerTab, DrawerVm, ProfileHeaderVm},
+        },
     },
-    theme::panels::Panel,
+    theme::panels::{InfoRows, Panel},
 };
 use tgrs_assets::Icon;
 use tgrs_rune_ui::{
     atoms::{
-        avatar::{Avatar, Face, avatar},
+        avatar::{Avatar, Face, avatar, dot},
         button::{ButtonKind, chip, icon_button, text_button},
         label::{paragraph, strong, strong_paragraph, text, titles},
         text_box::Look,
     },
-    molecules::row::{person_row, two_line_row},
-    tokens::{NightPalette as P, Size, Typeface},
+    molecules::{
+        dialog::over_window,
+        row::{person_row, two_line_row},
+    },
+    tokens::{NightPalette as P, Size},
 };
 
 use crate::app::{TelegramApp, run};
 
+mod plain;
+mod profile;
+
+#[cfg(test)]
+mod tests;
+
 impl TelegramApp {
     /// What is open, in `place`.
     pub(super) fn drawer(&self, place: El) -> Option<El> {
+        if let Some(profile) = self.session.profile_page_vm() {
+            return Some(self.profile_page(profile, place));
+        }
         let mut vm = self.session.drawer_vm()?;
+        if self.settings.theme.panels.info_rows == InfoRows::Plain {
+            return Some(self.plain_drawer(vm, place));
+        }
         let title = std::mem::take(&mut vm.title);
         let subtitle = std::mem::take(&mut vm.subtitle);
         let back = vm.back.take();
@@ -47,126 +65,145 @@ impl TelegramApp {
         let head = head
             .child(words)
             .child(close.on_press(run(Action::CloseOverlay)));
-        let body = col()
-            .key("drawer-body")
-            .grow(1.0)
-            .min_h(0.0)
+        let body = col().key("drawer-body").min_h(0.0);
+        // Before that, a box is only as high as what is in it
+        let body = if self.session.auth.is_ready() {
+            body.grow(1.0)
+        } else {
+            body.shrink()
+        };
+        let body = body
             .scroll(ScrollSpec::default())
             .child(self.drawer_body(vm).key(title.clone()).padding(Size::md()));
         Some(place.child(head).child(body))
     }
 
     /// The active non-profile overlay shown in a centered dimmed modal layer when
-    /// `[panels.info] mode = "modal"`.
-    pub(crate) fn modal_overlay(&self) -> Option<El> {
+    /// `[panels.info] mode = "modal"`, in a window `height` high.
+    pub(crate) fn modal_overlay(&self, height: f32) -> Option<El> {
         if !self.session.modal_overlay(&self.settings.theme.panels) {
             return None;
         }
         let card = col()
             .key("modal-card")
-            .w(440.0)
-            .h(520.0)
-            .radius(12.0)
+            .w(Size::drawer_width())
+            .radius(Size::drawer_radius())
             .fill(P::surface())
-            .border(1.0, P::popover_border())
+            .border(1.0, P::drawer_border())
             .shadow(4.0, 24.0, P::bg().alpha(0.6));
+        let top = Size::drawer_top();
+        let card = match Size::drawer_height() {
+            wanted if wanted <= 0.0 => card.max_h(height - 2.0 * top.max(20.0)),
+            // The pages of a session keep their height while they change
+            wanted if self.session.auth.is_ready() => card.h(wanted),
+            wanted => card.max_h(wanted),
+        };
         let card = self
             .drawer(card)?
             .modal(true, |app: &mut Self| app.dispatch(Action::CloseOverlay));
-        Some(
-            col()
-                .key("modal-layer")
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .center()
-                .fill(P::bg().alpha(0.55))
-                .child(card),
-        )
+        let layer = over_window(card).key("modal-layer");
+        Some(if top > 0.0 {
+            layer.justify_start().pt(top)
+        } else {
+            layer
+        })
     }
 
-    fn drawer_body(&self, vm: DrawerVm) -> El {
+    fn drawer_body(&self, mut vm: DrawerVm) -> El {
         let mut body = col().gap(Size::xs());
-        if let Some(profile) = vm.profile {
+        if let Some(profile) = vm.profile.take() {
             body = body.child(self.profile_header(profile));
         }
+        body = body.children(self.over_rows(&mut vm));
+        let rows = vm.bulk.take().into_iter();
+        let rows = rows.chain(std::mem::take(&mut vm.rows)).enumerate();
+        body.children(rows.map(|(i, drawn)| drawer_row(drawn).key(format!("row{i}"))))
+            .children(self.under_rows(vm))
+    }
+
+    /// What is over the rows; it is taken from `vm`.
+    fn over_rows(&self, vm: &mut DrawerVm) -> Vec<El> {
+        let mut parts = Vec::new();
         if !vm.tabs.is_empty() {
-            body = body.child(chips(vm.tabs));
+            parts.push(chips(std::mem::take(&mut vm.tabs)));
         }
-        for words in vm.lines {
-            if vm.monospace_lines {
-                body = body.child(text(words, Typeface::code(), P::text_secondary()));
-            } else {
-                body = body.child(paragraph(words, Size::small(), P::text_secondary()));
-            }
+        parts.extend(vm.qr.take().map(|qr| self.qr_code(Some(&qr))));
+        for words in std::mem::take(&mut vm.lines) {
+            parts.push(paragraph(words, Size::small(), P::text_secondary()));
         }
-        if let Some(input) = vm.input {
-            body = body.child(self.text_box(Input::Overlay, input.placeholder, Look::Field));
+        if let Some(input) = vm.input.take() {
+            parts.push(self.text_box(Input::Overlay, input.placeholder, Look::Field));
             if !input.hint.is_empty() {
-                body = body.child(paragraph(input.hint, Size::small(), P::text_secondary()));
+                parts.push(paragraph(input.hint, Size::small(), P::text_secondary()));
             }
         }
-        if let Some(notice) = vm.notice {
+        if let Some(notice) = vm.notice.take() {
             let notice = paragraph(notice, Size::small(), P::text_secondary());
-            body = body.child(notice.my(14.0));
+            parts.push(notice.my(14.0));
         }
-        for (i, drawn) in vm.bulk.into_iter().chain(vm.rows).enumerate() {
-            body = body.child(drawer_row(drawn).key(format!("row{i}")));
-        }
+        parts
+    }
+
+    /// What is under the rows.
+    fn under_rows(&self, vm: DrawerVm) -> Vec<El> {
+        let mut parts = Vec::new();
         if !vm.grid.is_empty() {
             let tiles = vm.grid.into_iter().enumerate().map(|(i, tile)| {
                 let shown = self
-                    .tile(90.0, tile.image.as_deref(), &[&tile.label])
+                    .tile(90.0, tile.image.as_deref(), None, &[&tile.label])
                     .key(i.to_string());
                 match tile.action {
                     Some(action) => shown.on_press(run(action)),
                     None => shown,
                 }
             });
-            body = body.child(row().flex_wrap().gap(5.0).mt(Size::sm()).children(tiles));
+            parts.push(row().flex_wrap().gap(5.0).mt(Size::sm()).children(tiles));
         }
         if let Some(footer) = vm.footer {
             let button = text_button(footer.title, ButtonKind::Quiet)
                 .key("footer")
                 .mt(Size::sm());
-            body = body.child(match footer.action {
+            parts.push(match footer.action {
                 Some(action) => button.on_press(run(action)),
                 None => button,
             });
         }
         if let Some((heading, members)) = vm.members {
             let line = el().w_full().h(1.0).mt(Size::md()).fill(P::separator());
-            body = body
-                .child(line)
-                .child(strong(heading, Size::small(), P::accent_text()));
+            parts.push(line);
+            parts.push(strong(heading, Size::small(), P::accent_text()));
             for m in members {
                 let face = Avatar {
                     face: Face::Text(&m.initials),
-                    color: P::peer(m.user_id),
-                    online: m.online,
+                    colors: P::picture(m.user_id),
+                    dot: dot(m.online),
                 };
                 let person = person_row(face, &m.name, &m.status, m.role.as_deref());
-                body = body.child(person.key(m.user_id.to_string()));
+                parts.push(person.key(m.user_id.to_string()));
             }
         }
-        body
+        parts
     }
 
-    fn profile_header(&self, p: ProfileHeaderVm) -> El {
+    /// The picture of a profile, `size` wide.
+    pub(super) fn face(&self, p: &ProfileHeaderVm, size: f32) -> El {
         let picture = p.avatar.as_deref();
-        let picture = picture.and_then(|path| self.picture(path, 72.0));
+        let picture = picture.and_then(|path| self.picture(path, size));
         let face = Avatar {
             face: match &picture {
                 Some(picture) => Face::Picture(picture.pixels()),
                 None => Face::Text(&p.initials),
             },
-            color: P::peer(p.chat_id),
-            online: false,
+            colors: P::picture(color_seed(p.chat_id)),
+            dot: None,
         };
+        avatar(face, size)
+    }
+
+    fn profile_header(&self, p: ProfileHeaderVm) -> El {
+        let face = self.face(&p, 72.0);
         let name = strong_paragraph(p.name, Size::heading(), P::text_primary());
-        let mut who = col()
-            .items_center()
-            .gap(Size::xs())
-            .child(avatar(face, 72.0))
-            .child(name);
+        let mut who = col().items_center().gap(Size::xs()).child(face).child(name);
         if !p.status.is_empty() {
             who = who.child(paragraph(p.status, Size::small(), P::text_secondary()));
         }

@@ -15,5 +15,9 @@ pub mod dirs;
 pub mod files;
 #[cfg(all(not(windows), test))]
 mod files;
+#[cfg(windows)]
+pub mod motion;
 #[cfg(all(windows, feature = "notifications"))]
 pub mod notifications;
+#[cfg(windows)]
+pub mod process;

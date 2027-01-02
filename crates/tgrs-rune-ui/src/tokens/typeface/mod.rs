@@ -4,6 +4,8 @@ use std::cell::{Cell, RefCell};
 
 use rune::{Family, tok::TextStyle};
 
+use super::Size;
+
 #[cfg(test)]
 mod tests;
 
@@ -108,6 +110,21 @@ faces! {
     badge = "badge", Sans;
     /// Code in messages.
     code = "code", Mono;
+}
+
+/// Telegram Desktop's normal text, which its other sizes are chosen for.
+const THEIR_BODY: f32 = 13.0;
+
+impl Typeface {
+    /// Text that is `size` high in Telegram Desktop, in lines `line` high: as much larger or
+    /// smaller than normal text here as there.
+    pub fn scaled(size: f32, line: f32) -> TextStyle {
+        let scale = Size::body() / THEIR_BODY;
+        TextStyle {
+            line_height: line * scale,
+            ..TextStyle::new(size * scale, 400.0)
+        }
+    }
 }
 
 fn faces() -> Faces {

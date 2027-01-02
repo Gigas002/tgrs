@@ -1,3 +1,5 @@
+use tgrs_client::CodeSent;
+
 use super::*;
 
 fn state(prompt: AuthPrompt, input: &str, secondary: &str) -> AuthState {
@@ -80,12 +82,104 @@ fn back_navigation_returns_to_phone_with_saved_number() {
     assert_eq!(s.step(), AuthStep::Welcome);
 }
 
+/// Somebody types their number, with a field for the calling code.
+fn split() -> AuthState {
+    let mut s = AuthState::new(SignIn {
+        phone: Phone::Split,
+        ..SignIn::default()
+    });
+    s.set_prompt(AuthPrompt::Login);
+    s.welcome_dismissed = true;
+    s
+}
+
+fn country(s: &AuthState) -> Option<&'static str> {
+    s.country().map(|country| country.iso2)
+}
+
+#[test]
+fn a_calling_code_in_its_own_field_belongs_to_the_number() {
+    let mut s = split();
+    assert_eq!((s.calling_code.as_str(), country(&s)), ("+1", Some("US")));
+    assert_eq!(s.answer(), None);
+    s.set_input("5551234567".into());
+    assert_eq!(s.input, "555 123 4567");
+    assert_eq!(s.formatted_phone().unwrap(), "+1 555 123 4567");
+    assert_eq!(s.answer(), Some(AuthAnswer::Phone("+15551234567".into())));
+    // Another country has the same number, with its own spaces
+    s.pick_country("AZ");
+    assert_eq!(
+        (s.calling_code.as_str(), s.input.as_str()),
+        ("+994", "55 512 34567")
+    );
+    // A whole number, such as one that was copied
+    s.set_input("+49 151 23456789".into());
+    assert_eq!((s.calling_code.as_str(), country(&s)), ("+49", Some("DE")));
+    assert_eq!(digits_only(&s.input), "15123456789");
+}
+
+#[test]
+fn what_is_typed_after_the_calling_code_goes_on_in_the_number() {
+    let mut s = split();
+    // Codes of four digits begin like this
+    assert!(!s.set_calling_code("+12"));
+    assert_eq!((s.calling_code.as_str(), country(&s)), ("+12", None));
+    assert!(s.set_calling_code("+125"));
+    assert_eq!((s.calling_code.as_str(), s.input.as_str()), ("+1", "25"));
+    assert_eq!(country(&s), Some("US"));
+    assert!(!s.set_calling_code(""));
+    assert_eq!((s.calling_code.as_str(), country(&s)), ("+", None));
+    // Nobody has such a code
+    assert!(!s.set_calling_code("+00000"));
+    assert_eq!(s.calling_code, "+0000");
+}
+
+#[test]
+fn a_guessed_country_doesnt_replace_a_chosen_one() {
+    let mut s = split();
+    s.guess_country("DE");
+    assert_eq!((s.calling_code.as_str(), country(&s)), ("+49", Some("DE")));
+    s.pick_country("US");
+    s.guess_country("DE");
+    assert_eq!((s.calling_code.as_str(), country(&s)), ("+1", Some("US")));
+}
+
+#[test]
+fn a_typed_number_stays_when_the_theme_changes() {
+    let mut s = split();
+    s.pick_country("AZ");
+    s.set_input("501234567".into());
+    let both = s.style;
+    s.restyle(SignIn::default());
+    assert_eq!(
+        (s.calling_code.as_str(), s.input.as_str()),
+        ("", "+994 50 123 4567")
+    );
+    s.restyle(both);
+    assert_eq!(
+        (s.calling_code.as_str(), s.input.as_str()),
+        ("+994", "50 123 4567")
+    );
+    // The number is there again after a step back, and no other step has two fields
+    s.last_phone = s.formatted_phone().unwrap();
+    s.set_prompt(AuthPrompt::Code);
+    s.set_input("12345".into());
+    s.restyle(SignIn::default());
+    assert_eq!(s.input, "12345");
+    s.restyle(both);
+    assert_eq!(s.answer(), Some(AuthAnswer::Text("12345".into())));
+    s.go_back();
+    assert_eq!(
+        (s.calling_code.as_str(), s.input.as_str()),
+        ("+994", "50 123 4567")
+    );
+}
+
 #[test]
 fn qr_refresh_does_not_kick_user_off_phone_entry() {
     let mut s = state(
         AuthPrompt::QrCode {
             link: "tg://login?token=1".into(),
-            qr_png: vec![1],
         },
         "",
         "",
@@ -94,7 +188,6 @@ fn qr_refresh_does_not_kick_user_off_phone_entry() {
     s.set_input("+1555".into());
     s.set_prompt(AuthPrompt::QrCode {
         link: "tg://login?token=2".into(),
-        qr_png: vec![2],
     });
     assert_eq!(s.step(), AuthStep::Phone);
     assert_eq!(s.input, "+1555");
@@ -121,11 +214,42 @@ fn password_preserves_spaces_and_auth_debug_redacts_secrets() {
         "{:?}",
         AuthPrompt::QrCode {
             link: "tg://login?token=SECRET_QR_TOKEN".into(),
-            qr_png: vec![1, 2, 3],
         }
     );
     assert!(
         !qr_dbg.contains("SECRET_QR_TOKEN"),
         "leaked QR token: {qr_dbg}"
     );
+}
+
+#[test]
+fn only_a_code_of_digits_has_cells() {
+    let cells = |code, length, prompt| {
+        let mut auth = AuthState::new(SignIn {
+            code,
+            ..SignIn::default()
+        });
+        auth.details.code = Some(CodeSent {
+            length,
+            ..CodeSent::default()
+        });
+        auth.set_prompt(prompt);
+        auth.set_input("12 34-56".into());
+        (auth.cells(), auth.input)
+    };
+    let typed = |text: &str| text.to_owned();
+    let by_cells = |length, prompt| cells(Code::Cells, length, prompt);
+    assert_eq!(by_cells(5, AuthPrompt::Code), (Some(5), typed("12345")));
+    assert_eq!(by_cells(6, AuthPrompt::EmailCode).0, Some(6));
+    assert_eq!(by_cells(0, AuthPrompt::Code), (None, typed("12 34-56")));
+    assert_eq!(by_cells(5, AuthPrompt::Password).0, None);
+    assert_eq!(cells(Code::Field, 5, AuthPrompt::Code).0, None);
+}
+
+#[test]
+fn carets_stay_behind_the_same_letters() {
+    assert_eq!(caret_after("5551", 4, "555 1"), 5);
+    assert_eq!(caret_after("555 1234", 5, "555 123 4"), 5);
+    assert_eq!(caret_after("555 1", 0, "5551"), 0);
+    assert_eq!(caret_after("a", 1, "another"), 7);
 }

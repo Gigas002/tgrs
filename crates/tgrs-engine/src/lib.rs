@@ -17,6 +17,7 @@ pub mod db;
 pub mod files;
 /// Authenticated encryption for MTProto auth keys and session secrets.
 pub mod keyring_crypto;
+mod order;
 /// Sanitized update replay harness comparing `tgrs-engine` against TDLib store semantics.
 pub mod replay;
 /// Flood-wait-respecting request scheduler and Telegram RPC error classifier.

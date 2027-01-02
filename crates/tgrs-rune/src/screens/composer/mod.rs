@@ -2,14 +2,17 @@
 //! picker, drawn from the session's
 //! [`ComposerVm`](tgrs_app::session::view_model::composer::ComposerVm).
 
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
-use rune::{El, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, row};
+use rune::{El, GrowthSpec, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, row};
+#[cfg(feature = "bot-keyboards")]
+use tgrs_app::theme::chat::BotButtons;
 use tgrs_app::{
+    player::Spot,
     session::{
         Action,
         composer::PickerTab,
-        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm},
+        view_model::composer::{InlinePanelVm, InlineResultVm, PickerVm, StickerVm},
     },
     theme::panels::{Panel, Side},
 };
@@ -21,24 +24,38 @@ use tgrs_rune_ui::{
         picture::{contain, cover},
         tag::badge,
     },
-    molecules::row::two_line_row,
+    molecules::{
+        row::two_line_row,
+        strip::{self, strip_button},
+    },
     tokens::{NightPalette as P, Size},
 };
 
-use super::{context_menu::popup, edged};
+#[cfg(feature = "bot-keyboards")]
+use super::bot_buttons;
+use super::{chat_bar, context_menu::popup};
 use crate::app::{TelegramApp, run};
+
+#[cfg(test)]
+mod tests;
 
 /// Width of the picker.
 const PICKER_WIDTH: f32 = 336.0;
 /// Height of what is under the picker's tabs.
 const PICKER_HEIGHT: f32 = 320.0;
+/// Side of a sticker's tile in it.
+const STICKER: f32 = 68.0;
+/// Side of the tile of a bot's result.
+const INLINE_TILE: f32 = 104.0;
+/// Between those and the edges of the chat.
+const PANEL_PADDING: f32 = 6.0;
 /// The key of the picker.
 const PICKER: &str = "picker";
 
 impl TelegramApp {
     /// The composer at `side` of the chat, and between it and the messages what is about
-    /// the message being written.
-    pub(super) fn composer(&self, side: Side) -> El {
+    /// the message being written. The chat is `width` wide.
+    pub(super) fn composer(&self, side: Side, width: f32) -> El {
         let vm = self.session.composer_vm();
         let mut strips = Vec::new();
         if let Some(ac) = vm.autocomplete {
@@ -99,7 +116,7 @@ impl TelegramApp {
             strips.push(bar);
         }
         if let Some(inline) = vm.inline {
-            strips.push(self.inline_panel(inline).key("inline-panel"));
+            strips.push(self.inline_panel(inline, width).key("inline-panel"));
         }
         #[cfg(feature = "bot-keyboards")]
         if vm.show_bot_start {
@@ -110,20 +127,22 @@ impl TelegramApp {
             );
         }
         #[cfg(feature = "bot-keyboards")]
-        if let Some(rows) = vm.reply_keyboard {
+        let below = self.settings.theme.chat.bot_buttons == BotButtons::Wide;
+        #[cfg(feature = "bot-keyboards")]
+        if let Some(rows) = vm.reply_keyboard.as_ref().filter(|_| !below) {
             let mut kb = col()
                 .key("reply-keyboard")
                 .px(12.0)
                 .py(4.0)
                 .gap(4.0)
                 .fill(P::surface());
-            for (r_idx, row_btns) in rows.into_iter().enumerate() {
+            for (r_idx, row_btns) in rows.iter().enumerate() {
                 let mut r = row().gap(4.0).key(format!("rkb-r-{r_idx}"));
-                for (c_idx, label) in row_btns.into_iter().enumerate() {
+                for (c_idx, label) in row_btns.iter().enumerate() {
                     r = r.child(
                         chip(label.clone(), false)
                             .key(format!("rkb-{r_idx}-{c_idx}"))
-                            .on_press(run(Action::SendReplyKeyboardButton(label))),
+                            .on_press(run(Action::SendReplyKeyboardButton(label.clone()))),
                     );
                 }
                 kb = kb.child(r);
@@ -131,36 +150,28 @@ impl TelegramApp {
             strips.push(kb);
         }
         if let Some(banner) = vm.banner {
-            let close = icon_button(Icon::Close.path(), false);
-            let mut words = col().grow(1.0).shrink().gap(1.0).child(strong_line(
-                banner.title,
-                Size::small(),
-                P::accent_text(),
-            ));
-            if !banner.snippet.is_empty() {
-                words = words.child(line(banner.snippet, Size::small(), P::text_secondary()));
-            }
-            let banner = row()
-                .key("banner")
-                .px(14.0)
-                .py(4.0)
-                .gap(8.0)
-                .items_center()
-                .fill(P::surface())
-                .child(words)
-                .child(close.on_press(run(Action::CancelReplyEdit)));
-            strips.push(banner);
+            let mark = if banner.editing {
+                Icon::EditFilled
+            } else {
+                Icon::ReplyFilled
+            };
+            let close = strip_button(Icon::Close.path(), Size::strip_button())
+                .key("banner-close")
+                .on_press(run(Action::CancelReplyEdit));
+            let shown = strip::banner(mark.path(), &banner.title, &banner.snippet, close);
+            strips.push(shown.key("banner"));
         }
 
         // As high as the theme says, until the text needs more; the buttons stay in the
         // last row
         let height = self.settings.theme.panels.get(Panel::Composer).size;
-        let space = (height - 16.0).max(0.0);
+        let [beside, around] = [Size::composer_x(), Size::composer_y()];
+        let space = (height - around * 2.0).max(0.0);
         let row_of = |buttons: Vec<El>| {
             let row = row()
                 .min_h(space)
                 .shrink_by(0.0)
-                .gap(Size::xs())
+                .gap(Size::composer_gap())
                 .items_center();
             row.children(buttons)
         };
@@ -169,17 +180,22 @@ impl TelegramApp {
         let text = col().grow(1.0).shrink().min_h(space).center().child(text);
         let line = row()
             .key("line")
-            .px(10.0)
-            .py(8.0)
-            .gap(Size::xs())
+            .px(beside)
+            .py(around)
+            .gap(Size::composer_gap())
             .items_end();
-        let line = edged(line, side)
+        let line = chat_bar(line, side)
             .child(row_of(before))
             .child(text)
             .child(row_of(after));
         strips.push(line);
         if side == Side::Top {
             strips.reverse();
+        }
+        #[cfg(feature = "bot-keyboards")]
+        if let Some(rows) = vm.reply_keyboard.as_ref().filter(|_| below) {
+            let under = if side == Side::Top { 1 } else { strips.len() };
+            strips.insert(under, bot_buttons::answers(rows));
         }
         col().shrink_by(0.0).children(strips)
     }
@@ -192,16 +208,17 @@ impl TelegramApp {
                 .key(shown.label.to_string())
                 .on_press(run(Action::SetPickerTab(shown.tab)))
         });
+        let tabs = row().gap(4.0).children(tabs);
         let content = match vm.tab {
             PickerTab::Emoji => emojis(vm.emojis),
             PickerTab::Gifs => gifs(&vm),
-            PickerTab::Stickers => self.stickers(&vm),
+            PickerTab::Stickers => stickers(vm),
         };
         let line = el().w_full().h(1.0).mb(6.0).fill(P::separator());
         let at = self.picker_spot();
         let picker = popup(PICKER)
             .w(PICKER_WIDTH)
-            .child(row().gap(4.0).children(tabs))
+            .child(tabs)
             .child(line)
             .child(content.h(PICKER_HEIGHT))
             .anchored(at.key, at.side, at.align, 8.0)
@@ -209,35 +226,31 @@ impl TelegramApp {
         Some(picker)
     }
 
-    fn stickers(&self, vm: &PickerVm) -> El {
-        let sets = vm.sets.iter().map(|set| {
-            chip(&*set.title, set.active)
-                .key(set.id.to_string())
-                .on_press(run(Action::OpenStickerSet(set.id)))
-        });
-        let stickers = vm.stickers.iter().enumerate().map(|(i, sticker)| {
-            let picture = sticker.image.as_deref();
-            let picture = picture.and_then(|path| self.picture(path, 60.0));
-            let shown = match picture {
-                None => emoji_button(&sticker.emoji, 68.0),
-                Some(picture) => pressable(el().size(68.0, 68.0).center().radius(Size::radius()))
-                    .label(&*sticker.emoji)
-                    .hover_fill(P::surface_hover())
-                    .child(contain(picture.pixels(), 60.0, 60.0, 0.0)),
-            };
-            shown
-                .key(i.to_string())
-                .on_press(run(Action::SendSticker(sticker.sticker.clone())))
-        });
-        let sets = row().gap(4.0).children(sets);
-        let sets = el().key("sets").pb(6.0).scroll_x().child(sets);
-        let stickers = row().flex_wrap().gap(4.0).children(stickers);
-        col()
-            .child(sets)
-            .child(scrolled("stickers").grow(1.0).child(stickers))
+    /// The sticker `at` this place of those to choose from.
+    fn sticker(&self, sticker: &StickerVm, at: usize) -> El {
+        /// How large it is, in its tile.
+        const SIZE: f32 = 60.0;
+
+        let still = sticker.image.as_deref();
+        let still = still.and_then(|path| self.picture(path, SIZE));
+        let still = still.map(|image| image.pixels().clone());
+        let moving = sticker.moving.as_deref();
+        let own = (sticker.sticker.width, sticker.sticker.height);
+        let picture = self.moving(still, moving, own, (SIZE, SIZE), false, Spot::Panel);
+        let tile = el().size(STICKER, STICKER).center().radius(Size::radius());
+        let shown = match picture {
+            None => emoji_button(&sticker.emoji, STICKER),
+            Some(picture) => pressable(tile)
+                .label(&*sticker.emoji)
+                .hover_fill(P::surface_hover())
+                .child(contain(&picture.pixels, SIZE, SIZE, 0.0).children(picture.coming)),
+        };
+        shown
+            .key(at.to_string())
+            .on_press(run(Action::SendSticker(sticker.sticker.clone())))
     }
 
-    fn inline_panel(&self, vm: InlinePanelVm) -> El {
+    fn inline_panel(&self, vm: InlinePanelVm, width: f32) -> El {
         let close = icon_button(Icon::Close.path(), false);
         let mut head = row()
             .px(12.0)
@@ -253,13 +266,16 @@ impl TelegramApp {
             .child(el().grow(1.0))
             .child(close.on_press(run(Action::CloseInlineResults)));
 
-        let mut results = col().padding(6.0);
+        let mut results = col().padding(PANEL_PADDING);
         if let Some(error) = vm.error {
             results = results.child(paragraph(error, Size::small(), P::danger()));
         }
         if vm.grid {
-            let tiles = vm.results.iter().map(|result| self.inline_tile(result));
-            results = results.child(row().flex_wrap().gap(6.0).children(tiles));
+            let shown = vm.results;
+            let count = shown.len();
+            let space = (width - PANEL_PADDING * 2.0, INLINE_TILE, 6.0);
+            let tile = move |app: &Self, at| app.inline_tile(&shown[at]);
+            results = results.child(tiles(count, space, tile));
         } else {
             results = results.children(vm.results.iter().map(|result| {
                 let title = format!("[{}] {}", result.label, result.title);
@@ -277,21 +293,39 @@ impl TelegramApp {
 
     fn inline_tile(&self, result: &InlineResultVm) -> El {
         let caption = [result.label.as_str(), &result.title];
-        self.tile(104.0, result.image.as_deref(), &caption)
-            .key(result.index.to_string())
-            .on_press(run(Action::SendInlineResult(result.index)))
+        self.tile(
+            INLINE_TILE,
+            result.image.as_deref(),
+            result.moving.as_deref(),
+            &caption,
+        )
+        .key(result.index.to_string())
+        .on_press(run(Action::SendInlineResult(result.index)))
     }
 
-    /// A square to pick, `size` wide: a picture, or the `caption`'s lines.
-    pub(crate) fn tile(&self, size: f32, image: Option<&Path>, caption: &[&str]) -> El {
+    /// A square to pick, `size` wide: a picture, which may move, or the `caption`'s lines.
+    pub(crate) fn tile(
+        &self,
+        size: f32,
+        image: Option<&Path>,
+        moving: Option<&Path>,
+        caption: &[&str],
+    ) -> El {
+        /// How many times wider than high a GIF may be to be sharp, for nothing tells of that.
+        const WIDEST: f32 = 2.0;
+
         let tile = col().size(size, size).radius(Size::radius()).center();
         let tile = pressable(tile)
             .label(caption.join(" "))
             .fill(P::surface_elevated())
             .hover_fill(P::surface_hover())
             .border(1.0, P::border());
-        if let Some(picture) = image.and_then(|path| self.picture(path, size)) {
-            return tile.child(cover(picture.pixels(), size, size, 8.0));
+        let still = image.and_then(|path| self.picture(path, size));
+        let still = still.map(|image| image.pixels().clone());
+        let large = (size * WIDEST, size * WIDEST);
+        if let Some(picture) = self.moving(still, moving, (0, 0), large, false, Spot::Panel) {
+            let shown = cover(&picture.pixels, size, size, 8.0);
+            return tile.child(shown.children(picture.coming));
         }
         let lines = caption.iter().enumerate().map(|(i, words)| {
             let line = if i == 0 && caption.len() > 1 {
@@ -322,6 +356,47 @@ fn close_picker(_: &mut TelegramApp, _: PointerButton, at: PointerEvent, tx: &mu
 /// A part of the picker or the panel that scrolls.
 fn scrolled(key: &'static str) -> El {
     col().key(key).min_h(0.0).scroll(ScrollSpec::default())
+}
+
+/// So many tiles with this side and this gap between them, in as many columns as there is space
+/// for. Only the rows in view are built: what moves in the others would be played for nobody.
+fn tiles(
+    count: usize,
+    (width, side, gap): (f32, f32, f32),
+    tile: impl Fn(&TelegramApp, usize) -> El + 'static,
+) -> El {
+    let columns = (((width + gap) / (side + gap)) as usize).max(1);
+    col().growth(GrowthSpec::default()).virtual_rows(
+        count.div_ceil(columns),
+        side + gap,
+        |_: &TelegramApp, at| Cow::Owned(at.to_string()),
+        move |app: &TelegramApp, at| {
+            let first = at * columns;
+            let those = first..(first + columns).min(count);
+            let those = those.map(|at| tile(app, at));
+            row().gap(gap).pb(gap).children(those)
+        },
+    )
+}
+
+fn stickers(vm: PickerVm) -> El {
+    /// Between two of anything.
+    const GAP: f32 = 4.0;
+
+    let sets = vm.sets.iter().map(|set| {
+        chip(&*set.title, set.active)
+            .key(set.id.to_string())
+            .on_press(run(Action::OpenStickerSet(set.id)))
+    });
+    let sets = row().gap(GAP).children(sets);
+    let sets = el().key("sets").pb(6.0).scroll_x().child(sets);
+    let shown = vm.stickers;
+    let count = shown.len();
+    let sticker = move |app: &TelegramApp, at: usize| app.sticker(&shown[at], at);
+    let stickers = tiles(count, (PICKER_WIDTH, STICKER, GAP), sticker);
+    col()
+        .child(sets)
+        .child(scrolled("stickers").grow(1.0).child(stickers))
 }
 
 fn emojis(emojis: &[&str]) -> El {

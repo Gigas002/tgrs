@@ -2,12 +2,15 @@
 //! of entries, each with the keys that run it.
 
 use crossterm::event::{KeyCode, KeyModifiers};
-use tgrs_app::session::{
-    Action as SessionAction, Menu, MessageOp, Open, Session,
-    overlay::Overlay,
-    view_model::{
-        drawer::{DrawerInput, DrawerRow, DrawerTab, DrawerVm},
-        menu::MenuVm,
+use tgrs_app::{
+    qr::Qr,
+    session::{
+        Action as SessionAction, Menu, MessageOp, Open, Session,
+        overlay::Overlay,
+        view_model::{
+            drawer::{DrawerInput, DrawerRow, DrawerTab, DrawerVm},
+            menu::MenuVm,
+        },
     },
 };
 use tgrs_assets::Icon;
@@ -60,6 +63,8 @@ pub struct PopupVm {
     pub subtitle: String,
     /// Label and value of each profile field.
     pub fields: Vec<(String, String)>,
+    /// The lines of a QR code.
+    pub code: Vec<String>,
     /// Lines of text.
     pub lines: Vec<String>,
     /// The tabs, or the fields to edit.
@@ -170,6 +175,7 @@ fn drawer_popup(d: DrawerVm) -> PopupVm {
     let mut vm = PopupVm {
         title: d.title,
         subtitle: d.subtitle,
+        code: d.qr.as_ref().map(Qr::lines).unwrap_or_default(),
         lines: d.lines,
         input: d.input,
         notice: d.notice,
@@ -255,7 +261,7 @@ fn menu_popup(session: &Session, keymap: &Keymap, menu: Menu, vm: MenuVm) -> Pop
     PopupVm {
         title: match menu {
             Menu::Message { .. } | Menu::Send => t!("tui-popup-message").to_owned(),
-            Menu::Chat { chat_id } => session
+            Menu::Chat { chat_id } | Menu::OpenChat { chat_id } => session
                 .store
                 .name_from_chats(chat_id)
                 .unwrap_or_else(|| t!("tui-popup-chat").to_owned()),
@@ -268,7 +274,7 @@ fn menu_popup(session: &Session, keymap: &Keymap, menu: Menu, vm: MenuVm) -> Pop
 /// The keys that do `action` to the selected chat or message without the menu.
 fn menu_keys(keymap: &Keymap, menu: Menu, action: &SessionAction) -> Vec<Event> {
     let pane = match menu {
-        Menu::Chat { .. } => ComponentName::ChatList,
+        Menu::Chat { .. } | Menu::OpenChat { .. } => ComponentName::ChatList,
         Menu::Message { .. } => ComponentName::Chat,
         Menu::Send => ComponentName::Prompt,
     };
@@ -297,7 +303,7 @@ fn does(bound: &Action, menu: Menu) -> Option<SessionAction> {
         (Action::SelectedMessage(command), Menu::Message { message_id, .. }) => command
             .op()
             .map(|op| SessionAction::Message(op, message_id)),
-        (Action::SelectedChat(command), Menu::Chat { chat_id }) => {
+        (Action::SelectedChat(command), Menu::Chat { chat_id } | Menu::OpenChat { chat_id }) => {
             Some(Session::chat_command(chat_id, *command))
         }
         _ => None,

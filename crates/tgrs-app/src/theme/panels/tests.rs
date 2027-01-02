@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 use crate::theme::{
     buttons::{BuiltIn, Kind},
@@ -68,7 +70,7 @@ fn a_panel_shows_the_buttons_it_lists() {
 #[test]
 fn a_wrong_place_is_skipped() {
     let (panels, warnings) = read(
-        "[panels.dock]\n[panels.chats]\nside = 'top'\nsize = 3\norder = 1.5\n\
+        "[panels.dock]\n[panels.folders]\nside = 'top'\n[panels.chats]\nsize = 3\norder = 1.5\n\
          [panels.pinned]\nleft = ['send']\n[panels.header]\nleft = ['no_such']\n\
          [panels.info]\nvisible = false\n[panels.status]\norder = 1",
     );
@@ -77,19 +79,42 @@ fn a_wrong_place_is_skipped() {
 }
 
 #[test]
+fn chats_panel_can_be_horizontal_at_top_or_bottom() {
+    let (panels, warnings) = read("[panels.chats]\nside = 'top'");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(panels.get(Panel::Chats).side, Side::Top);
+    assert_eq!(panels.get(Panel::Chats).size, 76.0);
+
+    let (panels, warnings) = read("[panels.chats]\nside = 'bottom'\nsize = 92");
+    assert_eq!(warnings, [""; 0]);
+    assert_eq!(panels.get(Panel::Chats).side, Side::Bottom);
+    assert_eq!(panels.get(Panel::Chats).size, 92.0);
+}
+
+#[test]
 fn ux_panel_modes_can_be_configured() {
     let (defaults, warnings) = read("");
     assert_eq!(warnings, [""; 0]);
     assert_eq!(defaults.status_style, StatusStyle::Toast);
+    assert_eq!(defaults.status_place, StatusPlace::Bottom);
+    assert_eq!(defaults.status_time, Duration::from_secs(5));
     assert_eq!(defaults.info_mode, InfoMode::Modal);
+    assert_eq!(defaults.info_rows, InfoRows::Explained);
+    assert_eq!(defaults.info_profile, InfoProfile::Fields);
+    assert!(defaults.info_ids);
     assert!(defaults.topics_avatar_strip);
 
     let (panels, warnings) = read(
-        "[panels.status]\nstyle = 'bar'\n[panels.info]\nmode = 'panel'\n\
+        "[panels.status]\nstyle = 'bar'\nplace = 'middle'\nseconds = 1.5\n[panels.info]\nmode = 'panel'\nrows = 'plain'\nprofile = 'sections'\nids = false\n\
          [panels.chats]\ntopics_avatar_strip = false",
     );
     assert_eq!(warnings, [""; 0]);
     assert_eq!(panels.status_style, StatusStyle::Bar);
+    assert_eq!(panels.status_place, StatusPlace::Middle);
+    assert_eq!(panels.status_time, Duration::from_millis(1500));
     assert_eq!(panels.info_mode, InfoMode::Panel);
+    assert_eq!(panels.info_rows, InfoRows::Plain);
+    assert_eq!(panels.info_profile, InfoProfile::Sections);
+    assert!(!panels.info_ids);
     assert!(!panels.topics_avatar_strip);
 }

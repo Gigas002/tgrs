@@ -9,5 +9,9 @@ pub mod dialog;
 pub mod dirs;
 #[cfg(not(windows))]
 pub mod files;
+#[cfg(not(windows))]
+pub mod motion;
 #[cfg(all(not(windows), feature = "notifications"))]
 pub mod notifications;
+#[cfg(not(windows))]
+pub mod process;

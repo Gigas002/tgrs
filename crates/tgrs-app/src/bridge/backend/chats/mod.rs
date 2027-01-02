@@ -53,6 +53,17 @@ impl Backend {
                     all_loaded.store(!more, Ordering::Relaxed);
                 }
             }
+            BackendCommand::LoadAlbum {
+                chat_id,
+                message_id,
+            } => {
+                /// As many messages as an album can have, and the one after the last.
+                const AROUND: i32 = 11;
+                let (messages, _) = requests
+                    .get_chat_history_batch(chat_id, None, message_id, -1, AROUND)
+                    .await;
+                self.emit(BackendEvent::AlbumLoaded { chat_id, messages });
+            }
             BackendCommand::MovePinnedChat { chat_id, up } => {
                 let archived = self.store.is_archived(chat_id);
                 match move_pinned(&self.store.pinned_chat_ids(archived), chat_id, up) {
@@ -106,6 +117,15 @@ impl Backend {
                     items,
                     append: from_message_id != 0,
                 });
+            }
+            BackendCommand::CountSharedMedia(chat_id) => {
+                let topic = (self.store.open_chat_id_i64() == chat_id)
+                    .then(|| self.store.open_message_topic())
+                    .flatten();
+                match requests.count_shared_media(chat_id, topic).await {
+                    Ok(counts) => self.emit(BackendEvent::SharedMediaCounted { chat_id, counts }),
+                    Err(e) => self.error(t!("chats-no-shared-media", error = e.message)),
+                }
             }
             other => unreachable!("{other:?} isn't about a chat"),
         }

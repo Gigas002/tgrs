@@ -17,13 +17,13 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::watch::Watch,
 };
-use tgrs_assets::Icon;
 use tgrs_client::store::Store;
 use tgrs_gpui_ui::icons::Icons;
 
 use crate::{
     app::{TelegramApp, bind_app_keys},
     cli::{Cli, Command},
+    screens::window::{decorations, titlebar},
 };
 
 fn main() -> ExitCode {
@@ -74,9 +74,7 @@ fn main() -> ExitCode {
     let win_h = settings.gui.window_height as f32;
 
     gpui_platform::application()
-        .with_assets(Icons {
-            source: |path| Icon::at(path).map(Icon::svg),
-        })
+        .with_assets(Icons)
         .run(move |cx| {
             gpui_component::init(cx);
             design::install(&settings.theme, cx);
@@ -88,6 +86,8 @@ fn main() -> ExitCode {
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     app_id: Some("tgrs-gpui".into()),
+                    titlebar: Some(titlebar(&settings.theme)),
+                    window_decorations: Some(decorations(&settings.theme)),
                     ..Default::default()
                 },
                 move |window, cx| {

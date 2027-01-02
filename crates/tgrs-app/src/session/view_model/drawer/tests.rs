@@ -281,3 +281,42 @@ fn a_search_says_how_far_it_is() {
     h.act(Action::Backend(BackendEvent::SearchResults(Vec::new())));
     assert_eq!(notice(&h).as_deref(), Some("Nothing found"));
 }
+
+/// For a theme that gives each setting one line (`[panels.info] rows = "plain"`).
+#[test]
+fn a_setting_says_all_there_is_to_know_in_one_line_as_well() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Settings(SettingsPage::Root)));
+    let d = h.session.drawer_vm().unwrap();
+    assert!(!d.me.unwrap().profile.name.is_empty());
+    assert!(d.rows.iter().all(|row| row.explained));
+    assert!(d.rows[0].divided && !d.rows[1].divided);
+    let row = |title: &str| {
+        let d = h.session.drawer_vm().unwrap();
+        d.rows.into_iter().find(|row| row.title == title).unwrap()
+    };
+    let ctrl_enter = row("Send with Ctrl+Enter");
+    assert_eq!(ctrl_enter.on, Some(false));
+    let log_out = row("Log out");
+    assert!(log_out.danger && log_out.value.is_empty());
+    h.act(ctrl_enter.action.unwrap());
+    h.act(log_out.action.unwrap());
+    let row = |title: &str| {
+        let d = h.session.drawer_vm().unwrap();
+        d.rows.into_iter().find(|row| row.title == title).unwrap()
+    };
+    assert_eq!(row("Send with Ctrl+Enter").on, Some(true));
+    // That it has to be clicked again isn't only in the explanation
+    let log_out = row("Log out");
+    assert!(!log_out.value.is_empty());
+    assert_eq!(log_out.value, log_out.subtitle);
+}
+
+#[test]
+fn settings_go_back_to_a_main_menu_that_is_still_there() {
+    let mut h = Harness::new();
+    h.act(Action::Open(Open::Settings(SettingsPage::Root)));
+    assert!(h.session.drawer_vm().unwrap().back.is_some());
+    h.session.config.menus.main = Main::Drawer;
+    assert!(h.session.drawer_vm().unwrap().back.is_none());
+}

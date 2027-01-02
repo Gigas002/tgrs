@@ -6,13 +6,18 @@
 //! returned [`Effects::commands`] to the backend, applies the other [`Effects`] to its
 //! widgets (scroll, input boxes, focus), and draws from the session's state. All wording,
 //! what's enabled, what a click does, and which requests go out are decided here, once.
+//! What goes away by itself does so once the frontend runs [`Action::TimePassed`], after the
+//! time [`Session::next_change`] says.
 
 use tgrs_i18n::t;
 
+mod albums;
 pub mod auth;
 pub mod composer;
 pub mod media;
 pub mod overlay;
+pub mod pointed;
+pub mod question;
 pub mod shortcuts;
 pub mod sidebar;
 #[cfg(test)]
@@ -21,42 +26,70 @@ pub mod text_selection;
 pub mod timeline;
 pub mod view_model;
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use tgrs_client::{SendAs, store::Store};
+#[cfg(feature = "timed-ttl")]
+use tgrs_core::model::MuteDuration;
 use tgrs_core::model::{
-    ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaKind, MessageEntry, ProfileField,
+    ChatCommand, ChatFolderFilter, ChatKind, EntityTarget, MediaFile, MessageEntry, ProfileField,
     SharedMediaFilter, StickerEntry, StickerSetEntry, TdMessageReplyTo, TdMessageSender,
     format_short_timestamp_at, format_timestamp_at, one_line, parse_username, time_in_zone,
 };
 
 use self::{
+    albums::LastAlbums,
     auth::AuthState,
     composer::{ComposerState, PickerTab},
     media::MediaState,
     overlay::{Lookup, Overlay, ReportStage, Search, SettingsPage},
+    pointed::Pointed,
+    question::{Ask, Question},
     sidebar::SidebarState,
     text_selection::TextSelection,
     timeline::{Edge, RowLayout, TimelineChange, TimelineScroll, TimelineState, day_label_in_zone},
-    view_model::layout::{NarrowPane, PanelLayout},
+    view_model::{
+        composer::GRID_RESULTS,
+        layout::{NarrowPane, PanelLayout},
+        message::{MediaLook, body_entity_at_byte, text_vm},
+    },
 };
 use crate::{
-    bridge::{AuthAnswer, BackendCommand, BackendEvent, Panel, ReportRequest},
+    bridge::{AuthAnswer, AuthPrompt, BackendCommand, BackendEvent, Panel, ReportRequest},
     notifier::window_title,
+    qr::{self, Qr},
     settings::{Media as MediaSettings, SharedSettings},
-    theme::{panels::Panel as ThemePanel, watch::Change},
+    theme::{
+        Theme,
+        chat::{
+            Amounts, Bare, Beside, BotButtons, Dates, Files, Initials, Loading, MediaPlace,
+            PictureTime, PinnedStrip, SenderNames, Statuses,
+        },
+        chat_list::{self, ChatList},
+        menus::{Albums, Confirm, Menus},
+        panels::{InfoProfile, Panel as ThemePanel},
+        sign_in::SignIn,
+        watch::Change,
+    },
 };
 
 /// How many chats' avatars are fetched for the top of the list.
 const AVATARS: usize = 32;
 /// How many chats' avatars are fetched in low-memory mode.
 const AVATARS_LOW_MEMORY: usize = 16;
-/// How many of the newest messages get their previews fetched.
+/// How many of the newest messages get their previews fetched, and of those around one that
+/// comes into view.
 const PREVIEW_WINDOW: usize = 24;
 /// How many in low-memory mode.
 const PREVIEW_WINDOW_LOW_MEMORY: usize = 12;
-/// Animations up to this size are fetched without being asked.
-const ANIMATION_MAX_BYTES: i64 = 4 * 1024 * 1024;
+/// GIFs and stickers that move are fetched without being asked up to this size.
+const MOVING_MAX_BYTES: i64 = 4 * 1024 * 1024;
 /// Known media files kept across a chat switch before the rest are forgotten.
 const MAX_FILES: usize = 128;
 /// The same in low-memory mode.
@@ -95,7 +128,7 @@ pub trait Clock: Send + Sync {
     /// Seconds since the Unix epoch.
     fn now_unix(&self) -> i64;
     /// The monotonic time, for how long ago someone started typing.
-    fn now_instant(&self) -> std::time::Instant;
+    fn now_instant(&self) -> Instant;
     /// Time zone used when formatting timestamps for display.
     fn time_zone(&self) -> jiff::tz::TimeZone {
         jiff::tz::TimeZone::UTC
@@ -111,8 +144,8 @@ impl Clock for SystemClock {
         jiff::Timestamp::now().as_second()
     }
 
-    fn now_instant(&self) -> std::time::Instant {
-        std::time::Instant::now()
+    fn now_instant(&self) -> Instant {
+        Instant::now()
     }
 
     fn time_zone(&self) -> jiff::tz::TimeZone {
@@ -121,7 +154,7 @@ impl Clock for SystemClock {
 }
 
 /// The settings the session reads.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionConfig {
     /// `[app] low_memory`: smaller caches and fewer prefetches.
     pub low_memory: bool,
@@ -138,19 +171,198 @@ pub struct SessionConfig {
     pub group_gap: i32,
     /// `[app] send_with_ctrl_enter`: `Ctrl+Enter` sends, `Enter` inserts a newline.
     pub send_with_ctrl_enter: bool,
+    /// `[telegram.proxy]`: Telegram is reached through a proxy.
+    pub proxied: bool,
+    /// What the frontend can draw as `theme.toml` asks for it; the rest of what follows stays
+    /// as it is by default.
+    pub parts: &'static [Part],
+    /// The screens to sign in with: the theme's `[sign_in]`.
+    pub sign_in: SignIn,
+    /// How QR codes are made: the theme's `[qr]`.
+    pub qr: qr::Style,
+    /// How long a [`Status`] is shown: the theme's `[panels.status] seconds`; without it, until
+    /// the next one.
+    pub status_time: Option<Duration>,
+    /// How days are written: the theme's `[chat] dates`.
+    pub dates: Dates,
+    /// The letters in a picture without a photo: the theme's `[chat] initials`.
+    pub initials: Initials,
+    /// Where a message tells who it is from: the theme's `[chat] sender_names`.
+    pub sender_names: SenderNames,
+    /// How the status of the other side of a chat begins: the theme's `[chat] statuses`.
+    pub statuses: Statuses,
+    /// What the rows of the chat list tell: the theme's `[chat_list]`.
+    pub chat_list: ChatList,
+    /// What the strip of pinned messages tells: the theme's `[chat] pinned`.
+    pub pinned: PinnedStrip,
+    /// Where pictures are in a message: the theme's `[chat] media`.
+    pub pictures: MediaPlace,
+    /// How long something takes and how large it is: the theme's `[chat] amounts`.
+    pub amounts: Amounts,
+    /// What files look like: the theme's `[chat] files`.
+    pub files: Files,
+    /// Where it is seen how much of them is loaded: the theme's `[chat] loading`.
+    pub loading: Loading,
+    /// What has no bubble: the theme's `[chat] bare`.
+    pub bare: Bare,
+    /// When the time on a picture is seen: the theme's `[chat] picture_time`.
+    pub picture_time: PictureTime,
+    /// Where the buttons of bots are: the theme's `[chat] bot_buttons`.
+    pub bot_buttons: BotButtons,
+    /// The buttons beside a message: the theme's `[chat] beside`.
+    pub beside: Beside,
+    /// What is in the menus: the theme's `[menus]`.
+    pub menus: Menus,
+    /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
+    pub own_icons: bool,
+    /// How profiles are shown: the theme's `[panels.info] profile`.
+    pub profile: InfoProfile,
+    /// They don't tell their IDs: the theme's `[panels.info] ids`.
+    pub hide_ids: bool,
+    /// `[sounds]` has a `click` sound configured with positive volume.
+    pub has_click_sound: bool,
+}
+
+/// A part of `theme.toml` that changes what the session tells, and not only how it is drawn: a
+/// frontend has to be made for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// `[sign_in]`.
+    SignIn,
+    /// `[qr]`.
+    Qr,
+    /// `[chat] dates`.
+    Dates,
+    /// `[chat] initials`.
+    Initials,
+    /// `[chat] sender_names`.
+    SenderNames,
+    /// `[chat] statuses`.
+    Statuses,
+    /// `[chat] pinned`.
+    Pinned,
+    /// `[chat] media`.
+    Pictures,
+    /// `[chat] amounts`.
+    Amounts,
+    /// `[chat] files`.
+    Files,
+    /// `[chat] loading`.
+    Loading,
+    /// `[chat] bare`.
+    Bare,
+    /// `[chat] picture_time`.
+    PictureTime,
+    /// `[chat] bot_buttons`.
+    BotButtons,
+    /// `[chat] beside`.
+    Beside,
+    /// `[chat_list]`.
+    ChatList,
+    /// `[menus]`.
+    Menus,
+    /// `[icons] own`.
+    OwnIcons,
+    /// `[panels.info] profile`.
+    Profile,
+    /// `[panels.info] ids`.
+    ProfileIds,
+}
+
+impl Part {
+    /// All of them.
+    pub const ALL: &'static [Self] = &[
+        Self::SignIn,
+        Self::Qr,
+        Self::Dates,
+        Self::Initials,
+        Self::SenderNames,
+        Self::Statuses,
+        Self::Pinned,
+        Self::Pictures,
+        Self::Amounts,
+        Self::Files,
+        Self::Loading,
+        Self::Bare,
+        Self::PictureTime,
+        Self::BotButtons,
+        Self::Beside,
+        Self::ChatList,
+        Self::Menus,
+        Self::OwnIcons,
+        Self::Profile,
+        Self::ProfileIds,
+    ];
+}
+
+impl SessionConfig {
+    /// For a frontend that draws these `parts` of `theme`.
+    pub fn drawing(mut self, parts: &'static [Part], theme: &Theme) -> Self {
+        self.parts = parts;
+        self.follow(theme);
+        self
+    }
+
+    /// How messages show what is in them besides their text.
+    pub(crate) fn media_look(&self) -> MediaLook {
+        MediaLook {
+            pictures: self.pictures,
+            files: self.files,
+            bare: self.bare,
+            bot_buttons: self.bot_buttons,
+        }
+    }
+
+    /// Takes from `theme` what is the session's.
+    fn follow(&mut self, theme: &Theme) {
+        self.media_max_width = theme.chat.media_max_width;
+        self.group_gap = theme.chat.group_window_secs;
+        self.status_time = Some(theme.panels.status_time);
+        self.has_click_sound = theme
+            .sounds
+            .get(crate::theme::sounds::SoundEvent::Click)
+            .is_some()
+            && theme.sounds.volume > 0.0;
+        for part in self.parts {
+            match part {
+                Part::SignIn => self.sign_in = theme.sign_in,
+                Part::Qr => self.qr = theme.qr.style(&theme.tokens),
+                Part::Dates => self.dates = theme.chat.dates,
+                Part::Initials => self.initials = theme.chat.initials,
+                Part::SenderNames => self.sender_names = theme.chat.sender_names,
+                Part::Statuses => self.statuses = theme.chat.statuses,
+                Part::Pinned => self.pinned = theme.chat.pinned,
+                Part::Pictures => self.pictures = theme.chat.media,
+                Part::Amounts => self.amounts = theme.chat.amounts,
+                Part::Files => self.files = theme.chat.files,
+                Part::Loading => self.loading = theme.chat.loading,
+                Part::Bare => self.bare = theme.chat.bare,
+                Part::PictureTime => self.picture_time = theme.chat.picture_time,
+                Part::BotButtons => self.bot_buttons = theme.chat.bot_buttons,
+                Part::Beside => self.beside = theme.chat.beside,
+                Part::ChatList => self.chat_list = theme.chat_list,
+                Part::Menus => self.menus.clone_from(&theme.menus),
+                Part::OwnIcons => self.own_icons = theme.icons.own,
+                Part::Profile => self.profile = theme.panels.info_profile,
+                Part::ProfileIds => self.hide_ids = !theme.panels.info_ids,
+            }
+        }
+    }
 }
 
 impl From<&SharedSettings> for SessionConfig {
     fn from(s: &SharedSettings) -> Self {
-        Self {
+        let mut config = Self {
             low_memory: s.app.low_memory,
             media: s.media,
             unread_in_title: s.notifications.unread_in_title,
             no_pictures: false,
-            media_max_width: s.theme.chat.media_max_width,
-            group_gap: s.theme.chat.group_window_secs,
             send_with_ctrl_enter: s.app.send_with_ctrl_enter,
-        }
+            proxied: s.telegram.proxy.is_some(),
+            ..Self::default()
+        };
+        config.follow(&s.theme);
+        config
     }
 }
 
@@ -161,6 +373,8 @@ pub struct Status {
     pub text: String,
     /// It reports a failure.
     pub is_error: bool,
+    /// When it goes away.
+    until: Option<Instant>,
 }
 
 /// A text box a frontend draws; the session says when its text changes or it takes focus.
@@ -170,6 +384,8 @@ pub enum Input {
     Auth,
     /// The sign-in form's second field (last name).
     AuthSecondary,
+    /// The calling code of the phone number, where it has a field of its own.
+    AuthCallingCode,
     /// Search filter inside the sign-in country picker.
     AuthCountrySearch,
     /// The chat list's search box.
@@ -185,6 +401,11 @@ pub enum Input {
 pub enum Menu {
     /// A chat's actions.
     Chat {
+        /// The chat.
+        chat_id: i64,
+    },
+    /// The open chat's actions, from the button over its messages.
+    OpenChat {
         /// The chat.
         chat_id: i64,
     },
@@ -211,6 +432,9 @@ pub enum ChatOp {
     /// Open the timed mute picker (`1h` / `8h` / `2d` / `Forever` / `Unmute`).
     #[cfg(feature = "timed-ttl")]
     TimedMute,
+    /// Turn its sound off for a while.
+    #[cfg(feature = "timed-ttl")]
+    MuteFor(MuteDuration),
     /// Open the per-chat auto-delete timer picker.
     #[cfg(feature = "timed-ttl")]
     AutoDelete,
@@ -267,6 +491,8 @@ pub enum MessageOp {
     Report,
     /// Delete it, for everyone too when `true`.
     Delete(bool),
+    /// Delete it, and ask for whom.
+    DeletePrompt,
     /// Inspect members who read this outgoing message.
     #[cfg(feature = "timed-ttl")]
     SeenBy,
@@ -362,8 +588,12 @@ pub enum Action {
 
     /// The sign-in form's main field changed.
     SetAuthInput(String),
+    /// Types the calling code, where it has a field of its own.
+    SetAuthCallingCode(String),
     /// The sign-in form's second field changed.
     SetAuthSecondary(String),
+    /// A key that is no digit was pressed in this cell of a code.
+    ShakeAuthCell(usize),
     /// Submit the sign-in form.
     SubmitAuth,
     /// Advance past the initial sign-in welcome screen.
@@ -378,6 +608,8 @@ pub enum Action {
     SetAuthCountryQuery(String),
     /// Pick a country by ISO2 code on the Phone sign-in step.
     PickAuthCountry(&'static str),
+    /// Picks the first country that the search found.
+    PickFoundAuthCountry,
     /// Sign in with a QR code instead of a phone number.
     UseQrLogin,
     /// Sign in with this phone number, whatever step is asked for now.
@@ -456,13 +688,24 @@ pub enum Action {
     },
     /// Forget what waits to be confirmed: another entry is highlighted.
     Disarm,
+    /// The time [`Session::next_change`] told of is over.
+    TimePassed,
+
+    /// The pointer came over this part of a message that has [`Corners::listens`], or left it.
+    ///
+    /// [`Corners::listens`]: view_model::message::beside::Corners::listens
+    PointedAt(i64, pointed::Spot, bool),
 
     /// Load more chats (the view reached the end of the chat list).
     LoadMoreChats,
+    /// These rows of the chat list are in view.
+    ChatsShown(Range<usize>),
     /// Load older history (the view reached the top).
     LoadMoreHistory,
     /// Load newer history (the view reached the bottom of what's loaded).
     LoadNewerHistory,
+    /// Load the pictures of this message and those around it (the view reached it).
+    LoadPreviews(i64),
     /// Record that a sponsored message in the open channel became visible.
     ViewSponsoredMessage {
         /// Channel chat id.
@@ -503,6 +746,8 @@ pub enum Action {
     ScrollDownOrReturn(bool),
     /// Jump to the pinned message the strip shows and move the strip to the next one.
     CyclePinned,
+    /// Hide the pinned strip of the open chat until another message is pinned.
+    HidePinned,
     /// Jump to the next unread mention.
     JumpNextMention,
     /// Jump to the next message with an unread reaction.
@@ -539,9 +784,13 @@ pub enum Action {
     MessageDrag(i64),
     /// The left button went up.
     MessageRelease,
+    /// A picture or a file of a message is clicked: opens it, or (un)selects the message
+    /// while others are selected.
+    MediaPress(i64),
     /// Clear the selection.
     ClearSelection,
-    /// The mouse went down on byte `at` of a message's text, for the `clicks`th time.
+    /// The mouse went down on byte `at` of a message's text, for the `clicks`th time: starts
+    /// to select in it, or (un)selects the message while others are selected.
     TextPress {
         /// The message.
         message_id: i64,
@@ -648,6 +897,12 @@ pub enum Action {
     CloseOverlay,
     /// `Esc`: close the innermost open thing.
     Dismiss,
+    /// Check the box in the open question, or uncheck it.
+    CheckQuestion,
+    /// Say yes to the open question.
+    AnswerQuestion,
+    /// Say no to it.
+    CloseQuestion,
     /// The overlay's text box changed.
     SetOverlayInput(String),
     /// Submit the overlay's text box.
@@ -677,6 +932,8 @@ pub enum Action {
     SendFilesAs(bool),
     /// Show a shared-media tab of the profile.
     SetProfileTab(SharedMediaFilter),
+    /// Go back from them to the profile, where they are a page of their own.
+    CloseProfileMedia,
     /// Load more of the profile's shared media.
     LoadMoreSharedMedia,
     /// Edit another field of the own profile.
@@ -737,6 +994,8 @@ pub struct Session {
     pub auth: AuthState,
     /// The chat list.
     pub sidebar: SidebarState,
+    /// The albums at the end of its chats.
+    albums: LastAlbums,
     /// The open chat's messages.
     pub timeline: TimelineState,
     /// The composer.
@@ -755,10 +1014,17 @@ pub struct Session {
     pub unread: i32,
     /// Runtime panel widths and adaptive narrow-window navigation state.
     pub layout: PanelLayout,
+    /// The QR code on the screen, made again only when it shows something else.
+    qr: Option<Qr>,
     /// When `Some(message_id)`, the next picked file replaces that message's media instead of sending new files.
     pending_replace_media: Option<i64>,
+    /// The newest pinned message of each chat whose strip is hidden.
+    hidden_pins: HashMap<i64, i64>,
     /// The [`Action::Confirm`] asked once.
     armed: Option<String>,
+    /// What is asked in a box over the window, which takes everything somebody does until it is
+    /// answered.
+    pub question: Option<Question>,
     /// Locally stashed drafts for quick recall (`Ctrl+S`).
     #[cfg(feature = "scheduled-messages")]
     pub stashed: Vec<tgrs_core::model::StashedMessage>,
@@ -794,17 +1060,33 @@ impl Session {
     }
 
     pub(crate) fn format_short_timestamp(&self, timestamp: i32) -> String {
-        format_short_timestamp_at(timestamp, self.today(), &self.clock.time_zone())
+        /// For how many seconds a message counts as new.
+        const NEW: i64 = 20 * 3600;
+
+        let today = self.today();
+        if self.config.dates == Dates::Short {
+            return format_short_timestamp_at(timestamp, today, &self.clock.time_zone());
+        }
+        let time = self.local_time(timestamp);
+        let age = self.clock.now_unix() - i64::from(timestamp);
+        let days = time.date().duration_until(today).as_hours() / 24;
+        let format = match days.abs() {
+            _ if age.abs() < NEW => "%H:%M",
+            0..=6 => "%a",
+            _ => "%d.%m.%y",
+        };
+        time.strftime(format).to_string()
     }
 
     /// A session over `store`, before sign-in.
     pub fn new(store: Arc<Store>, config: SessionConfig, clock: Arc<dyn Clock>) -> Self {
         Self {
+            auth: AuthState::new(config.sign_in),
             store,
             config,
             clock,
-            auth: AuthState::default(),
             sidebar: SidebarState::default(),
+            albums: LastAlbums::default(),
             timeline: TimelineState::default(),
             composer: ComposerState::default(),
             overlay: Overlay::None,
@@ -814,8 +1096,11 @@ impl Session {
             connection_state: tgrs_client::ConnectionState::Connected,
             unread: 0,
             layout: PanelLayout::default(),
+            qr: None,
             pending_replace_media: None,
+            hidden_pins: HashMap::new(),
             armed: None,
+            question: None,
             #[cfg(feature = "scheduled-messages")]
             stashed: Vec::new(),
             #[cfg(feature = "bot-keyboards")]
@@ -854,16 +1139,20 @@ impl Session {
         }
     }
 
-    /// What to do with the chat at `index` of the chat list in view, as
-    /// [`Self::row_shown`]: load more chats near the end of the loaded ones.
-    pub fn chat_shown(&self, index: usize) -> Option<Action> {
-        let near_end = index + LOAD_MORE_ROWS >= self.sidebar.chats.len();
-        (near_end && self.sidebar.has_more()).then_some(Action::LoadMoreChats)
+    /// What to do with the chats at `rows` of the chat list in view, as [`Self::row_shown`]:
+    /// load more chats near the end of the loaded ones, and what the last messages of other
+    /// chats than before belong to.
+    pub fn chats_shown(&self, rows: Range<usize>) -> impl Iterator<Item = Action> + use<> {
+        let near_end = rows.end + LOAD_MORE_ROWS >= self.sidebar.chats.len();
+        let more = (near_end && self.sidebar.has_more()).then_some(Action::LoadMoreChats);
+        let others = self.albums.rows != rows;
+        let shown = others.then_some(Action::ChatsShown(rows));
+        more.into_iter().chain(shown)
     }
 
     /// What to do with row `index` in view: load more messages when it's near an end of the
-    /// loaded ones, or report a newly visible sponsored message. `None` most of the time, so
-    /// views can ask while they draw.
+    /// loaded ones, load its pictures, or report a newly visible sponsored message. `None` most
+    /// of the time, so views can ask while they draw.
     pub fn row_shown(&self, index: usize) -> Option<Action> {
         if let Some(timeline::TimelineRow::Sponsored(slot)) = self.timeline.rows.get(index)
             && let Some(msg) = self.timeline.sponsored.get(*slot)
@@ -888,8 +1177,28 @@ impl Session {
         } else if index + LOAD_MORE_ROWS >= self.timeline.rows.len() && more(Edge::Newer) {
             Some(Action::LoadNewerHistory)
         } else {
-            None
+            self.lacks_previews(index).map(Action::LoadPreviews)
         }
+    }
+
+    /// The message in row `index`, if pictures of it weren't asked for yet.
+    fn lacks_previews(&self, index: usize) -> Option<i64> {
+        let timeline::TimelineRow::Message {
+            msg_index,
+            album_indices,
+            ..
+        } = self.timeline.rows.get(index)?
+        else {
+            return None;
+        };
+        let album = album_indices.iter().chain([msg_index]);
+        let mut messages = album.filter_map(|&at| self.timeline.messages.get(at));
+        messages
+            .find(|msg| {
+                let files = self.previews_of(msg);
+                files.iter().any(|(id, _)| !self.media.is_requested(*id))
+            })
+            .map(MessageEntry::id)
     }
 
     /// Persistent connection banner text when not connected, or `None` once connected.
@@ -905,6 +1214,12 @@ impl Session {
             tgrs_client::ConnectionState::Connecting => Some(t!("connection-connecting")),
             tgrs_client::ConnectionState::Updating => Some(t!("connection-updating")),
         }
+    }
+
+    /// Whether something to look at is over the chat: what moves there stands still meanwhile.
+    pub fn is_chat_covered(&self) -> bool {
+        let composer = &self.composer;
+        self.overlay != Overlay::None || composer.picker.open || composer.inline_query.is_some()
     }
 
     /// The window's title, e.g. `tgrs (3)`.
@@ -927,16 +1242,44 @@ impl Session {
     }
 
     /// The settings the session was made with.
-    pub fn config(&self) -> SessionConfig {
-        self.config
+    pub fn config(&self) -> &SessionConfig {
+        &self.config
+    }
+
+    /// The QR code of the link that is shown: to sign in, or of a profile.
+    pub fn qr(&self) -> Option<&Qr> {
+        self.qr.as_ref()
+    }
+
+    fn follow_qr(&mut self) {
+        let link = match (&self.overlay, &self.auth.prompt) {
+            #[cfg(feature = "extended-profile")]
+            (Overlay::ProfileQr { link }, _) => link,
+            (_, AuthPrompt::QrCode { link }) => link,
+            _ => {
+                self.qr = None;
+                return;
+            }
+        };
+        let style = self.config.qr;
+        if self.qr.as_ref().is_none_or(|qr| !qr.is_of(link, style)) {
+            self.qr = Qr::new(link, style);
+        }
     }
 
     /// Applies an action.
     pub fn update(&mut self, action: Action) -> Effects {
+        self.end_status();
+        let fx = self.apply(action);
+        self.follow_qr();
+        fx
+    }
+
+    fn apply(&mut self, action: Action) -> Effects {
         let mut fx = Effects::default();
         let armed = match &action {
             // Something happening in the background isn't a change of mind
-            Action::Backend(_) => self.armed.clone(),
+            Action::Backend(_) | Action::TimePassed => self.armed.clone(),
             _ => self.armed.take(),
         };
         match action {
@@ -944,13 +1287,35 @@ impl Session {
                 self.armed = armed;
                 self.on_event(event, &mut fx);
             }
+            Action::TimePassed => {
+                self.armed = armed;
+                let now = self.clock.now_instant();
+                if self.auth.count_down(now) {
+                    fx.send(BackendCommand::Auth(AuthAnswer::ResendCode));
+                }
+                for (chat_id, message_id) in self.albums.ask(now) {
+                    fx.send(BackendCommand::LoadAlbum {
+                        chat_id,
+                        message_id,
+                    });
+                }
+                self.timeline.pointed.time_passed(now);
+            }
+            Action::PointedAt(message_id, spot, is_over) => {
+                self.armed = armed;
+                let now = self.clock.now_instant();
+                self.timeline.pointed.tell(message_id, spot, is_over, now);
+            }
             // Taken above
             Action::Disarm => {}
             Action::Confirm { key, action } => {
                 if armed.as_ref() == Some(&key) {
                     return self.update(*action);
                 }
-                self.armed = Some(key);
+                match self.config.menus.confirm {
+                    Confirm::Again => self.armed = Some(key),
+                    Confirm::Box => self.ask(Ask::Do(action)),
+                }
             }
             Action::Command(cmd) => {
                 // The link was picked
@@ -961,18 +1326,30 @@ impl Session {
                 }
                 fx.send(cmd);
             }
-            Action::SetAuthInput(text) => self.auth.set_input(text),
-            Action::SetAuthSecondary(text) => self.auth.secondary = text,
-            Action::AuthStart => {
-                self.auth.welcome_dismissed = true;
-                self.auth.override_step = None;
-                self.auth.error = None;
-                if self.auth.details.leaves_qr {
-                    fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
-                } else {
+            Action::SetAuthInput(text) => {
+                let was_full = self.auth.fills_cells();
+                self.auth.set_input(text);
+                if self.auth.fills_cells() && !was_full {
+                    return self.apply(Action::SubmitAuth);
+                }
+            }
+            Action::ShakeAuthCell(cell) => self.auth.shake(Some(cell)),
+            Action::SetAuthCallingCode(text) => {
+                if self.auth.set_calling_code(&text) {
                     fx.focus = Some(Input::Auth);
                 }
             }
+            Action::SetAuthSecondary(text) => self.auth.secondary = text,
+            Action::AuthStart => {
+                if self.auth.details.leaves_qr {
+                    fx.commands
+                        .extend(self.auth.want_qr().map(BackendCommand::Auth));
+                } else {
+                    self.auth.start();
+                    fx.focus = Some(Input::Auth);
+                }
+            }
+            Action::AuthBack if self.auth.is_after_qr() => return self.apply(Action::UseQrLogin),
             Action::AuthBack => {
                 self.auth.go_back();
                 fx.set_input(Input::Auth, self.auth.input.clone());
@@ -997,6 +1374,11 @@ impl Session {
                 });
             }
             Action::SetAuthCountryQuery(text) => self.auth.country_query = text,
+            Action::PickFoundAuthCountry => {
+                if let Some(found) = self.auth.found_countries().first() {
+                    return self.apply(Action::PickAuthCountry(found.iso2));
+                }
+            }
             Action::PickAuthCountry(iso2) => {
                 self.auth.pick_country(iso2);
                 fx.set_input(Input::Auth, self.auth.input.clone());
@@ -1011,19 +1393,21 @@ impl Session {
                     if let AuthAnswer::Phone(ref phone) = answer {
                         self.auth.last_phone =
                             self.auth.formatted_phone().unwrap_or_else(|| phone.clone());
-                        self.auth.override_step = None;
                         self.auth.country_picker_open = false;
                     }
                     self.auth.error = None;
-                    fx.send(BackendCommand::Auth(answer));
+                    let answer = self.auth.give(answer);
+                    fx.commands.extend(answer.map(BackendCommand::Auth));
+                } else if self.auth.cells().is_some() {
+                    self.auth.shake(Some(self.auth.input.len()));
+                } else if self.auth.is_split() {
+                    // `Enter` after the calling code
+                    fx.focus = Some(Input::Auth);
                 }
             }
             Action::UseQrLogin => {
-                self.auth.welcome_dismissed = true;
-                self.auth.override_step = None;
-                self.auth.country_picker_open = false;
-                self.auth.error = None;
-                fx.send(BackendCommand::Auth(AuthAnswer::QrCode));
+                fx.commands
+                    .extend(self.auth.want_qr().map(BackendCommand::Auth));
             }
             Action::SignInWithPhone(phone) => {
                 self.auth.error = None;
@@ -1165,11 +1549,23 @@ impl Session {
                     fx.send(BackendCommand::LoadMoreHistory);
                 }
             }
+            Action::LoadPreviews(message_id) => {
+                let messages = &self.timeline.messages;
+                if let Some(at) = messages.iter().position(|msg| msg.id() == message_id) {
+                    let around = self.preview_window() / 2;
+                    let end = messages.len().min(at + around + 1);
+                    self.request_previews(at.saturating_sub(around)..end, &mut fx);
+                }
+            }
             Action::LoadMoreChats => {
                 if self.sidebar.ask_more() {
                     let archived = self.sidebar.folder == ChatFolderFilter::Archived;
                     fx.send(BackendCommand::LoadMoreChats(archived));
                 }
+            }
+            Action::ChatsShown(rows) => {
+                self.albums.rows = rows;
+                self.follow_albums();
             }
             Action::LoadNewerHistory => {
                 let now = self.clock.now_instant();
@@ -1252,6 +1648,12 @@ impl Session {
                 }
             }
             Action::CyclePinned => self.cycle_pinned(&mut fx),
+            Action::HidePinned => {
+                let newest = self.store.open_chat_pinned_snapshot();
+                if let Some(newest) = newest.first() {
+                    self.hidden_pins.insert(self.open_chat_id(), newest.id());
+                }
+            }
             Action::JumpNextMention => {
                 let id = self.open_chat_id();
                 if id != 0 {
@@ -1278,7 +1680,7 @@ impl Session {
                     return fx;
                 }
                 if selecting {
-                    self.timeline.toggle_selected(message_id);
+                    self.timeline.toggle_row(message_id);
                 }
                 self.timeline.pressed = Some(message_id);
             }
@@ -1288,6 +1690,16 @@ impl Session {
                 }
             }
             Action::MessageRelease => self.timeline.pressed = None,
+            Action::MediaPress(id) if self.timeline.selected.is_empty() => {
+                match self.loading_of(id) {
+                    Some(file_id) => fx.send(BackendCommand::CancelTransfer(file_id)),
+                    None => self.message_op(MessageOp::OpenMedia, id, &mut fx),
+                }
+            }
+            Action::MediaPress(id) => {
+                self.menu = None;
+                self.timeline.toggle_row(id);
+            }
             Action::ClearSelection => self.timeline.selected.clear(),
             Action::TextPress {
                 message_id,
@@ -1295,8 +1707,17 @@ impl Session {
                 clicks,
             } => {
                 self.menu = None;
-                self.timeline.text_selection = self.timeline.message(message_id).map(|m| {
-                    let text = crate::session::view_model::message::text_vm(m).text;
+                let look = self.config.media_look();
+                let message = self.timeline.message(message_id);
+                let on_link = message.is_some_and(|m| body_entity_at_byte(m, look, at).is_some());
+                if !self.timeline.selected.is_empty() && !on_link {
+                    self.timeline.text_selection = None;
+                    self.timeline.toggle_row(message_id);
+                    self.timeline.pressed = Some(message_id);
+                    return fx;
+                }
+                self.timeline.text_selection = message.map(|m| {
+                    let text = text_vm(m, look).text;
                     TextSelection::press(message_id, text, at, clicks)
                 });
             }
@@ -1305,7 +1726,10 @@ impl Session {
                     selection.drag(at);
                 }
             }
-            Action::TextRelease => self.release_text(&mut fx),
+            Action::TextRelease => {
+                self.timeline.pressed = None;
+                self.release_text(&mut fx);
+            }
             Action::ActivateEntity(target) => self.activate_entity(target, &mut fx),
             Action::CopyCodeBlock { message_id, index } => {
                 if let Some(block) = self
@@ -1341,6 +1765,10 @@ impl Session {
             Action::DeleteSelected(revoke) => {
                 let chat_id = self.open_chat_id();
                 let message_ids = self.timeline.selected_ids();
+                if self.config.menus.confirm == Confirm::Box {
+                    self.ask_to_delete(message_ids);
+                    return fx;
+                }
                 self.timeline.selected.clear();
                 if chat_id != 0 && !message_ids.is_empty() {
                     fx.send(BackendCommand::DeleteMessages {
@@ -1609,6 +2037,13 @@ impl Session {
             }
             Action::Open(open) => self.open(open, &mut fx),
             Action::CloseOverlay => self.overlay = Overlay::None,
+            Action::CheckQuestion => {
+                if let Some(question) = &mut self.question {
+                    question.checked = !question.checked;
+                }
+            }
+            Action::AnswerQuestion => self.answer(&mut fx),
+            Action::CloseQuestion => self.question = None,
             Action::Dismiss => self.dismiss(&mut fx),
             Action::SetOverlayInput(text) => {
                 self.overlay.set_input(text);
@@ -1698,14 +2133,18 @@ impl Session {
                 }
             }
             Action::SetProfileTab(filter) => {
+                let paged = self.config.profile == InfoProfile::Sections;
                 if let Overlay::Profile {
                     chat_id,
                     tab,
                     items,
                     loading,
+                    media,
+                    ..
                 } = &mut self.overlay
-                    && *tab != filter
+                    && (*tab != filter || (paged && !*media))
                 {
+                    *media = paged;
                     *tab = filter;
                     items.clear();
                     *loading = true;
@@ -1716,12 +2155,18 @@ impl Session {
                     });
                 }
             }
+            Action::CloseProfileMedia => {
+                if let Overlay::Profile { media, .. } = &mut self.overlay {
+                    *media = false;
+                }
+            }
             Action::LoadMoreSharedMedia => {
                 if let Overlay::Profile {
                     chat_id,
                     tab,
                     items,
                     loading,
+                    ..
                 } = &mut self.overlay
                     && !*loading
                     && let Some(last) = items.last()
@@ -1757,21 +2202,31 @@ impl Session {
     fn on_event(&mut self, event: BackendEvent, fx: &mut Effects) {
         match event {
             BackendEvent::AuthPrompt(prompt) => {
-                self.auth.set_prompt(prompt);
-                fx.set_input(Input::Auth, self.auth.input.clone());
-                fx.set_input(Input::AuthSecondary, "");
-                fx.set_input(Input::AuthCountrySearch, "");
-                fx.focus = Some(Input::Auth);
-            }
-            BackendEvent::AuthError(message) => self.auth.error = Some(message),
-            BackendEvent::AuthDetails(details) => {
-                if self.auth.country_iso2.is_none()
-                    && let Some(iso2) = details.country.as_deref()
-                    && let Some(country) = tgrs_core::countries::by_iso2(iso2)
-                {
-                    self.auth.country_iso2 = Some(country.iso2);
+                let is_signed_out = Overlay::Settings(SettingsPage::SignedOut);
+                if prompt == AuthPrompt::Ready && self.overlay == is_signed_out {
+                    self.overlay = Overlay::None;
                 }
-                self.auth.details = details;
+                if self.auth.set_prompt(prompt) {
+                    fx.set_input(Input::Auth, self.auth.input.clone());
+                    fx.set_input(Input::AuthSecondary, "");
+                    fx.set_input(Input::AuthCountrySearch, "");
+                    fx.focus = Some(Input::Auth);
+                }
+                if self.auth.prompt == AuthPrompt::Login {
+                    let given = self.auth.take_given();
+                    fx.commands.extend(given.map(BackendCommand::Auth));
+                }
+            }
+            BackendEvent::AuthError(message) => self.auth.refuse(message),
+            BackendEvent::AuthDetails(details) => {
+                if let Some(iso2) = &details.country {
+                    self.auth.guess_country(iso2);
+                }
+                self.auth.learn(details, self.clock.now_instant());
+            }
+            BackendEvent::SignInNeeded(details) => {
+                self.auth.needed = true;
+                self.auth.learn(details, self.clock.now_instant());
             }
             BackendEvent::StoreUpdated { sidebar, timeline } => {
                 if sidebar {
@@ -1809,9 +2264,11 @@ impl Session {
             BackendEvent::LoggedOut => {
                 self.overlay = Overlay::None;
                 self.menu = None;
-                self.auth = AuthState::default();
+                self.question = None;
+                self.auth = AuthState::new(self.config.sign_in);
                 self.timeline.clear_for_chat_switch();
                 self.sidebar = SidebarState::default();
+                self.albums = LastAlbums::default();
                 self.composer = ComposerState::default();
                 self.media = MediaState::default();
                 self.pending_replace_media = None;
@@ -1914,6 +2371,7 @@ impl Session {
                     tab,
                     items,
                     loading,
+                    ..
                 } = &mut self.overlay
                     && *open == chat_id
                     && *tab == filter
@@ -1932,6 +2390,17 @@ impl Session {
                     for (file_id, path) in wanted {
                         self.want_file(file_id, path, fx);
                     }
+                }
+            }
+            BackendEvent::SharedMediaCounted { chat_id, counts } => {
+                if let Overlay::Profile {
+                    chat_id: open,
+                    counts: shown,
+                    ..
+                } = &mut self.overlay
+                    && *open == chat_id
+                {
+                    *shown = counts;
                 }
             }
             BackendEvent::StickerSetsLoaded(sets) => {
@@ -2066,6 +2535,9 @@ impl Session {
                     self.set_status(format!("{what}: {e}"), true);
                 }
             }
+            BackendEvent::AlbumLoaded { chat_id, messages } => {
+                self.albums.loaded(chat_id, &messages);
+            }
             BackendEvent::ProfileSaved => {
                 if matches!(self.overlay, Overlay::EditProfile { .. }) {
                     self.overlay = Overlay::None;
@@ -2095,7 +2567,10 @@ impl Session {
             BackendEvent::FileFailed { file_id, message } => {
                 tracing::debug!(file_id, "no preview: {message}");
             }
-            BackendEvent::InlineResultsLoaded(response) => self.composer.inline_loaded(response),
+            BackendEvent::InlineResultsLoaded(response) => {
+                self.composer.inline_loaded(response);
+                self.request_result_previews(fx);
+            }
             BackendEvent::InlineQueryFailed {
                 bot_username,
                 query,
@@ -2178,8 +2653,9 @@ impl Session {
     pub fn tell_theme(&mut self, change: &Change) {
         match change {
             Change::Theme(theme, skipped) => {
-                self.config.media_max_width = theme.chat.media_max_width;
-                self.config.group_gap = theme.chat.group_window_secs;
+                self.config.follow(theme);
+                self.auth.restyle(self.config.sign_in);
+                self.follow_qr();
                 for entry in skipped {
                     tracing::warn!("theme.toml: {entry}");
                 }
@@ -2200,15 +2676,61 @@ impl Session {
     }
 
     fn set_status(&mut self, text: impl Into<String>, is_error: bool) {
+        let now = self.clock.now_instant();
         self.status = Some(Status {
             text: text.into(),
             is_error,
+            until: self.config.status_time.map(|time| now + time),
         });
     }
 
+    /// Takes the status away once it was shown for long enough.
+    fn end_status(&mut self) {
+        let now = self.clock.now_instant();
+        let is_over = |status: &mut Status| status.until.is_some_and(|until| until <= now);
+        self.status.take_if(is_over);
+    }
+
+    /// How long until what is shown changes although nothing happens. The frontend then runs
+    /// [`Action::TimePassed`] and draws it again.
+    pub fn next_change(&self) -> Option<Duration> {
+        let now = self.clock.now_instant();
+        let status = self.status.as_ref().and_then(|status| status.until);
+        let status = status.map(|until| until.saturating_duration_since(now));
+        let call = self
+            .auth
+            .shown_call()
+            .and_then(|call| call.next_change(now));
+        let others = [
+            self.albums.next_change(),
+            self.timeline.pointed.next_change(),
+        ];
+        let others = others.into_iter().flatten();
+        let others = others.map(|at| at.saturating_duration_since(now));
+        status.into_iter().chain(call).chain(others).min()
+    }
+
     fn set_folder(&mut self, folder: ChatFolderFilter, fx: &mut Effects) {
+        if self.config.has_click_sound && self.sidebar.folder != folder {
+            fx.send(BackendCommand::PlaySound(
+                crate::theme::sounds::SoundEvent::Click,
+            ));
+        }
         self.sidebar.folder = folder;
         self.refresh_sidebar(fx);
+    }
+
+    /// The chats in view may end with other messages than before.
+    fn follow_albums(&mut self) {
+        if self.config.chat_list.media != chat_list::Media::Pictures {
+            return;
+        }
+        let chats = self.sidebar.chats.iter();
+        let chats = chats
+            .skip(self.albums.rows.start)
+            .take(self.albums.rows.len());
+        let ends = chats.filter_map(|chat| Some((chat.chat_id, chat.last_message.as_ref()?)));
+        self.albums.follow(ends, self.clock.now_instant());
     }
 
     /// Re-reads the chat list from the store and fetches the top chats' avatars.
@@ -2219,6 +2741,7 @@ impl Session {
             self.store.chat_list()
         };
         self.sidebar.refresh(all);
+        self.follow_albums();
         let limit = if self.config.low_memory {
             AVATARS_LOW_MEMORY
         } else {
@@ -2262,51 +2785,86 @@ impl Session {
         if scroll.is_some() {
             fx.scroll = scroll;
         }
-        self.request_previews(fx);
+        let newest = self
+            .timeline
+            .messages
+            .len()
+            .saturating_sub(self.preview_window());
+        self.request_previews(newest..self.timeline.messages.len(), fx);
     }
 
-    fn request_previews(&mut self, fx: &mut Effects) {
-        if self.config.no_pictures || !self.config.media.auto_download_previews {
-            return;
-        }
-        let window = if self.config.low_memory {
+    fn preview_window(&self) -> usize {
+        if self.config.low_memory {
             PREVIEW_WINDOW_LOW_MEMORY
         } else {
             PREVIEW_WINDOW
-        };
-        let start = self.timeline.messages.len().saturating_sub(window);
+        }
+    }
+
+    /// The files `msg` is shown with that may be loaded without being asked: their numbers and
+    /// where they are.
+    fn previews_of(&self, msg: &MessageEntry) -> Vec<(i32, String)> {
         let mut files = Vec::new();
-        let mut animations = Vec::new();
-        let me = self.store.me();
-        for msg in &self.timeline.messages[start..] {
-            let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
-            let preview = msg.media().and_then(|m| m.inline_preview());
-            for file in thumb.into_iter().chain(preview) {
-                if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
-                    files.push((file.id, file.local_path.clone()));
-                }
-            }
-            if msg.sender_id() != me
-                && let Some(photo) = self.store.sender_photo(msg.sender())
-            {
-                files.push((photo.id, photo.local_path));
-            }
-            if let Some(media) = msg.media()
-                && !self.config.low_memory
-                && media.kind == MediaKind::Animation
-                && (media.file.downloaded_path().is_some()
-                    || media.file.size <= ANIMATION_MAX_BYTES)
-            {
-                animations.push((media.file.id, media.file.local_path.clone()));
+        if self.config.no_pictures || !self.config.media.auto_download_previews {
+            return files;
+        }
+        let mut want = |id, path: &str| files.push((id, path.to_owned()));
+        let thumb = msg.link_preview().and_then(|lp| lp.thumbnail.as_ref());
+        let preview = msg.media().and_then(|m| m.inline_preview());
+        for file in thumb.into_iter().chain(preview) {
+            if file.downloaded_path().is_some() || self.config.media.auto_downloads(file.size) {
+                want(file.id, &file.local_path);
             }
         }
+        if msg.sender_id() != self.store.me()
+            && let Some(photo) = self.store.sender_photo(msg.sender())
+        {
+            want(photo.id, &photo.local_path);
+        }
+        if let Some(media) = msg.media()
+            && media.moves()
+            && self.may_move(&media.file)
+        {
+            want(media.file.id, &media.file.local_path);
+        }
+        files
+    }
+
+    /// Whether `file`, a sticker or GIF that moves, is played by itself.
+    fn may_move(&self, file: &MediaFile) -> bool {
+        let is_small = file.downloaded_path().is_some() || file.size <= MOVING_MAX_BYTES;
+        self.config.media.autoplay && is_small
+    }
+
+    /// The file to play in place of a still picture, once it is there.
+    fn moving(&self, file: Option<&MediaFile>) -> Option<PathBuf> {
+        let file = file.filter(|_| self.config.media.autoplay)?;
+        self.media.path(file.id).cloned()
+    }
+
+    fn request_previews(&mut self, messages: Range<usize>, fx: &mut Effects) {
+        let messages = &self.timeline.messages[messages];
+        let files: Vec<_> = messages.iter().map(|msg| self.previews_of(msg)).collect();
+        for (id, path) in files.into_iter().flatten() {
+            self.want_file(id, path, fx);
+        }
+    }
+
+    /// Fetches the pictures of the inline bot's results that are shown.
+    fn request_result_previews(&mut self, fx: &mut Effects) {
+        let query = self.composer.inline_query.as_ref();
+        let response = query.and_then(|query| query.response.as_ref());
+        let results = response.into_iter().flat_map(|response| &response.results);
+        let files: Vec<_> = results
+            .take(GRID_RESULTS)
+            .flat_map(|result| {
+                let moving = result.animation.as_ref().filter(|file| self.may_move(file));
+                result.preview.iter().chain(moving)
+            })
+            .map(|file| (file.id, file.local_path.clone()))
+            .collect();
         for (file_id, path) in files {
             self.want_file(file_id, path, fx);
-        }
-        for (file_id, path) in animations {
-            if self.media.request(file_id) {
-                fx.send(BackendCommand::EnsureAnimationReady { file_id, path });
-            }
         }
     }
 
@@ -2320,7 +2878,11 @@ impl Session {
         let wanted: Vec<_> = set
             .stickers
             .iter()
-            .filter_map(|s| s.preview.as_ref().or(s.preview_fallback.as_ref()))
+            .flat_map(|s| {
+                let still = s.preview.as_ref().or(s.preview_fallback.as_ref());
+                let moving = s.moving.as_ref().filter(|file| self.may_move(file));
+                still.into_iter().chain(moving)
+            })
             .map(|p| (p.id, p.local_path.clone()))
             .collect();
         for (file_id, path) in wanted {
@@ -2364,6 +2926,11 @@ impl Session {
     }
 
     fn open_chat(&mut self, chat_id: i64, fx: &mut Effects) {
+        if self.config.has_click_sound && chat_id != 0 && chat_id != self.open_chat_id() {
+            fx.send(BackendCommand::PlaySound(
+                crate::theme::sounds::SoundEvent::Click,
+            ));
+        }
         if chat_id != 0 {
             self.layout.narrow_pane = NarrowPane::Chat;
             self.sidebar.record_open(chat_id);
@@ -2477,8 +3044,8 @@ impl Session {
                 self.timeline.revealed_spoilers.insert(id);
                 return;
             }
-            if let Some(target) = crate::session::view_model::message::body_entity_at_byte(msg, at)
-            {
+            let look = self.config.media_look();
+            if let Some(target) = body_entity_at_byte(msg, look, at) {
                 self.activate_entity(target, fx);
             }
         }
@@ -2734,6 +3301,11 @@ impl Session {
                 self.overlay = Overlay::TimedMutePicker { chat_id };
             }
             #[cfg(feature = "timed-ttl")]
+            ChatOp::MuteFor(duration) => fx.send(BackendCommand::MuteChatFor {
+                chat_id,
+                duration_secs: duration.seconds(),
+            }),
+            #[cfg(feature = "timed-ttl")]
             ChatOp::AutoDelete => {
                 self.overlay = Overlay::ChatAutoDeletePicker { chat_id };
             }
@@ -2806,7 +3378,7 @@ impl Session {
             MessageOp::Forward if msg.as_ref().is_some_and(|m| !m.can_be_forwarded()) => {
                 self.set_status(t!("notice-no-forwarding"), true);
             }
-            MessageOp::Forward => self.open_forward(vec![message_id], fx),
+            MessageOp::Forward => self.open_forward(self.meant(message_id), fx),
             MessageOp::OpenLink => match msg.map(|m| m.links()).unwrap_or_default().as_slice() {
                 [] => self.set_status(t!("notice-no-links"), true),
                 [link] => fx.send(BackendCommand::OpenUrl(link.clone())),
@@ -2823,6 +3395,21 @@ impl Session {
                 }
                 None => self.set_status(t!("notice-not-a-reply"), true),
             },
+            MessageOp::TogglePin | MessageOp::PinPrompt
+                if chat_id != 0 && self.config.menus.confirm == Confirm::Box =>
+            {
+                self.ask(if msg.is_some_and(|m| m.is_pinned()) {
+                    Ask::Unpin {
+                        chat_id,
+                        message_id,
+                    }
+                } else {
+                    Ask::Pin {
+                        chat_id,
+                        message_id,
+                    }
+                });
+            }
             MessageOp::TogglePin => {
                 if chat_id != 0 {
                     let pinned = msg.is_some_and(|m| m.is_pinned());
@@ -2855,9 +3442,7 @@ impl Session {
                     }
                 }
             }
-            MessageOp::Select => {
-                self.timeline.selected.insert(message_id);
-            }
+            MessageOp::Select => self.timeline.select_row(message_id),
             MessageOp::Copy => {
                 if let Some(m) = msg {
                     fx.send(BackendCommand::CopyText(m.message_content_to_string()));
@@ -2905,6 +3490,7 @@ impl Session {
                 }
             }
             MessageOp::React(emoji) => {
+                self.timeline.pointed = Pointed::default();
                 if matches!(self.overlay, Overlay::ReactionPicker { .. }) {
                     self.overlay = Overlay::None;
                 }
@@ -2930,18 +3516,19 @@ impl Session {
             }
             MessageOp::Report => {
                 if chat_id != 0 {
-                    self.open_report(chat_id, vec![message_id], fx);
+                    self.open_report(chat_id, self.meant(message_id), fx);
                 }
             }
             MessageOp::Delete(revoke) => {
                 if chat_id != 0 {
                     fx.send(BackendCommand::DeleteMessages {
                         chat_id,
-                        message_ids: vec![message_id],
+                        message_ids: self.meant(message_id),
                         revoke,
                     });
                 }
             }
+            MessageOp::DeletePrompt => self.ask_to_delete(self.meant(message_id)),
             #[cfg(feature = "timed-ttl")]
             MessageOp::SeenBy => {
                 if chat_id != 0 {
@@ -2975,6 +3562,15 @@ impl Session {
                     self.open_chat(contact.user_id, fx);
                 }
             }
+        }
+    }
+
+    /// The messages that something done to `message_id` is done to: all of its album, where the
+    /// theme says so.
+    fn meant(&self, message_id: i64) -> Vec<i64> {
+        match self.config.menus.albums {
+            Albums::Part => vec![message_id],
+            Albums::Whole => self.timeline.ids_of_row(message_id),
         }
     }
 
@@ -3041,6 +3637,11 @@ impl Session {
     }
 
     fn open(&mut self, open: Open, fx: &mut Effects) {
+        if self.config.has_click_sound {
+            fx.send(BackendCommand::PlaySound(
+                crate::theme::sounds::SoundEvent::Click,
+            ));
+        }
         let chat_id = self.open_chat_id();
         self.menu = None;
         match open {
@@ -3093,17 +3694,23 @@ impl Session {
                 self.overlay = Overlay::None;
             }
             Open::Profile(id) => {
+                let filter = SharedMediaFilter::Photos;
                 self.overlay = Overlay::Profile {
                     chat_id: id,
-                    tab: SharedMediaFilter::Photos,
+                    tab: filter,
                     items: Vec::new(),
                     loading: true,
+                    counts: Vec::new(),
+                    media: false,
                 };
                 fx.send(BackendCommand::LoadProfile(id));
-                fx.send(BackendCommand::LoadSharedMedia {
-                    chat_id: id,
-                    filter: SharedMediaFilter::Photos,
-                    from_message_id: 0,
+                fx.send(match self.config.profile {
+                    InfoProfile::Fields => BackendCommand::LoadSharedMedia {
+                        chat_id: id,
+                        filter,
+                        from_message_id: 0,
+                    },
+                    InfoProfile::Sections => BackendCommand::CountSharedMedia(id),
                 });
             }
             Open::EditProfile => {
@@ -3203,24 +3810,7 @@ impl Session {
                     .and_then(|p| p.usernames.first().cloned())
                     .map(|u| format!("https://t.me/{u}"))
                     .unwrap_or_else(|| format!("tg://user?id={target_chat_id}"));
-                let (qr_png, qr_lines) = qrcode::QrCode::new(link.as_bytes())
-                    .map(|code| {
-                        let png = crate::bridge::live::render_qr_png(&code);
-                        let lines = code
-                            .render::<qrcode::render::unicode::Dense1x2>()
-                            .quiet_zone(true)
-                            .build()
-                            .lines()
-                            .map(str::to_owned)
-                            .collect();
-                        (png, lines)
-                    })
-                    .unwrap_or_default();
-                self.overlay = Overlay::ProfileQr {
-                    link,
-                    qr_png,
-                    qr_lines,
-                };
+                self.overlay = Overlay::ProfileQr { link };
             }
             #[cfg(feature = "extended-profile")]
             Open::ExtendedProfileEditor => {
@@ -3278,10 +3868,9 @@ impl Session {
 
     fn dismiss(&mut self, fx: &mut Effects) {
         self.pending_replace_media = None;
-        if self.menu.take().is_some() {
+        if self.question.take().is_some() || self.menu.take().is_some() {
         } else if self.auth.country_picker_open {
-            self.auth.country_picker_open = false;
-            self.auth.country_query.clear();
+            self.update_into(Action::ToggleAuthCountryPicker, fx);
         } else if !self.overlay.is_none() {
             self.overlay = Overlay::None;
         } else if self.composer.picker.open {

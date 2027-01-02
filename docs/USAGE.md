@@ -187,7 +187,7 @@ You can also drop files on the terminal window: most terminals paste the paths o
 
 `alt+q` sends the next message without sound: it arrives silently for the people in the chat, like Telegram's "Send without sound". The prompt's title shows `🔕 without sound` until you send it (text, files, an album or a sticker), then the following message has sound again; `alt+q` once more turns it off before sending.
 
-`tgrs` doesn't play media itself. With `media-preview`, images (and the thumbnails of videos, GIFs and files) are previewed under their messages. Files are fetched from Telegram first when needed; progress and errors are shown in the status bar.
+`tgrs` doesn't play videos, songs and voice messages itself: your default applications open them. Stickers and GIFs move in the graphical frontends while their window is active, unless `[media] autoplay` in `config.toml` is off; GIFs and video stickers need the program `ffmpeg` for it. With `media-preview`, images (and the thumbnails of videos, GIFs and files) are previewed under their messages. Files are fetched from Telegram first when needed; progress and errors are shown in the status bar.
 
 - Downloads are listed by leader `t`, see [Downloads](#downloads).
 - Downloads never overwrite: `file.zip` becomes `file (1).zip`.
@@ -196,7 +196,7 @@ You can also drop files on the terminal window: most terminals paste the paths o
 
 ### Downloads
 
-Leader `t` lists the files you've downloaded with `s` or opened with `x` since tgrs started, latest first, with their progress: `⬇` downloading, `⏸` paused, `✓` done, `✗` cancelled or failed. `p` pauses a download, keeping what was downloaded, and resumes a paused (or failed) one from where it stopped; once done, it's opened or saved as you first asked, even if you've switched chats. `x` cancels a download and deletes what was downloaded of it, `enter` opens a finished file and `c` clears finished downloads from the list. Image previews in the chat aren't listed.
+Leader `t` lists the files you've downloaded with `s` or opened with `x` since tgrs started, latest first, with their progress: `⬇` downloading, `⏸` paused, `✓` done, `✗` cancelled or failed. `p` pauses a download, keeping what was downloaded, and resumes a paused (or failed) one from where it stopped; once done, it's opened or saved as you first asked, even if you've switched chats. `x` cancels a download and deletes what was downloaded of it, `enter` opens a finished file and `c` clears finished downloads from the list. Image previews in the chat aren't listed. In the GUIs a theme with `[chat] loading = "ring"` (as `base = "tdesktop"` has) shows the progress on the file in its message, too, and a press on it cancels the download.
 
 ### Notifications
 
@@ -245,6 +245,7 @@ The `[media]` section of `config.toml` sets what's downloaded on its own:
 [media]
 auto_download_previews = true  # load chat previews without being asked
 max_preview_size_mb = 0        # skip bigger previews; 0 for no limit
+autoplay = true                # stickers and GIFs move by themselves in the graphical frontends
 cache_max_size_mb = 0          # trim the cache to this size at startup; 0 keeps it
 cache_max_age_days = 0         # delete files unused this long at startup; 0 keeps them
 ```
@@ -279,9 +280,21 @@ User keybindings in `keymap.toml` are merged over the defaults: binding a comman
 
 ### Theme
 
-`theme.toml` is the look and the layout of every frontend. [`examples/theme.toml`](../examples/theme.toml) lists every entry with its default; an invalid one is skipped with a warning in the log. Copy a whole theme to `theme.toml`, or name its file with `--theme`. Every frontend applies the file within a second of saving it and says so in the status bar; one that isn't valid TOML changes nothing.
+`theme.toml` is the look and the layout of every frontend. [`examples/theme.toml`](../examples/theme.toml) lists every entry with its default; an invalid one is skipped with a warning in the log. Copy a whole theme to `theme.toml`, or name its file with `--theme`. Every frontend applies the file within a second of saving it and says so in the status bar; one that isn't valid TOML changes nothing. Themes can also override icons from a directory (`[icons] dir = "./icons"`), place up to 16 click-through static or animated overlays behind or above panes (`[[decorations]]` in the graphical frontends), and ship WAV/OGG/FLAC/MP3 sound packs (`[sounds]`, active when built with `--features theme-sounds`, suppressing the OS notification daemon sound when `receive`/`mention` is overridden).
 
-The graphical frontends look like Telegram Desktop's Night theme until it says otherwise:
+`base = "tdesktop"`, on the first line, starts from a look closer to Telegram Desktop's instead of tgrs's own ([`assets/themes/tdesktop.toml`](../assets/themes/tdesktop.toml)). Both are made of the same entries, so everything the file sets after it goes over the base: take all of a look, or only parts. That base has no folders beside the chats, as Telegram Desktop has none until you make some; this brings those of tgrs back:
+
+```toml
+base = "tdesktop"
+
+[panels.folders]
+visible = true
+
+[panels.chats]
+left = []
+```
+
+The graphical frontends have the colors of Telegram Desktop's Night theme until it says otherwise:
 
 ```toml
 [palette]
@@ -313,8 +326,18 @@ style = "toast"    # or "bar" for a full-width status bar
 
 In the graphical frontends, signing in walks through Welcome, QR code or phone number (with a
 searchable country picker and formatting), verification code (with SMS resend), and two-step
-password; Settings is grouped into categories with back navigation; and right-clicking the Send
+password; without a network it goes on as soon as there is one. `[sign_in]`, `[forms]` and
+`[qr]` of `theme.toml` say how these screens look, part by part, and `[motion]` how they
+move; Settings is grouped into categories with back navigation; and right-clicking the Send
 button offers **Send without sound**.
+
+The desktop draws the frame of their window. With `[window] frame = "own"`, a part of
+`base = "tdesktop"`, tgrs draws it as Telegram Desktop does: drag the bar at the top to move the
+window, click it twice to maximize, and drag the edges to size it.
+
+`Ctrl` and a click on a message select it, as **Select** in its menu does. While messages are
+selected, a click on another one, also on its text or its picture, selects that as well or takes
+it back, an album as a whole; `Ctrl+C` copies their texts, and `Esc` ends it.
 
 The terminal's sections are `[ui]` (borders, sizes and bars) and `[highlight]` (colors); `[panels]` moves and hides its chat list, composer and status bar too. Without a theme, `tgrs-ratatui` follows your terminal's colors: text uses the terminal's default foreground and background, accents use its ANSI palette, and secondary text is dimmed rather than given a fixed color. To change a color, set a Highlight Group, like Vim's:
 

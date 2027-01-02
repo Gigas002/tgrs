@@ -424,3 +424,28 @@ fn desktop_updates_cover_drafts_pins_folders_blocks_and_forum_topics() {
         })
     ));
 }
+
+#[test]
+fn what_is_played_on_another_device_is_heard() {
+    let heard = |update| match update {
+        Some(EngineUpdate::MessagesHeard {
+            chat_id,
+            message_ids,
+        }) => (chat_id, message_ids),
+        other => panic!("{other:?}"),
+    };
+    let account = heard(convert_one(tl::types::UpdateReadMessagesContents {
+        messages: vec![3, 4],
+        pts: 1,
+        pts_count: 2,
+        date: None,
+    }));
+    assert_eq!(account, (None, vec![3, 4]));
+    let channel = heard(convert_one(tl::types::UpdateChannelReadMessagesContents {
+        channel_id: 5,
+        top_msg_id: None,
+        saved_peer_id: None,
+        messages: vec![3],
+    }));
+    assert_eq!(channel, (Some(channel_to_bot_api_id(5)), vec![3]));
+}

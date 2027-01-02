@@ -97,6 +97,8 @@ pub struct Look {
     pub status_items: [Vec<BarItem>; 2],
     /// Seconds between two messages of one sender group at most (`[chat] group_window_secs`).
     pub group_window_secs: i32,
+    /// `[sounds]` from `theme.toml`.
+    pub sounds: shared::sounds::Sounds,
 }
 
 impl Look {
@@ -113,6 +115,7 @@ impl Look {
             title_items: BarItem::list("title_bar", &bar.listed, buttons, warnings),
             status_items: BarItem::list("status_bar", file.status_bar(), buttons, warnings),
             group_window_secs: shared.chat.group_window_secs,
+            sounds: shared.sounds.clone(),
         }
     }
 }

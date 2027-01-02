@@ -1,627 +1,662 @@
-//! Wrapped, mouse-selectable text atom for GPUI message bubbles.
-//!
-//! Supports click-drag character selection, double-click word selection, and
-//! triple-click full-text selection while painting crisp selection highlight
-//! rectangles across wrapped lines.
+//! A message's text: wrapped, styled, and selected with the mouse. What is selected is the
+//! caller's to decide.
 
-use std::{ops::Range, sync::Arc};
+use std::{ops::Range, rc::Rc, sync::Arc};
 
 use gpui::{
-    App, AvailableSpace, Bounds, CursorStyle, Element, ElementId, Font, FontStyle, FontWeight,
-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ShapedLine, SharedString, Size,
-    StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle, Window, WrappedLine, fill,
-    point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Element, ElementId, Font,
+    FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, LayoutId,
+    LineLayout, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Rgba,
+    ShapedLine, SharedString, StrikethroughStyle, Style, TextAlign, TextRun, UnderlineStyle,
+    Window, WrappedLine, fill, point, px, size,
 };
 
-use crate::tokens::{Face, NightPalette, Typeface};
+use super::dust;
+use crate::tokens::{NightPalette as P, Size, Typeface, clear, faded};
 
 type DownHandler = Box<dyn Fn(usize, usize, &mut Window, &mut App)>;
 type MoveHandler = Box<dyn Fn(usize, &mut Window, &mut App)>;
 type UpHandler = Box<dyn Fn(&mut Window, &mut App)>;
 
-/// Toolkit-local style run over a UTF-8 byte range of [`SelectableText`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// How a stretch of the text looks.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StyledRun {
-    /// UTF-8 byte range within the element's full text.
+    /// Its bytes.
     pub range: Range<usize>,
-    /// Bold weight.
+    /// Bold.
     pub bold: bool,
-    /// Italic slant.
+    /// Italic.
     pub italic: bool,
-    /// Underlined text.
+    /// Underlined.
     pub underline: bool,
-    /// Struck-through text.
+    /// Struck through.
     pub strikethrough: bool,
-    /// Dimmed quote text.
+    /// Dimmed, a quote.
     pub dim: bool,
-    /// Monospace inline code or preformatted block.
+    /// Code.
     pub code: bool,
-    /// Hyperlink text.
+    /// A link.
     pub link: bool,
-    /// `@username` mention or hashtag.
+    /// A mention or a hashtag.
     pub mention: bool,
-    /// Telegram spoiler (obscured until revealed).
+    /// Hidden until shown.
     pub spoiler: bool,
 }
 
-/// Safely slices `part[start..end]`, clamping to `part.len()` and UTF-8 char
-/// boundaries so stale or malformed run offsets never panic.
-pub fn safe_slice(part: &str, start: usize, end: usize) -> &str {
-    let clamped_start = part.floor_char_boundary(start.min(part.len()));
-    let clamped_end = part.ceil_char_boundary(end.min(part.len()));
-    if clamped_start >= clamped_end {
-        ""
-    } else {
-        part.get(clamped_start..clamped_end).unwrap_or("")
-    }
+/// A message's text.
+#[derive(Debug, Clone, Default)]
+pub struct MessageText {
+    /// The text.
+    pub text: SharedString,
+    /// Its styled stretches, in order and apart from each other.
+    pub runs: Arc<[StyledRun]>,
+    /// Spoilers are shown.
+    pub spoilers: bool,
+    /// Its color, if it isn't the usual one.
+    pub color: Option<Rgba>,
+    /// The user's own message: its links and code have the colors for that.
+    pub outgoing: bool,
+    /// Links have no line under them.
+    pub plain_links: bool,
+    /// The widest it may get.
+    pub widest: Pixels,
+    /// It is as wide as its longest row; without it, a text that is wrapped is as wide as
+    /// allowed.
+    pub fit: bool,
+    /// Hidden spoilers are clouds of dots, not bars.
+    pub dust: bool,
 }
 
-/// Slices full-text [`StyledRun`]s to the byte window `line_range` (`start..end`),
-/// returning contiguous `(byte_len, Option<StyledRun>)` segments whose lengths sum
-/// to `line_range.len()`.
-pub fn slice_runs_for_line(
-    line_range: Range<usize>,
-    styled_runs: &[StyledRun],
-) -> Vec<(usize, Option<StyledRun>)> {
-    let total_len = line_range.end.saturating_sub(line_range.start);
-    if total_len == 0 {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let mut cursor = line_range.start;
-    for run in styled_runs {
-        if run.range.end <= cursor {
+/// What a text ends with: at the end of its last line, or under that if there is no room.
+pub struct End {
+    /// It.
+    pub element: AnyElement,
+    /// Between the line and it.
+    pub gap: Pixels,
+    /// How far it is out of the text, to the right and to the bottom.
+    pub out: Point<Pixels>,
+}
+
+/// The pieces of the bytes `line`, with the run that styles each: together as long as it is.
+fn pieces<'a>(
+    line: Range<usize>,
+    runs: impl Iterator<Item = &'a StyledRun>,
+) -> Vec<(usize, Option<&'a StyledRun>)> {
+    let mut pieces = Vec::new();
+    let mut at = line.start;
+    for run in runs {
+        let (start, end) = (run.range.start.max(at), run.range.end.min(line.end));
+        if start >= end {
             continue;
         }
-        if run.range.start >= line_range.end {
-            break;
+        if start > at {
+            pieces.push((start - at, None));
         }
-        let seg_start = run.range.start.max(cursor);
-        let seg_end = run.range.end.min(line_range.end);
-        if seg_start > cursor {
-            out.push((seg_start - cursor, None));
-        }
-        if seg_end > seg_start {
-            out.push((seg_end - seg_start, Some(run.clone())));
-            cursor = seg_end;
-        }
+        pieces.push((end - start, Some(run)));
+        at = end;
     }
-    if cursor < line_range.end {
-        out.push((line_range.end - cursor, None));
+    if at < line.end {
+        pieces.push((line.end - at, None));
     }
-    out
+    pieces
 }
 
-/// Mouse-selectable wrapped text element for GPUI.
+/// Whether some of `text` runs from right to left: where its parts are isn't known then.
+fn right_to_left(text: &str) -> bool {
+    text.chars().any(
+        |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}'),
+    )
+}
+
+impl MessageText {
+    /// The stretches that are in the text: others would be a bug of the caller, not worth a
+    /// panic.
+    fn runs(&self) -> impl Iterator<Item = &StyledRun> {
+        let there = |run: &&StyledRun| self.text.get(run.range.clone()).is_some();
+        self.runs.iter().filter(there)
+    }
+
+    /// Hidden stretches are clouds: not where their places aren't known.
+    fn clouds(&self) -> bool {
+        self.dust && !self.spoilers && !right_to_left(&self.text)
+    }
+
+    fn plain(&self) -> Rgba {
+        self.color.unwrap_or_else(P::text_primary)
+    }
+
+    /// How `len` bytes of `run` look in `font`.
+    fn text_run(&self, font: &Font, len: usize, run: Option<&StyledRun>) -> TextRun {
+        let plain = TextRun {
+            len,
+            font: font.clone(),
+            color: self.plain().into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let Some(run) = run else { return plain };
+        if run.spoiler && !self.spoilers {
+            let bar = (!self.clouds()).then(P::spoiler);
+            return TextRun {
+                color: bar.unwrap_or_else(clear).into(),
+                background_color: bar.map(Into::into),
+                ..plain
+            };
+        }
+        let (link, code) = if self.outgoing {
+            (P::link_out(), P::code_out())
+        } else {
+            (P::link_in(), P::code_in())
+        };
+        let color = if run.link || run.mention {
+            link
+        } else if run.code && code.a > 0.0 {
+            code
+        } else {
+            self.plain()
+        };
+        let color = if run.dim { faded(color, 0.72) } else { color };
+        let mut font = plain.font;
+        if run.code {
+            let code = Typeface::code();
+            if let Some(family) = code.family {
+                font.family = family;
+            }
+            font.weight = code.weight;
+        }
+        if run.bold {
+            font.weight = FontWeight::BOLD;
+        }
+        if run.italic {
+            font.style = FontStyle::Italic;
+        }
+        let underline = run.underline || (run.link && !self.plain_links);
+        TextRun {
+            len,
+            font,
+            color: color.into(),
+            background_color: run.code.then(|| P::code_bg().into()),
+            underline: underline.then(|| UnderlineStyle {
+                color: Some(color.into()),
+                thickness: px(1.0),
+                wavy: false,
+            }),
+            strikethrough: run.strikethrough.then(|| StrikethroughStyle {
+                color: Some(color.into()),
+                thickness: px(1.0),
+            }),
+        }
+    }
+
+    /// Lays it out where it may be `width` wide, in `around` if the theme has no font for it.
+    fn lay(&self, around: &Font, width: Pixels, window: &mut Window) -> Laid {
+        let face = Typeface::message();
+        let mut font = around.clone();
+        font.weight = face.weight;
+        font.family = face.family.unwrap_or(font.family);
+        let mut lines = Vec::new();
+        let mut start = 0;
+        for part in self.text.split('\n') {
+            lines.push(if part.is_empty() || right_to_left(part) {
+                self.wrap(part, start, &font, width, window)
+            } else {
+                self.lay_rows(part, start, &font, width, window)
+            });
+            start += part.len() + 1;
+        }
+        Laid {
+            text: self.text.clone(),
+            lines,
+            line_height: (face.size * f32::from(Size::message_line())).round(),
+        }
+    }
+
+    /// Lays out `part`, which begins at the byte `start`, as GPUI does: that knows letters from
+    /// right to left, but not a smaller size for code among others.
+    fn wrap(
+        &self,
+        part: &str,
+        start: usize,
+        font: &Font,
+        width: Pixels,
+        window: &mut Window,
+    ) -> Line {
+        let runs = pieces(start..start + part.len(), self.runs()).into_iter();
+        let runs = runs.map(|(len, run)| self.text_run(font, len, run));
+        let runs: Vec<TextRun> = runs.collect();
+        let words = SharedString::from(part.to_owned());
+        let size = Typeface::message().size;
+        let system = window.text_system();
+        let shaped = system.shape_text(words, size, &runs, Some(width), None);
+        let shaped = shaped.ok().and_then(|mut lines| lines.pop());
+        Line::wrapped(start, shaped.unwrap_or_default())
+    }
+
+    /// Lays out `part`, which begins at the byte `start`. The spaces a row ends with need no
+    /// room, unlike GPUI's.
+    fn lay_rows(
+        &self,
+        part: &str,
+        start: usize,
+        font: &Font,
+        width: Pixels,
+        window: &mut Window,
+    ) -> Line {
+        let (code, plain) = (Typeface::code().size, Typeface::message().size);
+        // What has letters of one size is shaped together
+        let mut chunks: Vec<(Pixels, usize, Vec<TextRun>)> = Vec::new();
+        for (len, run) in pieces(start..start + part.len(), self.runs()) {
+            let of_code = run.is_some_and(|run| run.code);
+            let size = if of_code { code } else { plain };
+            let run = self.text_run(font, len, run);
+            match chunks.last_mut().filter(|(last, ..)| *last == size) {
+                Some((_, all, runs)) => {
+                    *all += len;
+                    runs.push(run);
+                }
+                None => chunks.push((size, len, vec![run])),
+            }
+        }
+        let mut rows: Vec<Vec<Segment>> = vec![Vec::new()];
+        let mut used = px(0.0);
+        let mut at = 0;
+        for (size, len, runs) in chunks {
+            let words = part.get(at..at + len).unwrap_or_default().to_owned();
+            let mut left = window
+                .text_system()
+                .shape_line(words.into(), size, &runs, None);
+            let mut from = start + at;
+            at += len;
+            while left.len() > 0 {
+                let first = rows.last().is_none_or(Vec::is_empty);
+                let fits = if used + left.width() <= width {
+                    left.len()
+                } else {
+                    let near = left.closest_index_for_x(width - used);
+                    let is_in = |end| left.x_for_index(end) <= width - used;
+                    fitting(&left.text, near, is_in, !first)
+                };
+                let (head, tail) = if fits >= left.len() {
+                    (Some(left), None)
+                } else if fits == 0 {
+                    (None, Some(left))
+                } else {
+                    let (head, tail) = left.split_at(fits);
+                    (Some(head), Some(tail))
+                };
+                if let Some(line) = head {
+                    let segment = Segment {
+                        start: from,
+                        left: used,
+                        line,
+                    };
+                    from += segment.line.len();
+                    used += segment.line.width();
+                    if let Some(row) = rows.last_mut() {
+                        row.push(segment);
+                    }
+                }
+                let Some(tail) = tail else { break };
+                rows.push(Vec::new());
+                used = px(0.0);
+                left = tail;
+            }
+        }
+        Line::Rows(rows)
+    }
+
+    /// How wide it is: as its longest line.
+    pub fn width(&self, window: &mut Window) -> Pixels {
+        let font = window.text_style().font();
+        let laid = self.lay(&font, self.widest, window);
+        laid.width(self.widest, None)
+    }
+}
+
+/// Whether a row may end between two letters.
+fn breaks(before: char, after: char) -> bool {
+    /// Those that aren't written with spaces between words.
+    fn wide(c: char) -> bool {
+        matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}'
+            | '\u{ff00}'..='\u{ffef}' | '\u{20000}'..='\u{3ffff}')
+    }
+
+    let closing = "、。，．！？」』）】ー…".contains(after);
+    before.is_whitespace()
+        || (before == '-' && after.is_alphabetic())
+        || ((wide(before) || wide(after)) && !after.is_ascii_punctuation() && !closing)
+}
+
+/// How many bytes of `text` are in a row that has no room for all of it: up to where it may
+/// end, with the spaces there. `near` is about as many as there is room for, and `is_in` tells
+/// that for sure. If nothing fits it is one letter, or none if that `may` be.
+fn fitting(text: &str, near: usize, is_in: impl Fn(usize) -> bool, may: bool) -> usize {
+    let mut fits = text.floor_char_boundary(near);
+    while let Some(last) = text[..fits].chars().next_back().filter(|_| !is_in(fits)) {
+        fits -= last.len_utf8();
+    }
+    let rest = &text[fits..];
+    let spaces = rest.len() - rest.trim_start().len();
+    if spaces > 0 && fits > 0 {
+        return fits + spaces;
+    }
+    let after = text[..fits].char_indices().rev().map(|(_, c)| c);
+    let mut after = std::iter::once(rest.chars().next().unwrap_or(' ')).chain(after);
+    let end = text[..fits].char_indices().rev().find_map(|(at, before)| {
+        let after = after.next()?;
+        breaks(before, after).then_some(at + before.len_utf8())
+    });
+    match (end, text.chars().next()) {
+        (Some(end), _) => end,
+        (None, _) if may => 0,
+        (None, first) => fits.max(first.map_or(0, char::len_utf8)),
+    }
+}
+
+/// Letters of one size in a row.
+struct Segment {
+    /// The byte of the text it starts with.
+    start: usize,
+    /// Where it is.
+    left: Pixels,
+    line: ShapedLine,
+}
+
+/// A line of the text as it was written, in rows.
+enum Line {
+    /// By GPUI.
+    Wrapped {
+        /// The byte of the text it starts with.
+        start: usize,
+        text: WrappedLine,
+        /// The byte of it each row starts with, and where that is if it wasn't wrapped.
+        rows: Vec<(usize, Pixels)>,
+    },
+    /// By [`MessageText::lay_rows`].
+    Rows(Vec<Vec<Segment>>),
+}
+
+impl Line {
+    fn wrapped(start: usize, text: WrappedLine) -> Self {
+        let runs = &text.unwrapped_layout.runs;
+        let starts = text.wrap_boundaries().iter().filter_map(|at| {
+            let glyph = runs.get(at.run_ix)?.glyphs.get(at.glyph_ix)?;
+            Some((glyph.index, glyph.position.x))
+        });
+        let rows = std::iter::once((0, px(0.0))).chain(starts).collect();
+        Self::Wrapped { start, text, rows }
+    }
+
+    fn rows(&self) -> usize {
+        match self {
+            Self::Wrapped { rows, .. } => rows.len(),
+            Self::Rows(rows) => rows.len(),
+        }
+    }
+}
+
+/// A part of a row whose letters are laid out together.
+struct Part<'a> {
+    row: usize,
+    /// Its bytes in the text.
+    range: Range<usize>,
+    /// The byte of the text the layout starts with, and where that is.
+    start: (usize, Pixels),
+    /// The spaces it ends with need room, too: GPUI would make it narrower otherwise.
+    spaced: bool,
+    layout: &'a LineLayout,
+}
+
+impl Part<'_> {
+    /// Where the byte `at` of the text is.
+    fn x(&self, at: usize) -> Pixels {
+        let (start, left) = self.start;
+        left + self.layout.x_for_index(at.saturating_sub(start))
+    }
+
+    /// The byte of the text nearest to `x`.
+    fn at(&self, x: Pixels) -> usize {
+        let (start, left) = self.start;
+        let at = start + self.layout.closest_index_for_x(x - left);
+        at.clamp(self.range.start, self.range.end)
+    }
+}
+
+/// A text as it is laid out.
+pub struct Laid {
+    text: SharedString,
+    lines: Vec<Line>,
+    line_height: Pixels,
+}
+
+impl Laid {
+    fn rows(&self) -> usize {
+        self.lines.iter().map(Line::rows).sum()
+    }
+
+    /// It has more rows than it was written with.
+    fn is_wrapped(&self) -> bool {
+        self.rows() > self.lines.len()
+    }
+
+    fn parts(&self) -> Vec<Part<'_>> {
+        let mut parts = Vec::new();
+        let mut above = 0;
+        for line in &self.lines {
+            match line {
+                Line::Wrapped { start, text, rows } => {
+                    let ends = rows.iter().skip(1).map(|(end, _)| *end);
+                    let ends = ends.chain([text.len()]);
+                    let rows = rows.iter().zip(ends).enumerate();
+                    parts.extend(rows.map(|(row, ((from, left), end))| Part {
+                        row: above + row,
+                        range: start + from..start + end,
+                        start: (*start, -*left),
+                        spaced: true,
+                        layout: &text.unwrapped_layout,
+                    }));
+                }
+                Line::Rows(rows) => {
+                    for (row, segments) in rows.iter().enumerate() {
+                        parts.extend(segments.iter().map(|segment| Part {
+                            row: above + row,
+                            range: segment.start..segment.start + segment.line.len(),
+                            start: (segment.start, segment.left),
+                            spaced: false,
+                            layout: &segment.line,
+                        }));
+                    }
+                }
+            }
+            above += line.rows();
+        }
+        parts
+    }
+
+    /// Where the letters of `part` end, without the spaces after them if those need no room.
+    fn end(&self, part: &Part<'_>) -> Pixels {
+        if part.spaced {
+            return part.x(part.range.end);
+        }
+        let words = self.text.get(part.range.clone()).unwrap_or_default();
+        part.x(part.range.start + words.trim_end().len())
+    }
+
+    /// Where the last row ends, and whether something as wide as `ends` fits there, where it
+    /// may be `widest` wide: a gap and a width.
+    fn last(&self, widest: Pixels, ends: [Pixels; 2]) -> Option<Pixels> {
+        let last = self.parts().last().map_or(px(0.0), |part| self.end(part));
+        let [gap, end] = ends;
+        Some(last + gap + end).filter(|all| *all <= widest)
+    }
+
+    /// How wide it is with what it `ends` with, a gap and a width: as its longest row.
+    fn width(&self, widest: Pixels, ends: Option<[Pixels; 2]>) -> Pixels {
+        let rows = self.parts();
+        let rows = rows.iter().map(|part| self.end(part));
+        let longest = rows.fold(px(0.0), Pixels::max);
+        let end = ends.map(|ends| self.last(widest, ends).unwrap_or(ends[1]));
+        // Whole pixels, for a text a little too narrow has one line more
+        let width = longest.max(end.unwrap_or_default());
+        width.ceil().min(widest)
+    }
+
+    fn height(&self) -> Pixels {
+        self.line_height * self.rows() as f32
+    }
+
+    /// Where the bytes `range` are, from the top left of the text on.
+    fn places(&self, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+        let parts = self.parts();
+        let place = |part: &Part<'_>| {
+            let start = range.start.max(part.range.start);
+            let end = range.end.min(part.range.end);
+            (start < end).then(|| {
+                let (left, right) = (part.x(start), part.x(end));
+                let at = point(left, self.line_height * part.row as f32);
+                Bounds::new(at, size(right - left, self.line_height))
+            })
+        };
+        parts.iter().filter_map(place).collect()
+    }
+
+    /// The byte nearest to `at`, seen from the top left of the text.
+    fn nearest(&self, at: Point<Pixels>) -> usize {
+        let row = (at.y / self.line_height).max(0.0) as usize;
+        let row = row.min(self.rows().saturating_sub(1));
+        let parts = self.parts();
+        let mut parts = parts.iter().filter(|part| part.row == row).peekable();
+        while let Some(part) = parts.next() {
+            if parts.peek().is_none() || at.x <= part.x(part.range.end) {
+                return part.at(at.x);
+            }
+        }
+        self.text.len()
+    }
+
+    /// Draws it from `origin` on: what is behind its letters, or them.
+    fn paint(&self, origin: Point<Pixels>, behind: bool, window: &mut Window, cx: &mut App) {
+        let (left, height) = (TextAlign::Left, self.line_height);
+        let mut at = origin;
+        // Fails only if a letter can't be drawn
+        for line in &self.lines {
+            match line {
+                Line::Wrapped { text, .. } => {
+                    let _ = if behind {
+                        text.paint_background(at, height, left, None, window, cx)
+                    } else {
+                        text.paint(at, height, left, None, window, cx)
+                    };
+                }
+                Line::Rows(rows) => {
+                    for (row, segments) in rows.iter().enumerate() {
+                        for Segment { left: x, line, .. } in segments {
+                            let at = at + point(*x, height * row as f32);
+                            let _ = if behind {
+                                line.paint_background(at, height, left, None, window, cx)
+                            } else {
+                                line.paint(at, height, left, None, window, cx)
+                            };
+                        }
+                    }
+                }
+            }
+            at.y += height * line.rows() as f32;
+        }
+    }
+}
+
+/// A [`MessageText`] whose letters can be selected.
 pub struct SelectableText {
     id: ElementId,
-    text: SharedString,
-    text_color: Hsla,
-    accent_color: Hsla,
-    code_bg: Hsla,
-    spoiler_bg: Hsla,
-    selection_bg: Hsla,
-    face: Face,
-    code: Face,
-    font: Option<Font>,
-    styled_runs: Arc<Vec<StyledRun>>,
-    spoiler_revealed: bool,
+    text: MessageText,
+    /// The message is selected: that isn't known any more when it is laid out.
+    in_selected: bool,
     selection: Option<Range<usize>>,
-    is_dragging: bool,
-    on_mouse_down: Option<DownHandler>,
-    on_mouse_move: Option<MoveHandler>,
-    on_mouse_up: Option<UpHandler>,
+    dragging: bool,
+    end: Option<End>,
+    down: Option<DownHandler>,
+    moved: Option<MoveHandler>,
+    up: Option<UpHandler>,
 }
 
 impl SelectableText {
-    /// Creates a new selectable wrapped text element.
-    pub fn new(
-        id: impl Into<ElementId>,
-        text: impl Into<SharedString>,
-        text_color: Hsla,
-        selection_bg: Hsla,
-    ) -> Self {
+    /// `text`, as wide as it needs.
+    pub fn new(id: impl Into<ElementId>, text: MessageText) -> Self {
         Self {
             id: id.into(),
-            text: text.into(),
-            text_color,
-            accent_color: text_color,
-            code_bg: NightPalette::code_bg().into(),
-            spoiler_bg: NightPalette::spoiler().into(),
-            selection_bg,
-            face: Typeface::message(),
-            code: Typeface::code(),
-            font: None,
-            styled_runs: Arc::new(Vec::new()),
-            spoiler_revealed: false,
+            text,
+            in_selected: P::is_selected(),
             selection: None,
-            is_dragging: false,
-            on_mouse_down: None,
-            on_mouse_move: None,
-            on_mouse_up: None,
+            dragging: false,
+            end: None,
+            down: None,
+            moved: None,
+            up: None,
         }
     }
 
-    /// Sets formatted entity style runs (sorted, non-overlapping UTF-8 byte ranges).
-    pub fn styled_runs(mut self, runs: Vec<StyledRun>) -> Self {
-        self.styled_runs = Arc::new(runs);
-        self
-    }
-
-    /// Sets the accent color used for links and `@mentions`.
-    pub fn accent_color(mut self, color: Hsla) -> Self {
-        self.accent_color = color;
-        self
-    }
-
-    /// Controls whether spoiler spans are revealed (`true`) or obscured (`false`).
-    pub fn spoiler_revealed(mut self, revealed: bool) -> Self {
-        self.spoiler_revealed = revealed;
-        self
-    }
-
-    /// Sets the currently highlighted UTF-8 byte range, if any.
+    /// The selected bytes.
+    #[must_use]
     pub fn selection(mut self, range: Option<Range<usize>>) -> Self {
         self.selection = range;
         self
     }
 
-    /// Marks whether a mouse drag selection is currently active for this text.
-    pub fn dragging(mut self, is_dragging: bool) -> Self {
-        self.is_dragging = is_dragging;
+    /// Whether more is being selected.
+    #[must_use]
+    pub const fn dragging(mut self, dragging: bool) -> Self {
+        self.dragging = dragging;
         self
     }
 
-    /// Called on primary mouse down with `(byte_offset, click_count)`.
+    /// What it ends with.
+    #[must_use]
+    pub fn ends_with(mut self, end: Option<End>) -> Self {
+        self.end = end;
+        self
+    }
+
+    /// Called for a press, with the byte nearest to it and how many there were in a row.
+    #[must_use]
     pub fn on_mouse_down(
         mut self,
         f: impl Fn(usize, usize, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_mouse_down = Some(Box::new(f));
+        self.down = Some(Box::new(f));
         self
     }
 
-    /// Called on mouse move while dragging with `byte_offset`.
+    /// Called while more is being selected, with the byte nearest to the pointer.
+    #[must_use]
     pub fn on_mouse_move(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
-        self.on_mouse_move = Some(Box::new(f));
+        self.moved = Some(Box::new(f));
         self
     }
 
-    /// Called on primary mouse up while dragging.
+    /// Called when nothing more is.
+    #[must_use]
     pub fn on_mouse_up(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_mouse_up = Some(Box::new(f));
+        self.up = Some(Box::new(f));
         self
     }
 }
 
-/// The height of a line of text of `size`.
-fn line_height(size: Pixels) -> Pixels {
-    size * (20.0 / 14.0)
-}
+/// What it ends with takes this much: a gap, and a width and a height.
+type Ends = Option<(Pixels, gpui::Size<Pixels>)>;
 
-/// One inline fragment on a mixed-size visual row.
-struct MixedSegment {
-    /// Byte offset in the element's full text where `line` begins.
-    start: usize,
-    /// Horizontal offset from the paragraph's left edge.
-    x: Pixels,
-    line: ShapedLine,
-}
-
-/// One wrapped visual row in a paragraph that mixes body text and inline code at different sizes.
-struct MixedRow {
-    line_height: Pixels,
-    width: Pixels,
-    segments: Vec<MixedSegment>,
-}
-
-/// A line of the text as written, wrapped.
-enum Paragraph {
-    /// Fast path: every run in the paragraph shares one font size (plain text or whole-line code).
-    Wrapped {
-        /// Where it starts in the text.
-        start: usize,
-        text: WrappedLine,
-        /// Of each of the lines it is wrapped into.
-        line_height: Pixels,
-    },
-    /// Mixed path: inline code spans shaped at `[fonts.code]` size alongside body text.
-    Mixed { rows: Vec<MixedRow> },
-}
-
-impl Paragraph {
-    fn height(&self) -> Pixels {
-        match self {
-            Self::Wrapped {
-                text, line_height, ..
-            } => text.size(*line_height).height.max(*line_height),
-            Self::Mixed { rows } => rows.iter().fold(px(0.0), |acc, row| acc + row.line_height),
-        }
-    }
-}
-
-/// Picks a UTF-8 split index within `text` that fits in `remaining`, preferring whitespace so
-/// words wrap cleanly. Returns `0` when the first character does not fit and `allow_empty` is true.
-fn split_index_for_width(line: &ShapedLine, remaining: Pixels, allow_empty: bool) -> usize {
-    let text = line.text.as_ref();
-    if text.is_empty() {
-        return 0;
-    }
-    let mut fit = line.closest_index_for_x(remaining).min(text.len());
-    while fit > 0 && !text.is_char_boundary(fit) {
-        fit -= 1;
-    }
-    // `closest_index_for_x` can round up to the next character if past its midpoint; step back
-    // until the prefix actually fits within `remaining`.
-    while fit > 0 && line.x_for_index(fit) > remaining {
-        fit = text[..fit]
-            .char_indices()
-            .next_back()
-            .map_or(0, |(idx, _)| idx);
-    }
-    if fit == 0 {
-        if allow_empty {
-            return 0;
-        }
-        return text
-            .char_indices()
-            .nth(1)
-            .map_or(text.len(), |(idx, _)| idx);
-    }
-    if fit < text.len() {
-        // Prefer breaking right after the last ASCII whitespace in the fitting prefix.
-        if let Some(ws) = text[..fit].rfind(char::is_whitespace) {
-            let after_ws = ws + text[ws..].chars().next().map_or(1, char::len_utf8);
-            if after_ws > 0 && after_ws <= fit {
-                return after_ws;
-            }
-        }
-    }
-    fit
-}
-
-/// Shaped paragraph data carried between layout and paint.
-pub struct ShapedParagraph {
-    lines: Arc<Vec<Paragraph>>,
-    total_height: Pixels,
-    hitbox: Option<Hitbox>,
-}
-
-impl SelectableText {
-    /// Font size for a run: `[fonts.code]` size for code spans, body face size otherwise.
-    fn run_font_size(&self, is_code: bool) -> Pixels {
-        if is_code {
-            self.code.size
-        } else {
-            self.face.size
-        }
-    }
-
-    /// Whether `line` mixes code and non-code runs with distinct font sizes.
-    fn needs_mixed_shaping(&self, line: Range<usize>) -> bool {
-        if self.code.size == self.face.size || self.styled_runs.is_empty() || line.is_empty() {
-            return false;
-        }
-        let runs = slice_runs_for_line(line, &self.styled_runs);
-        let has_code = runs
-            .iter()
-            .any(|(_, run)| run.as_ref().is_some_and(|r| r.code));
-        let has_non_code = runs
-            .iter()
-            .any(|(_, run)| run.as_ref().is_none_or(|r| !r.code));
-        has_code && has_non_code
-    }
-
-    fn build_text_run(
-        &self,
-        base_font: &Font,
-        seg_len: usize,
-        maybe_style: Option<&StyledRun>,
-    ) -> TextRun {
-        let mut run_font = base_font.clone();
-        let mut color = self.text_color;
-        let mut background_color = None;
-        let mut underline = None;
-        let mut strikethrough = None;
-        if let Some(st) = maybe_style {
-            if st.italic {
-                run_font.style = FontStyle::Italic;
-            }
-            if st.code {
-                if let Some(family) = &self.code.family {
-                    run_font.family = family.clone();
-                }
-                run_font.weight = self.code.weight;
-                background_color = Some(self.code_bg);
-            }
-            if st.bold {
-                run_font.weight = FontWeight::BOLD;
-            }
-            if st.link || st.mention {
-                color = self.accent_color;
-            }
-            if st.dim {
-                color = Hsla {
-                    a: color.a * 0.72,
-                    ..color
-                };
-            }
-            if st.underline || st.link {
-                underline = Some(UnderlineStyle {
-                    color: Some(color),
-                    thickness: px(1.0),
-                    wavy: false,
-                });
-            }
-            if st.strikethrough {
-                strikethrough = Some(StrikethroughStyle {
-                    color: Some(color),
-                    thickness: px(1.0),
-                });
-            }
-            if st.spoiler && !self.spoiler_revealed {
-                color = self.spoiler_bg;
-                background_color = Some(self.spoiler_bg);
-                underline = None;
-                strikethrough = None;
-            }
-        }
-        TextRun {
-            len: seg_len,
-            font: run_font,
-            color,
-            background_color,
-            underline,
-            strikethrough,
-        }
-    }
-
-    fn shape_mixed_paragraph(
-        &self,
-        part: &str,
-        offset: usize,
-        base_font: &Font,
-        wrap_width: Option<Pixels>,
-        window: &mut Window,
-    ) -> (Vec<MixedRow>, Pixels, Pixels) {
-        let line_end = offset + part.len();
-        let row_height = line_height(self.face.size).max(line_height(self.code.size));
-        let mut rows: Vec<MixedRow> = vec![MixedRow {
-            line_height: row_height,
-            width: px(0.0),
-            segments: Vec::new(),
-        }];
-
-        let mut cursor = offset;
-        for (seg_len, maybe_style) in slice_runs_for_line(offset..line_end, &self.styled_runs) {
-            if seg_len == 0 {
-                continue;
-            }
-            let local_start = cursor.saturating_sub(offset);
-            let seg_text = safe_slice(part, local_start, local_start.saturating_add(seg_len));
-            if seg_text.is_empty() {
-                cursor = cursor.saturating_add(seg_len);
-                continue;
-            }
-            let is_code = maybe_style.as_ref().is_some_and(|r| r.code);
-            let font_size = self.run_font_size(is_code);
-            let run = self.build_text_run(base_font, seg_text.len(), maybe_style.as_ref());
-            let mut remaining_line = window.text_system().shape_line(
-                SharedString::from(seg_text.to_owned()),
-                font_size,
-                &[run],
-                None,
-            );
-            let mut seg_start = cursor;
-
-            while !remaining_line.text.is_empty() {
-                let row = rows.last_mut().unwrap();
-                let fits =
-                    wrap_width.is_none_or(|max_w| row.width + remaining_line.width() <= max_w);
-                if fits {
-                    let x = row.width;
-                    let w = remaining_line.width();
-                    row.width += w;
-                    row.segments.push(MixedSegment {
-                        start: seg_start,
-                        x,
-                        line: remaining_line,
-                    });
-                    break;
-                }
-
-                let max_w = wrap_width.unwrap();
-                let avail = (max_w - row.width).max(px(0.0));
-                let split = split_index_for_width(&remaining_line, avail, !row.segments.is_empty());
-                if split == 0 {
-                    // Start a fresh visual row and try placing this segment there.
-                    rows.push(MixedRow {
-                        line_height: row_height,
-                        width: px(0.0),
-                        segments: Vec::new(),
-                    });
-                    continue;
-                }
-                if split >= remaining_line.len() {
-                    let x = row.width;
-                    let w = remaining_line.width();
-                    row.width += w;
-                    row.segments.push(MixedSegment {
-                        start: seg_start,
-                        x,
-                        line: remaining_line,
-                    });
-                    break;
-                }
-
-                let (head, tail) = remaining_line.split_at(split);
-                let head_len = head.len();
-                let x = row.width;
-                let w = head.width();
-                row.width += w;
-                row.segments.push(MixedSegment {
-                    start: seg_start,
-                    x,
-                    line: head,
-                });
-                seg_start += head_len;
-                remaining_line = tail;
-                rows.push(MixedRow {
-                    line_height: row_height,
-                    width: px(0.0),
-                    segments: Vec::new(),
-                });
-            }
-            cursor += seg_len;
-        }
-
-        let max_w = rows.iter().fold(px(0.0), |acc, row| acc.max(row.width));
-        let total_h = rows.iter().fold(px(0.0), |acc, row| acc + row.line_height);
-        (rows, max_w, total_h)
-    }
-
-    fn shape_for_width(
-        &self,
-        wrap_width: Option<Pixels>,
-        window: &mut Window,
-    ) -> (Vec<Paragraph>, Size<Pixels>) {
-        let around = || window.text_style().font();
-        let mut font = self.font.clone().unwrap_or_else(around);
-        font.weight = self.face.weight;
-        if let Some(family) = &self.face.family {
-            font.family = family.clone();
-        }
-        let mut lines = Vec::new();
-        let mut max_w = px(0.0);
-        let mut total_h = px(0.0);
-
-        let mut offset = 0usize;
-        for part in self.text.split('\n') {
-            let line_end = offset + part.len();
-            if self.needs_mixed_shaping(offset..line_end) {
-                let (rows, w, h) =
-                    self.shape_mixed_paragraph(part, offset, &font, wrap_width, window);
-                max_w = max_w.max(w);
-                total_h += h;
-                lines.push(Paragraph::Mixed { rows });
-                offset += part.len() + 1;
-                continue;
-            }
-            let runs: Vec<TextRun> = if self.styled_runs.is_empty() || part.is_empty() {
-                vec![TextRun {
-                    len: part.len(),
-                    font: font.clone(),
-                    color: self.text_color,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                }]
-            } else {
-                slice_runs_for_line(offset..line_end, &self.styled_runs)
-                    .into_iter()
-                    .map(|(seg_len, maybe_style)| {
-                        self.build_text_run(&font, seg_len, maybe_style.as_ref())
-                    })
-                    .collect()
-            };
-            let size = self.line_size(offset..line_end);
-            let line_height = line_height(size);
-            let shaped = window
-                .text_system()
-                .shape_text(
-                    SharedString::from(part.to_owned()),
-                    size,
-                    &runs,
-                    wrap_width,
-                    None,
-                )
-                .ok()
-                .and_then(|mut v| v.pop());
-            if let Some(wl) = shaped {
-                let sz = wl.size(line_height);
-                max_w = max_w.max(sz.width);
-                total_h += sz.height.max(line_height);
-                lines.push(Paragraph::Wrapped {
-                    start: offset,
-                    text: wl,
-                    line_height,
-                });
-            } else {
-                total_h += line_height;
-            }
-            offset += part.len() + 1;
-        }
-        (lines, size(max_w, total_h.max(line_height(self.face.size))))
-    }
-
-    /// The size of the text in `line` for the uniform-size fast path: whole-line code uses
-    /// `[fonts.code]`; mixed lines are shaped per-span via [`Self::shape_mixed_paragraph`].
-    fn line_size(&self, line: Range<usize>) -> Pixels {
-        let runs = slice_runs_for_line(line, &self.styled_runs);
-        let code = |(_, run): &(usize, Option<StyledRun>)| run.as_ref().is_some_and(|r| r.code);
-        if !runs.is_empty() && runs.iter().all(code) {
-            self.code.size
-        } else {
-            self.face.size
-        }
-    }
-}
-
-fn byte_index_for_point(
-    lines: &[Paragraph],
-    origin: Point<Pixels>,
-    pos: Point<Pixels>,
-    text_len: usize,
-) -> usize {
-    let mut y = origin.y;
-    for (idx, line) in lines.iter().enumerate() {
-        let h = line.height();
-        let is_last = idx + 1 == lines.len();
-        if pos.y < y + h || is_last {
-            match line {
-                Paragraph::Wrapped {
-                    start,
-                    text,
-                    line_height,
-                } => {
-                    let rel = point((pos.x - origin.x).max(px(0.0)), (pos.y - y).max(px(0.0)));
-                    let local = text
-                        .closest_index_for_position(rel, *line_height)
-                        .unwrap_or_else(|e| e);
-                    return (*start + local).min(text_len);
-                }
-                Paragraph::Mixed { rows } => {
-                    let mut row_y = y;
-                    let rel_x = (pos.x - origin.x).max(px(0.0));
-                    for (row_idx, row) in rows.iter().enumerate() {
-                        let is_last_row = row_idx + 1 == rows.len();
-                        if pos.y < row_y + row.line_height || is_last_row {
-                            for (seg_idx, seg) in row.segments.iter().enumerate() {
-                                let is_last_seg = seg_idx + 1 == row.segments.len();
-                                let seg_end_x = seg.x + seg.line.width();
-                                if rel_x <= seg_end_x || is_last_seg {
-                                    let local_x = (rel_x - seg.x).max(px(0.0));
-                                    let local = seg.line.closest_index_for_x(local_x);
-                                    return (seg.start + local).min(text_len);
-                                }
-                            }
-                            return text_len;
-                        }
-                        row_y += row.line_height;
-                    }
-                    return text_len;
-                }
-            }
-        }
-        y += h;
-    }
-    text_len
+/// How large `laid` is where it may be `widest` wide, with what it ends with.
+fn sized(laid: &Laid, widest: Pixels, ends: Ends) -> gpui::Size<Pixels> {
+    let widths = ends.map(|(gap, end)| [gap, end.width]);
+    let under = ends.filter(|(gap, end)| laid.last(widest, [*gap, end.width]).is_none());
+    let under = under.map_or(px(0.0), |(_, end)| end.height);
+    size(laid.width(widest, widths), laid.height() + under)
 }
 
 impl Element for SelectableText {
-    type RequestLayoutState = ();
-    type PrepaintState = ShapedParagraph;
+    type RequestLayoutState = Font;
+    type PrepaintState = (Rc<Laid>, Hitbox);
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
@@ -636,56 +671,34 @@ impl Element for SelectableText {
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
         window: &mut Window,
-        _cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
+        cx: &mut App,
+    ) -> (LayoutId, Font) {
         // Not known any more while the text is measured
-        self.font = Some(window.text_style().font());
+        let font = window.text_style().font();
+        let ends = self.end.as_mut().map(|end| {
+            let room = AvailableSpace::MaxContent;
+            let whole = end.element.layout_as_root(size(room, room), window, cx);
+            let inside = size(whole.width - end.out.x, whole.height - end.out.y);
+            (end.gap, inside)
+        });
         let mut style = Style::default();
         style.size.width = gpui::relative(1.0).into();
-
-        let text = self.text.clone();
-        let text_color = self.text_color;
-        let accent_color = self.accent_color;
-        let code_bg = self.code_bg;
-        let spoiler_bg = self.spoiler_bg;
-        let selection_bg = self.selection_bg;
-        let (face, code, font) = (self.face.clone(), self.code.clone(), self.font.clone());
-        let styled_runs = Arc::clone(&self.styled_runs);
-        let spoiler_revealed = self.spoiler_revealed;
-
-        let layout_id =
-            window.request_measured_layout(style, move |known, available, window, _| {
-                let wrap_width = match (known.width, available.width) {
-                    (Some(w), _) => Some(w),
-                    (None, AvailableSpace::Definite(w)) => Some(w),
-                    _ => None,
-                };
-                let probe = SelectableText {
-                    id: ElementId::Name("probe".into()),
-                    text: text.clone(),
-                    text_color,
-                    accent_color,
-                    code_bg,
-                    spoiler_bg,
-                    selection_bg,
-                    face: face.clone(),
-                    code: code.clone(),
-                    font: font.clone(),
-                    styled_runs: Arc::clone(&styled_runs),
-                    spoiler_revealed,
-                    selection: None,
-                    is_dragging: false,
-                    on_mouse_down: None,
-                    on_mouse_move: None,
-                    on_mouse_up: None,
-                };
-                let (_, sz) = probe.shape_for_width(wrap_width, window);
-                size(
-                    wrap_width.unwrap_or(sz.width).min(sz.width.max(px(1.0))),
-                    sz.height,
-                )
+        let (text, of, in_selected) = (self.text.clone(), font.clone(), self.in_selected);
+        let layout = window.request_measured_layout(style, move |known, available, window, _| {
+            let room = known.width.or(match available.width {
+                AvailableSpace::Definite(width) => Some(width),
+                _ => None,
             });
-        (layout_id, ())
+            let widest = room.unwrap_or(text.widest);
+            let laid = P::in_message(in_selected, || text.lay(&of, widest, window));
+            let sized = sized(&laid, widest, ends);
+            if text.fit || !laid.is_wrapped() {
+                sized
+            } else {
+                size(widest, sized.height)
+            }
+        });
+        (layout, font)
     }
 
     fn prepaint(
@@ -693,17 +706,20 @@ impl Element for SelectableText {
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        _request_layout: &mut Self::RequestLayoutState,
+        font: &mut Font,
         window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) -> Self::PrepaintState {
-        let (lines, sz) = self.shape_for_width(Some(bounds.size.width.max(px(20.0))), window);
-        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        ShapedParagraph {
-            lines: Arc::new(lines),
-            total_height: sz.height,
-            hitbox: Some(hitbox),
+        let width = bounds.size.width.max(px(1.0));
+        let laid = P::in_message(self.in_selected, || self.text.lay(font, width, window));
+        if let Some(end) = &mut self.end {
+            let room = AvailableSpace::MaxContent;
+            let whole = end.element.layout_as_root(size(room, room), window, cx);
+            let corner = bounds.bottom_right() + end.out - point(whole.width, whole.height);
+            end.element.prepaint_at(corner, window, cx);
         }
+        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        (Rc::new(laid), hitbox)
     }
 
     fn paint(
@@ -711,212 +727,61 @@ impl Element for SelectableText {
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
-        _request_layout: &mut Self::RequestLayoutState,
-        prepaint: &mut Self::PrepaintState,
+        _font: &mut Font,
+        (laid, hitbox): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(hitbox) = &prepaint.hitbox {
-            window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        window.set_cursor_style(CursorStyle::IBeam, hitbox);
+        let origin = bounds.origin;
+        laid.paint(origin, true, window, cx);
+        for place in self.selection.iter().flat_map(|range| laid.places(range)) {
+            window.paint_quad(fill(place + origin, P::text_selection()));
         }
-
-        let _ = prepaint.total_height;
-
-        // Behind code and hidden spoilers
-        let mut y = bounds.origin.y;
-        for line in prepaint.lines.iter() {
-            match line {
-                Paragraph::Wrapped {
-                    text, line_height, ..
-                } => {
-                    let _ = text.paint_background(
-                        point(bounds.origin.x, y),
-                        *line_height,
-                        TextAlign::Left,
-                        None,
-                        window,
-                        cx,
-                    );
-                }
-                Paragraph::Mixed { rows } => {
-                    let mut row_y = y;
-                    for row in rows {
-                        for seg in &row.segments {
-                            let _ = seg.line.paint_background(
-                                point(bounds.origin.x + seg.x, row_y),
-                                row.line_height,
-                                TextAlign::Left,
-                                None,
-                                window,
-                                cx,
-                            );
-                        }
-                        row_y += row.line_height;
-                    }
-                }
-            }
-            y += line.height();
-        }
-
-        // 1. Paint selection highlight rectangles across wrapped lines.
-        if let Some(sel) = &self.selection
-            && sel.start < sel.end
-        {
-            let mut y = bounds.origin.y;
-            for line in prepaint.lines.iter() {
-                let h = line.height();
-                match line {
-                    Paragraph::Wrapped {
-                        start: base_offset,
-                        text: wl,
-                        line_height,
-                    } => {
-                        let line_height = *line_height;
-                        let part_len = wl.len();
-                        let part_end = *base_offset + part_len;
-                        if sel.end > *base_offset && sel.start < part_end {
-                            let local_start = sel.start.saturating_sub(*base_offset).min(part_len);
-                            let local_end = sel.end.saturating_sub(*base_offset).min(part_len);
-                            if let (Some(p0), Some(p1)) = (
-                                wl.position_for_index(local_start, line_height),
-                                wl.position_for_index(local_end, line_height),
-                            ) {
-                                if (p0.y - p1.y).abs() < px(1.0) {
-                                    let rect = Bounds::new(
-                                        point(bounds.origin.x + p0.x, y + p0.y),
-                                        size((p1.x - p0.x).max(px(3.0)), line_height),
-                                    );
-                                    window.paint_quad(fill(rect, self.selection_bg));
-                                } else {
-                                    // Multi-line selection within one wrapped paragraph:
-                                    // first line from p0.x to right edge, middle full lines, last line to p1.x.
-                                    let w_full = bounds.size.width;
-                                    let first = Bounds::new(
-                                        point(bounds.origin.x + p0.x, y + p0.y),
-                                        size((w_full - p0.x).max(px(4.0)), line_height),
-                                    );
-                                    window.paint_quad(fill(first, self.selection_bg));
-                                    let mut mid_y = p0.y + line_height;
-                                    while mid_y + px(1.0) < p1.y {
-                                        let mid = Bounds::new(
-                                            point(bounds.origin.x, y + mid_y),
-                                            size(w_full, line_height),
-                                        );
-                                        window.paint_quad(fill(mid, self.selection_bg));
-                                        mid_y += line_height;
-                                    }
-                                    let last = Bounds::new(
-                                        point(bounds.origin.x, y + p1.y),
-                                        size(p1.x.max(px(4.0)), line_height),
-                                    );
-                                    window.paint_quad(fill(last, self.selection_bg));
-                                }
-                            }
-                        }
-                    }
-                    Paragraph::Mixed { rows } => {
-                        let mut row_y = y;
-                        for row in rows {
-                            for seg in &row.segments {
-                                let seg_len = seg.line.len();
-                                let seg_end = seg.start + seg_len;
-                                if sel.end > seg.start && sel.start < seg_end {
-                                    let local_start =
-                                        sel.start.saturating_sub(seg.start).min(seg_len);
-                                    let local_end = sel.end.saturating_sub(seg.start).min(seg_len);
-                                    let x0 = seg.x + seg.line.x_for_index(local_start);
-                                    let x1 = seg.x + seg.line.x_for_index(local_end);
-                                    let rect = Bounds::new(
-                                        point(bounds.origin.x + x0, row_y),
-                                        size((x1 - x0).max(px(3.0)), row.line_height),
-                                    );
-                                    window.paint_quad(fill(rect, self.selection_bg));
-                                }
-                            }
-                            row_y += row.line_height;
-                        }
-                    }
-                }
-                y += h;
+        laid.paint(origin, false, window, cx);
+        if self.text.clouds() {
+            let color = P::in_message(self.in_selected, || self.text.plain());
+            let hidden = self.text.runs().filter(|run| run.spoiler);
+            for place in hidden.flat_map(|run| laid.places(&run.range)) {
+                dust::paint(place + origin, color, window, cx);
             }
         }
-
-        // 2. Paint each shaped wrapped paragraph.
-        let mut y = bounds.origin.y;
-        for line in prepaint.lines.iter() {
-            match line {
-                Paragraph::Wrapped {
-                    text, line_height, ..
-                } => {
-                    let _ = text.paint(
-                        point(bounds.origin.x, y),
-                        *line_height,
-                        TextAlign::Left,
-                        None,
-                        window,
-                        cx,
-                    );
-                }
-                Paragraph::Mixed { rows } => {
-                    let mut row_y = y;
-                    for row in rows {
-                        for seg in &row.segments {
-                            let _ = seg.line.paint(
-                                point(bounds.origin.x + seg.x, row_y),
-                                row.line_height,
-                                TextAlign::Left,
-                                None,
-                                window,
-                                cx,
-                            );
-                        }
-                        row_y += row.line_height;
-                    }
-                }
-            }
-            y += line.height();
+        if let Some(end) = &mut self.end {
+            end.element.paint(window, cx);
         }
 
-        // 3. Mouse handlers for text selection.
-        let text_len = self.text.len();
-
-        if let Some(on_down) = self.on_mouse_down.take() {
-            let lines = Arc::clone(&prepaint.lines);
-            let hitbox = prepaint.hitbox.clone();
-            window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
-                if phase == gpui::DispatchPhase::Bubble
-                    && ev.button == MouseButton::Left
-                    && !ev.modifiers.control
-                    && hitbox.as_ref().is_some_and(|hb| hb.is_hovered(window))
-                {
-                    let idx = byte_index_for_point(&lines, bounds.origin, ev.position, text_len);
+        if let Some(down) = self.down.take() {
+            let (laid, hitbox) = (Rc::clone(laid), hitbox.clone());
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                let pressed = phase == DispatchPhase::Bubble
+                    && event.button == MouseButton::Left
+                    && !event.modifiers.control;
+                if pressed && hitbox.is_hovered(window) {
                     cx.stop_propagation();
-                    on_down(idx, ev.click_count, window, cx);
+                    let at = laid.nearest(event.position - origin);
+                    down(at, event.click_count, window, cx);
                 }
             });
         }
-
-        if self.is_dragging {
-            if let Some(on_move) = self.on_mouse_move.take() {
-                let lines = Arc::clone(&prepaint.lines);
-                window.on_mouse_event(move |ev: &MouseMoveEvent, phase, window, cx| {
-                    if phase == gpui::DispatchPhase::Bubble
-                        && ev.pressed_button == Some(MouseButton::Left)
-                    {
-                        let idx =
-                            byte_index_for_point(&lines, bounds.origin, ev.position, text_len);
-                        cx.stop_propagation();
-                        on_move(idx, window, cx);
-                    }
-                });
-            }
-            if let Some(on_up) = self.on_mouse_up.take() {
-                window.on_mouse_event(move |ev: &MouseUpEvent, phase, window, cx| {
-                    if phase == gpui::DispatchPhase::Bubble && ev.button == MouseButton::Left {
-                        on_up(window, cx);
-                    }
-                });
-            }
+        if !self.dragging {
+            return;
+        }
+        if let Some(moved) = self.moved.take() {
+            let laid = Rc::clone(laid);
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                let pressed = event.pressed_button == Some(MouseButton::Left);
+                if phase == DispatchPhase::Bubble && pressed {
+                    cx.stop_propagation();
+                    moved(laid.nearest(event.position - origin), window, cx);
+                }
+            });
+        }
+        if let Some(up) = self.up.take() {
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+                    up(window, cx);
+                }
+            });
         }
     }
 }

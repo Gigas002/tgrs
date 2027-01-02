@@ -1,28 +1,28 @@
-//! Centered subtle date/system pill atom inside the chat canvas.
+//! A day between messages, or a notice over the chat's background.
 
-use crate::atoms::label::lettered;
 use xilem::{
     WidgetView,
-    masonry::{
-        layout::Length,
-        properties::{Padding, types::MainAxisAlignment},
-    },
+    masonry::{layout::Length, properties::Padding},
     style::Style,
-    view::{flex_row, sized_box},
+    view::sized_box,
 };
 
-use crate::tokens::Theme;
+use crate::{
+    atoms::line::line,
+    tokens::{Face, Theme},
+};
 
-/// Centered subtle date/system pill inside the chat canvas (e.g. `Today`).
-pub fn date_pill<State: 'static>(
-    text: String,
-    theme: Theme,
-) -> impl WidgetView<State> + use<State> {
-    flex_row((
-        sized_box(lettered(text, theme.faces.badge).color(theme.palette.text_primary))
-            .padding(Padding::from_vh(Length::px(3.0), Length::px(12.0)))
-            .background_color(theme.palette.date_pill)
-            .corner_radius(Length::px(12.0)),
-    ))
-    .main_axis_alignment(MainAxisAlignment::Center)
+/// `text` (e.g. `Today`) on a pill.
+pub fn date_pill<State: 'static>(text: &str, theme: Theme) -> impl WidgetView<State> + use<State> {
+    let sizes = theme.spacing;
+    let face = Face::new(None, sizes.service_text as f32, true);
+    sized_box(line(text, face, theme.palette.service_color))
+        .padding(Padding {
+            left: Length::px(sizes.service_x),
+            right: Length::px(sizes.service_x),
+            top: Length::px(sizes.service_top),
+            bottom: Length::px(sizes.service_bottom),
+        })
+        .background_color(theme.palette.date_pill)
+        .corner_radius(Length::px(sizes.pill))
 }

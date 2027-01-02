@@ -3,11 +3,11 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, atomic::Ordering},
+    sync::atomic::Ordering,
 };
 use tgrs_i18n::t;
 
-use tgrs_core::model::{Media, MediaKind, TransferPurpose, TransferState};
+use tgrs_core::model::{Media, MediaKind, TdMessageSender, TransferPurpose, TransferState};
 
 use super::Backend;
 use crate::{
@@ -28,7 +28,9 @@ impl Backend {
                 self.fetch_of_message(message_id, TransferPurpose::Save)
                     .await;
             }
-            BackendCommand::OpenMediaItem(media) => self.fetch(media, TransferPurpose::Open).await,
+            BackendCommand::OpenMediaItem(media) => {
+                self.fetch(media, TransferPurpose::Open).await;
+            }
             BackendCommand::ResumeTransfer(file_id, purpose) => {
                 if let Some(transfer) = self.store.transfer(file_id) {
                     self.fetch(transfer.media, purpose).await;
@@ -60,18 +62,8 @@ impl Backend {
                 self.store.clear_finished_transfers();
                 self.changed(false, true);
             }
-            BackendCommand::OpenUrl(target) => self.open_url(&target).await,
             BackendCommand::EnsureFileDownloaded { file_id, path } => {
                 let file = self.local_file(file_id, path).await;
-                self.file_ready(file_id, file);
-            }
-            BackendCommand::EnsureAnimationReady { file_id, path } => {
-                let file = match self.local_file(file_id, path).await {
-                    Ok(path) => playable_animation(file_id, path)
-                        .await
-                        .ok_or_else(|| t!("media-it-cant-be-converted").to_owned()),
-                    Err(e) => Err(e),
-                };
                 self.file_ready(file_id, file);
             }
             BackendCommand::CopyText(text) => {
@@ -96,23 +88,44 @@ impl Backend {
             .store
             .get_message(message_id)
             .and_then(|message| message.media().cloned());
-        match media {
-            Some(media) => self.fetch(media, purpose).await,
-            None => self.status(t!("media-none")),
+        let Some(media) = media else {
+            return self.status(t!("media-none"));
+        };
+        let chat_id = self.store.open_chat_id_i64();
+        if self.fetch(media, purpose).await && purpose == TransferPurpose::Open {
+            self.played(chat_id, message_id);
         }
     }
 
-    /// Downloads `media` if needed, then opens or saves it. Also resumes a paused download.
-    async fn fetch(&self, media: Media, purpose: TransferPurpose) {
+    /// The user has opened the file of a message: of a voice or round video message that someone
+    /// else sent, it isn't shown any more that nobody has played it. Telegram isn't told.
+    fn played(&self, chat_id: i64, message_id: i64) {
+        let me = TdMessageSender::User(self.store.me());
+        let message = self.store.get_message(message_id);
+        if message.is_none_or(|message| message.sender() == me) {
+            return;
+        }
+        let [timeline, sidebar] = self.store.hear(chat_id, message_id);
+        if sidebar || timeline {
+            self.changed(sidebar, timeline);
+        }
+    }
+
+    /// Downloads `media` if needed, then opens or saves it, and says whether that worked. Also
+    /// resumes a paused download.
+    async fn fetch(&self, media: Media, purpose: TransferPurpose) -> bool {
         let name = media.suggested_file_name();
         let Some(path) = self.local_path(&media, purpose).await else {
-            return;
+            return false;
         };
         match purpose {
             TransferPurpose::Open => {
                 self.status(t!("media-opening", name = name));
                 match media::open_with_default_app(Path::new(&path)).await {
-                    Ok(()) => self.status(t!("media-opened", name = name)),
+                    Ok(()) => {
+                        self.status(t!("media-opened", name = name));
+                        return true;
+                    }
                     Err(e) => self.error(t!(
                         "media-failed-to-open",
                         name = name,
@@ -129,7 +142,8 @@ impl Backend {
                 .await;
                 match saved {
                     Ok(Ok(dest)) => {
-                        self.status(t!("media-saved-to", dest = dest.display().to_string()))
+                        self.status(t!("media-saved-to", dest = dest.display().to_string()));
+                        return true;
                     }
                     Ok(Err(e)) => self.error(t!(
                         "media-failed-to-save",
@@ -140,6 +154,7 @@ impl Backend {
                 }
             }
         }
+        false
     }
 
     /// The file on disk, downloading it from Telegram first when needed. The download is
@@ -176,22 +191,6 @@ impl Backend {
             .set_transfer_state(file.id, TransferState::Failed(failure));
         self.changed(false, true);
         None
-    }
-
-    /// Opens a link in the default browser; links with unknown schemes are refused.
-    async fn open_url(&self, target: &str) {
-        let Some(url) = media::link_url(target) else {
-            self.status(t!("media-not-a-web-link", target = target));
-            return;
-        };
-        match media::open_url(&url).await {
-            Ok(()) => self.status(t!("media-opened", name = url)),
-            Err(e) => self.error(t!(
-                "media-failed-to-open",
-                name = url,
-                error = e.to_string()
-            )),
-        }
     }
 
     /// A preview's file: `path` when it's there, else downloaded.
@@ -318,130 +317,4 @@ impl Backend {
             Err(e) => self.error(t!("media-cant-pick-files", error = e.to_string())),
         }
     }
-}
-
-/// `src` if toolkits can play it as it is, else converted to an animated WebP.
-async fn playable_animation(file_id: i32, src: PathBuf) -> Option<PathBuf> {
-    let native = src
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("gif") || e.eq_ignore_ascii_case("webp"));
-    if native {
-        Some(src)
-    } else {
-        transcode_animation_to_webp(file_id, src).await
-    }
-}
-
-fn gif_cache_dir() -> PathBuf {
-    match crate::platform::dirs::cache_home(&|name: &str| std::env::var_os(name)) {
-        Some(cache) => cache.join("tgrs").join("gifs"),
-        None => std::env::temp_dir().join("tgrs-gifs"),
-    }
-}
-
-/// Maximum number of transcoded animated WebP files retained in the GIF cache.
-const MAX_GIF_CACHE_FILES: usize = 128;
-/// Upper bound on a single `ffmpeg` transcode before it is terminated.
-const FFMPEG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Evicts oldest `.webp` files in `cache_dir` beyond [`MAX_GIF_CACHE_FILES`].
-fn prune_gif_cache(cache_dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(cache_dir) else {
-        return;
-    };
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("webp"))
-        .filter_map(|p| {
-            let modified = std::fs::metadata(&p).ok()?.modified().ok()?;
-            Some((modified, p))
-        })
-        .collect();
-    if files.len() <= MAX_GIF_CACHE_FILES {
-        return;
-    }
-    files.sort_by_key(|(modified, _)| *modified);
-    let excess = files.len() - MAX_GIF_CACHE_FILES;
-    for (_, path) in files.into_iter().take(excess) {
-        let _ = std::fs::remove_file(path);
-    }
-}
-
-/// Transcodes a Telegram MP4/WebM animation ("GIF") into a cached animated WebP
-/// so a GUI can play it frame by frame.
-async fn transcode_animation_to_webp(file_id: i32, src: PathBuf) -> Option<PathBuf> {
-    static SEM: std::sync::OnceLock<Arc<tokio::sync::Semaphore>> = std::sync::OnceLock::new();
-    let cache_dir = gif_cache_dir();
-    let dst = cache_dir.join(format!("{file_id}.webp"));
-    if dst.is_file() {
-        return Some(dst);
-    }
-    let sem = Arc::clone(SEM.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1))));
-    let _permit = sem.acquire_owned().await.ok()?;
-    if dst.is_file() {
-        return Some(dst);
-    }
-    tokio::task::spawn_blocking(move || {
-        std::fs::create_dir_all(&cache_dir).ok()?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&cache_dir, std::fs::Permissions::from_mode(0o700));
-        }
-        let tmp = cache_dir.join(format!("{file_id}.tmp.webp"));
-        let mut child = std::process::Command::new("ffmpeg")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .args(["-y", "-loglevel", "error", "-i"])
-            .arg(&src)
-            .args([
-                "-vf",
-                "fps=12,scale='min(256,iw)':-2:flags=lanczos",
-                "-c:v",
-                "libwebp_anim",
-                "-loop",
-                "0",
-                "-quality",
-                "72",
-                "-an",
-            ])
-            .arg(&tmp)
-            .spawn()
-            .ok()?;
-        let deadline = std::time::Instant::now() + FFMPEG_TIMEOUT;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Some(status),
-                Ok(None) if std::time::Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
-                Err(_) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-            }
-        };
-        if status.is_some_and(|s| s.success()) && tmp.is_file() {
-            if std::fs::rename(&tmp, &dst).is_ok() {
-                prune_gif_cache(&cache_dir);
-                Some(dst)
-            } else {
-                let _ = std::fs::remove_file(&tmp);
-                None
-            }
-        } else {
-            let _ = std::fs::remove_file(&tmp);
-            None
-        }
-    })
-    .await
-    .ok()
-    .flatten()
 }

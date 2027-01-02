@@ -7,15 +7,20 @@ use tgrs_client::{SendAs, store::Store};
 use tgrs_core::model::{
     BlockedSender, ChatPeerKind, ChatPosition, ChatRecord, ChatStorage, DeviceKind,
     InlineBotResult, InlineQueryResponse, InlineResultKind, LinkPreview, MessageEntry,
-    NotificationScope, NotificationSettings, OrderedChat, PrivacySettings, ReportOption,
-    ReportStep, ScopeSettings, SessionEntry, StickerEntry, StickerSetEntry, StorageUsage,
-    SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender,
-    TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord, UserStatusKind,
+    NotificationScope, NotificationSettings, OrderedChat, PrivacySettings, Reaction, ReportOption,
+    ReportStep, ScopeSettings, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
+    StorageUsage, SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage,
+    TdMessageSender, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord,
+    UserStatusKind,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use super::types::{AuthPrompt, BackendCommand, BackendEvent};
-use crate::clipboard;
+use crate::{
+    clipboard,
+    sound::SoundPlayer,
+    theme::sounds::{SoundEvent, Sounds},
+};
 
 pub(crate) const ME_ID: i64 = 1;
 pub(crate) const CHAT_ALICE: i64 = 101;
@@ -26,9 +31,20 @@ pub(crate) const CHAT_ARCHIVE: i64 = 104;
 /// Runs the in-memory demo backend until the window closes.
 pub async fn run_demo_backend(
     store: Arc<Store>,
-    mut cmd_rx: UnboundedReceiver<BackendCommand>,
+    cmd_rx: UnboundedReceiver<BackendCommand>,
     ev_tx: UnboundedSender<BackendEvent>,
 ) {
+    run_demo_backend_with_sounds(store, cmd_rx, ev_tx, Sounds::default()).await;
+}
+
+/// Runs the in-memory demo backend initialized with `sounds`.
+pub async fn run_demo_backend_with_sounds(
+    store: Arc<Store>,
+    mut cmd_rx: UnboundedReceiver<BackendCommand>,
+    ev_tx: UnboundedSender<BackendEvent>,
+    sounds: Sounds,
+) {
+    let sound = SoundPlayer::new(sounds);
     let mut history = seed_store(&store);
     let mut next_msg_id: i64 = 1000;
 
@@ -45,19 +61,13 @@ pub async fn run_demo_backend(
     while let Some(cmd) = cmd_rx.recv().await {
         match cmd {
             BackendCommand::OpenChat(cid) => {
-                store.set_open_chat_id_i64(cid);
-                store.set_open_topic_id(None);
-                store.set_open_chat_is_forum(cid == CHAT_RUST);
+                store.open_chat(cid);
                 if cid == CHAT_RUST {
                     store.set_open_chat_topics(demo_topics());
-                } else {
-                    store.set_open_chat_topics(Vec::new());
                 }
                 #[cfg(feature = "sponsored-messages")]
                 if cid == CHAT_ARCHIVE {
                     store.set_open_chat_sponsored(demo_sponsored());
-                } else {
-                    store.set_open_chat_sponsored(Vec::new());
                 }
                 load_chat_into_store(&store, cid, &history);
                 if let Some(chat) = store.chats().get_mut(&cid) {
@@ -109,6 +119,9 @@ pub async fn run_demo_backend(
                         })
                     }));
                     history.entry(cid).or_default().push(sent);
+                    if !silent {
+                        sound.play(SoundEvent::Send);
+                    }
                     let suffix = if silent { " (silently)" } else { "" };
                     let _ = ev_tx.send(BackendEvent::Status(format!("Sent{suffix}"), false));
                 }
@@ -231,19 +244,30 @@ pub async fn run_demo_backend(
                 };
                 let _ = ev_tx.send(BackendEvent::Status(msg, false));
             }
-            BackendCommand::SetReaction { emoji, .. } => {
-                let _ = ev_tx.send(BackendEvent::Status(
-                    format!("Reacted {emoji} (demo)"),
-                    false,
-                ));
+            BackendCommand::SetReaction {
+                chat_id,
+                message_id,
+                emoji,
+                add,
+            } => {
+                let messages = history.entry(chat_id).or_default();
+                if let Some(message) = messages.iter_mut().find(|m| m.id() == message_id) {
+                    react(message, emoji, add);
+                }
+                load_chat_into_store(&store, chat_id, &history);
+                let _ = ev_tx.send(BackendEvent::StoreUpdated {
+                    sidebar: false,
+                    timeline: true,
+                });
             }
             BackendCommand::LoadPinnedMessages => {
                 let cid = store.open_chat_id_i64();
-                let pinned = history
+                let pinned: Vec<_> = history
                     .get(&cid)
                     .and_then(|v| v.first().cloned())
                     .into_iter()
                     .collect();
+                store.set_open_chat_pinned(pinned.clone());
                 let _ = ev_tx.send(BackendEvent::PinnedLoaded(pinned));
             }
             BackendCommand::SearchMessages(q) => {
@@ -583,38 +607,22 @@ pub async fn run_demo_backend(
                     false,
                 ));
             }
+            BackendCommand::CountSharedMedia(chat_id) => {
+                let messages = history.get(&chat_id).into_iter().flatten();
+                let of = |filter: SharedMediaFilter| {
+                    let count = messages.clone().filter(|m| filter.takes(m)).count();
+                    (filter, count as i32)
+                };
+                let counts = SharedMediaFilter::ALL.map(of).to_vec();
+                let _ = ev_tx.send(BackendEvent::SharedMediaCounted { chat_id, counts });
+            }
             BackendCommand::LoadSharedMedia {
                 chat_id,
                 filter,
                 from_message_id,
             } => {
-                let items = history
-                    .get(&chat_id)
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|m| match filter {
-                        tgrs_core::model::SharedMediaFilter::Links => !m.links().is_empty(),
-                        tgrs_core::model::SharedMediaFilter::Photos => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Photo),
-                        tgrs_core::model::SharedMediaFilter::Videos => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Video),
-                        tgrs_core::model::SharedMediaFilter::Files => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Document),
-                        tgrs_core::model::SharedMediaFilter::Music => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Audio),
-                        tgrs_core::model::SharedMediaFilter::Voice => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Voice),
-                        tgrs_core::model::SharedMediaFilter::Gifs => m
-                            .media()
-                            .is_some_and(|md| md.kind == tgrs_core::model::MediaKind::Animation),
-                    })
-                    .collect();
+                let messages = history.get(&chat_id).into_iter().flatten();
+                let items = messages.filter(|m| filter.takes(m)).cloned().collect();
                 let _ = ev_tx.send(BackendEvent::SharedMediaLoaded {
                     chat_id,
                     filter,
@@ -669,8 +677,7 @@ pub async fn run_demo_backend(
                     timeline: true,
                 });
             }
-            BackendCommand::EnsureFileDownloaded { file_id, .. }
-            | BackendCommand::EnsureAnimationReady { file_id, .. } => {
+            BackendCommand::EnsureFileDownloaded { file_id, .. } => {
                 let _ = ev_tx.send(BackendEvent::FileFailed {
                     file_id,
                     message: "the demo has no files".to_owned(),
@@ -783,6 +790,12 @@ pub async fn run_demo_backend(
                     timeline: true,
                 });
             }
+            BackendCommand::LoadAlbum { chat_id, .. } => {
+                let messages = history.get(&chat_id).cloned().unwrap_or_default();
+                let _ = ev_tx.send(BackendEvent::AlbumLoaded { chat_id, messages });
+            }
+            BackendCommand::SetThemeSounds(sounds) => sound.set_sounds(sounds),
+            BackendCommand::PlaySound(event) => sound.play(event),
             BackendCommand::LoadNewerHistory
             | BackendCommand::LoadMoreChats(_)
             | BackendCommand::TrimCache
@@ -809,12 +822,41 @@ fn demo_sticker_set() -> StickerSetEntry {
                 width: 512,
                 height: 512,
                 emoji: (*e).to_owned(),
-                preview: None,
-                preview_fallback: None,
+                ..StickerEntry::default()
             })
             .collect(),
         size: emojis.len(),
     }
+}
+
+/// How many reacted with a thumb, and how many, the user too, with a fire.
+fn demo_reactions([thumbs, fires]: [i32; 2]) -> Vec<Reaction> {
+    [("👍", thumbs, false), ("🔥", fires, true)]
+        .map(|(emoji, count, chosen)| Reaction {
+            emoji: emoji.to_owned(),
+            count,
+            chosen,
+        })
+        .into()
+}
+
+/// Adds the user's reaction `emoji` to `message`, or takes it back.
+fn react(message: &mut MessageEntry, emoji: String, add: bool) {
+    let mut reactions = message.reactions().to_vec();
+    match reactions.iter_mut().find(|r| r.emoji == emoji) {
+        Some(reaction) if reaction.chosen != add => {
+            reaction.count += if add { 1 } else { -1 };
+            reaction.chosen = add;
+        }
+        None if add => reactions.push(Reaction {
+            emoji,
+            count: 1,
+            chosen: true,
+        }),
+        _ => {}
+    }
+    reactions.retain(|r| r.count > 0);
+    message.set_reactions(reactions);
 }
 
 /// A reply to message `id` of `chat_id`.
@@ -930,7 +972,7 @@ fn demo_user(id: i64, first_name: &str) -> UserRecord {
     UserRecord {
         id,
         first_name: first_name.to_owned(),
-        status: UserStatusKind::Empty,
+        status: UserStatusKind::Online { expires: i32::MAX },
         kind: UserKind::Regular,
         ..UserRecord::default()
     }
@@ -1076,23 +1118,27 @@ pub(crate) fn seed_store(store: &Store) -> HashMap<i64, Vec<MessageEntry>> {
                 TdMessageSender::User(ME_ID),
                 "Night theme palette matches official tdesktop.",
                 now - 1200,
-            ),
+            )
+            .with_reactions(demo_reactions([3, 1])),
         ],
     );
     history.insert(
         CHAT_ARCHIVE,
-        vec![MessageEntry::plain(
-            30,
-            TdMessageSender::User(300),
-            "Archived release notes.",
-            now - 7200,
-        )],
+        vec![
+            MessageEntry::plain(
+                30,
+                TdMessageSender::User(300),
+                "Archived release notes.",
+                now - 7200,
+            )
+            .with_reactions(demo_reactions([12, 2])),
+        ],
     );
 
     for &cid in history.keys() {
         sync_last_message(store, cid, &history);
     }
-    store.set_open_chat_id_i64(CHAT_ALICE);
+    store.open_chat(CHAT_ALICE);
     load_chat_into_store(store, CHAT_ALICE, &history);
     history
 }

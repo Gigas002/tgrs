@@ -1,107 +1,85 @@
 //! Icons: SVGs drawn in one color.
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, LazyLock, Mutex},
-};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
-use xilem::{
-    Color, WidgetView,
-    masonry::{
-        layout::{Dim, Length},
-        properties::Dimensions,
-    },
-    style::Style,
-    view::{ObjectFit, sized_box, svg},
-};
+use xilem::{Color, WidgetView, masonry::kurbo::Size};
 
-/// Parsed icons, by the address of their SVG and their color.
-type Trees = HashMap<(usize, [u8; 4]), Arc<usvg::Tree>>;
+mod drawing;
 
-/// The SVGs the design system draws by itself, whose `currentColor` is replaced.
+pub use drawing::{Drawing, DrawingWidget, drawing};
+
+thread_local! {
+    /// Xilem builds what it draws on one thread.
+    static ICONS: RefCell<Installed> = RefCell::default();
+}
+
+/// The icons there are.
+#[derive(Default)]
+struct Installed {
+    /// The SVG of each path.
+    svgs: HashMap<&'static str, String>,
+    /// Those that were drawn, by their path and their color.
+    drawings: HashMap<(&'static str, [u8; 4]), Arc<Drawing>>,
+}
+
+/// Takes the icons: a path like `icons/send.svg` and the SVG of each. Has to run before any
+/// is drawn, on the same thread; what is drawn after another call has its icons. One that
+/// can't be read is as it was.
+pub fn install_icons<S: AsRef<str>>(icons: impl IntoIterator<Item = (&'static str, S)>) {
+    ICONS.with_borrow_mut(|installed| {
+        for (path, svg) in icons {
+            let svg = svg.as_ref();
+            let same = installed.svgs.get(path).is_some_and(|before| before == svg);
+            if same || Drawing::parse(svg).is_none() {
+                continue;
+            }
+            installed.svgs.insert(path, svg.to_owned());
+            installed.drawings.retain(|(of, _), _| *of != path);
+        }
+    });
+}
+
+/// The icons the design system draws by itself, by their paths.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Icons {
     /// Navigates back inside a panel.
     pub back: &'static str,
     /// Closes a panel.
     pub close: &'static str,
-    /// Before a link.
-    pub link: &'static str,
-    /// On a pinned chat.
-    pub pin: &'static str,
-    /// Opens a message's actions.
-    pub more: &'static str,
-    /// A selected message, or a sent receipt.
+    /// Something that is chosen.
     pub check: &'static str,
-    /// A read receipt.
-    pub check_double: &'static str,
-    /// A custom-emoji reaction badge.
-    pub star: &'static str,
-    /// A message that can be selected.
-    pub circle: &'static str,
 }
 
-/// `icon`, an SVG, parsed once per color. An SVG that can't be parsed draws nothing.
-pub fn icon_tree(icon: &'static str, color: Color) -> Arc<usvg::Tree> {
-    static TREES: LazyLock<Mutex<Trees>> = LazyLock::new(Mutex::default);
+/// The SVG of the icon at `path`; nothing when there is none.
+pub(crate) fn svg_of(path: &str) -> String {
+    ICONS.with_borrow(|installed| installed.svgs.get(path).cloned().unwrap_or_default())
+}
+
+/// The icon at `path`, read once per color; nothing when there is none.
+pub fn colored(path: &'static str, color: Color) -> Arc<Drawing> {
     let rgba = color.to_rgba8();
-    let key = (icon.as_ptr() as usize, rgba.to_u8_array());
-    let mut trees = TREES.lock().unwrap_or_else(|e| e.into_inner());
-    let tree = trees.entry(key).or_insert_with(|| {
-        let hex = format!("#{:02x}{:02x}{:02x}", rgba.r, rgba.g, rgba.b);
-        parse_svg_tree(&icon.replace("currentColor", &hex)).unwrap_or_else(|| {
-            const EMPTY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
-            parse_svg_tree(EMPTY).expect("a constant SVG")
-        })
-    });
-    Arc::clone(tree)
+    ICONS.with_borrow_mut(|installed| {
+        let Installed { svgs, drawings } = installed;
+        let drawing = drawings
+            .entry((path, rgba.to_u8_array()))
+            .or_insert_with(|| {
+                let hex = format!("#{:02x}{:02x}{:02x}", rgba.r, rgba.g, rgba.b);
+                let svg = svgs.get(path).map(|svg| svg.replace("currentColor", &hex));
+                let drawing = svg.and_then(|svg| Drawing::parse(&svg));
+                let drawing = drawing.unwrap_or_default();
+                drawing.faded(f32::from(rgba.a) / 255.0).into()
+            });
+        Arc::clone(drawing)
+    })
 }
 
-/// `icon`, an SVG, in `color`.
+/// The icon at `path` in `color`.
 pub fn svg_icon<State: 'static>(
-    icon: &'static str,
+    path: &'static str,
     color: Color,
     size_px: f64,
 ) -> impl WidgetView<State> + use<State> {
-    sized_box(
-        svg(icon_tree(icon, color))
-            .decorative(true)
-            .fit(ObjectFit::Contain),
-    )
-    .dims(Dimensions::new(
-        Dim::Fixed(Length::px(size_px)),
-        Dim::Fixed(Length::px(size_px)),
-    ))
-}
-
-/// Re-exported SVG tree type used for parsed dynamic SVGs (such as QR codes).
-pub type QrTree = usvg::Tree;
-
-/// Parses raw SVG markup (e.g. a generated QR code) into a [`QrTree`].
-pub fn parse_svg_tree(markup: &str) -> Option<Arc<QrTree>> {
-    let opts = usvg::Options::default();
-    usvg::Tree::from_str(markup, &opts).ok().map(Arc::new)
-}
-
-/// Crisp vector QR code card (white quiet-zone container with rounded corners);
-/// `alt_text` says what it is to who can't see it.
-pub fn qr_code_card<State: 'static>(
-    tree: Arc<usvg::Tree>,
-    size_px: f64,
-    alt_text: &str,
-) -> impl WidgetView<State> + use<State> {
-    sized_box(
-        svg(tree)
-            .decorative(false)
-            .with_alt_text(alt_text)
-            .fit(ObjectFit::Contain),
-    )
-    .dims(Dimensions::new(
-        Dim::Fixed(Length::px(size_px)),
-        Dim::Fixed(Length::px(size_px)),
-    ))
-    .background_color(xilem::Color::WHITE)
-    .corner_radius(Length::px(12.0))
+    drawing(colored(path, color), None, Size::new(size_px, size_px))
 }
 
 #[cfg(test)]

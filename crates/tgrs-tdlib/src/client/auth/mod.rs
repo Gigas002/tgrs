@@ -33,6 +33,15 @@ pub(super) fn login_details(state: &AuthorizationState) -> LoginDetails {
                 length: usize::try_from(code_length(&info.r#type)).unwrap_or_default(),
                 by_app: matches!(info.r#type, CodeType::TelegramMessage(_)),
                 call_after: u32::try_from(info.timeout).ok().filter(|_| calls),
+                email: None,
+            });
+        }
+        AuthorizationState::WaitEmailCode(wait) => {
+            let info = &wait.code_info;
+            details.code = Some(CodeSent {
+                length: usize::try_from(info.length).unwrap_or_default(),
+                email: Some(info.email_address_pattern.clone()),
+                ..CodeSent::default()
             });
         }
         AuthorizationState::WaitPassword(wait) => {

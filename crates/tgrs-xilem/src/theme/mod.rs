@@ -1,13 +1,20 @@
-//! The design system's theme, from the shared one.
+//! The design system's theme and icons, from the shared theme.
 
 use std::{collections::HashMap, sync::Arc};
 
-use tgrs_app::theme::{Theme as Shared, controls::Control, fonts::Element};
+use tgrs_app::theme::{
+    Theme as Shared,
+    controls::Control,
+    fonts::Element,
+    forms::Fields,
+    motion::{Notices, Press, Spinner},
+};
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
-    icons::Icons,
+    icons::{Icons, install_icons},
     tokens::{
-        Controls, Face, Faces, Palette, Spacing, Style, Theme, Typography, default_properties,
+        Controls, Face, Faces, Form, Motion, Palette, Spacing, Style, Theme, Typography,
+        default_properties,
         font::{font_context, install_fonts},
     },
 };
@@ -26,15 +33,21 @@ pub struct Look {
     pub fonts: FontContext,
 }
 
-/// The look `theme` gives the app. What is drawn from now on names its fonts.
-pub fn look(theme: &Shared) -> Look {
-    let mut fonts = Fonts::load(&theme.fonts.family, &theme.fonts.fallback);
-    let theme = self::theme(theme, &mut fonts);
-    install_fonts(&fonts.families());
+/// The look `shared` gives the app. What is drawn from now on names its fonts and has
+/// its icons.
+pub fn look(shared: &Shared) -> Look {
+    let mut fonts = Fonts::load(&shared.fonts.family, &shared.fonts.fallback);
+    let theme = self::theme(shared, &mut fonts);
+    let (scripts, math) = fonts.others();
+    let mut families = fonts.families();
+    families.extend(math);
+    install_fonts(&families);
+    let icons = Icon::ALL.iter();
+    install_icons(icons.map(|icon| (icon.path(), shared.icons.svg(*icon))));
     Look {
         theme,
         properties: Arc::new(default_properties(theme)),
-        fonts: font_context(fonts.files()),
+        fonts: font_context(fonts.files(), &scripts),
     }
 }
 
@@ -55,24 +68,28 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         })
         .collect();
     Theme {
-        palette: Palette::new(|name| tokens.color(name)),
+        palette: Palette::new(|name| tokens.color(name), theme.chat.peer_colors.numbers()),
         spacing: Spacing::new(|name| tokens.size(name)),
         typography: Typography::new(|name| tokens.size(name)),
         faces: Faces::new(|name| faces[name]),
         controls: Controls::new(|name| style(theme, name)),
+        form: Form {
+            underlined: theme.forms.fields == Fields::Underlined,
+            text_size: theme.forms.text_size,
+        },
         icons: Icons {
-            back: Icon::Back.svg(),
-            close: Icon::Close.svg(),
-            link: Icon::Link.svg(),
-            pin: Icon::Pin.svg(),
-            more: Icon::MoreHorizontal.svg(),
-            check: Icon::Check.svg(),
-            check_double: Icon::CheckDouble.svg(),
-            star: Icon::Star.svg(),
-            circle: Icon::Circle.svg(),
+            back: Icon::Back.path(),
+            close: Icon::Close.path(),
+            check: Icon::Check.path(),
+        },
+        motion: Motion {
+            still: false,
+            breathing_spinner: theme.motion.spinner == Spinner::Breathing,
+            fading_notices: theme.motion.notices == Notices::Fade,
+            rippling: theme.motion.press == Press::Ripple,
         },
         show_avatars: theme.chat.avatars,
-        bubble_tails: theme.chat.bubble_tails,
+        in_selected: false,
     }
 }
 

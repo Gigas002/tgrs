@@ -15,6 +15,7 @@ use tgrs_core::store::Store;
 
 use crate::client::Client;
 use crate::db::{DbError, EngineDb, UpdateState};
+use crate::order;
 use crate::scheduler::RequestScheduler;
 use crate::transport::fake::FakeTransport;
 use crate::updates::EngineUpdate;
@@ -341,13 +342,11 @@ fn apply_oracle_slice(store: &Store, events: &[RecordedEvent]) {
                 let is_incoming = *sender_user_id != store.me();
                 let mut chats = store.chats();
                 if let Some(chat) = chats.get_mut(chat_id) {
+                    let next_order = order.unwrap_or_else(|| order::by_message(&msg));
                     chat.last_message = Some(msg);
                     if is_incoming && *message_id > chat.last_read_inbox_message_id {
                         chat.unread_count += 1;
                     }
-                    let next_order = order.unwrap_or_else(|| {
-                        (i64::from(*timestamp) << 32) | (*message_id & 0xFFFF_FFFF)
-                    });
                     let mut positions = chat.positions.clone();
                     if let Some(pos) = positions
                         .iter_mut()

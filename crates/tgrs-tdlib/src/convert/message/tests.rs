@@ -100,3 +100,92 @@ fn bench_tdlib_pipeline() {
         encode_ms + decode_ms + convert_ms + store_ms
     );
 }
+
+#[test]
+fn a_waveform_is_the_base64_of_its_bits() {
+    let waveform = |base64| voice_sound(base64).map(|sound| sound.waveform);
+    assert_eq!(waveform("H3w="), Some(vec![31, 0, 31]));
+    assert_eq!(waveform(""), None);
+    assert_eq!(waveform("no base64"), None);
+}
+
+/// Regression: a song had its title for the name of its file, so it was saved without an
+/// extension.
+#[test]
+fn a_song_keeps_the_name_of_its_file_beside_its_title() {
+    let audio = serde_json::json!({
+        "@type": "messageAudio",
+        "audio": {
+            "duration": 192,
+            "title": "Title",
+            "performer": "Performer",
+            "file_name": "01.flac",
+            "mime_type": "audio/flac",
+            "external_album_covers": [],
+            "audio": {
+                "id": 1,
+                "size": 2048,
+                "expected_size": 2048,
+                "local": {
+                    "path": "",
+                    "can_be_downloaded": true,
+                    "can_be_deleted": false,
+                    "is_downloading_active": false,
+                    "is_downloading_completed": false,
+                    "download_offset": 0,
+                    "downloaded_prefix_size": 0,
+                    "downloaded_size": 0
+                },
+                "remote": {
+                    "id": "",
+                    "unique_id": "",
+                    "is_uploading_active": false,
+                    "is_uploading_completed": true,
+                    "uploaded_size": 2048
+                }
+            }
+        },
+        "caption": { "text": "", "entities": [] }
+    });
+    let message = tdlib_rs::types::Message {
+        content: serde_json::from_value(audio).unwrap(),
+        ..sample_td_message(1)
+    };
+    let entry = message_entry_from_td(&message);
+    let media = entry.media().unwrap();
+    assert_eq!(media.name(), "Performer – Title");
+    assert_eq!(media.suggested_file_name(), "01.flac");
+}
+
+#[test]
+fn a_voice_message_says_whether_someone_has_played_it() {
+    let unheard = |content| {
+        let message = tdlib_rs::types::Message {
+            content,
+            ..sample_td_message(1)
+        };
+        message_entry_from_td(&message).is_unheard()
+    };
+    for played in [false, true] {
+        let voice = tdlib_rs::types::MessageVoiceNote {
+            is_listened: played,
+            ..Default::default()
+        };
+        let round = tdlib_rs::types::MessageVideoNote {
+            video_note: tdlib_rs::types::VideoNote {
+                duration: 1,
+                waveform: String::new(),
+                length: 240,
+                minithumbnail: None,
+                thumbnail: None,
+                speech_recognition_result: None,
+                video: Default::default(),
+            },
+            is_viewed: played,
+            is_secret: false,
+        };
+        assert_eq!(unheard(MessageContent::MessageVoiceNote(voice)), !played);
+        assert_eq!(unheard(MessageContent::MessageVideoNote(round)), !played);
+    }
+    assert!(!unheard(sample_td_message(1).content));
+}

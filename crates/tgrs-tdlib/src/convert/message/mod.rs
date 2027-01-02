@@ -1,5 +1,6 @@
 //! Conversions from TDLib messages, files, link previews, and reactions into [`tgrs_core`] models.
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use jiff::{ZonedDateTime, tz::TimeZone};
 use tdlib_rs::enums::{
     LinkPreviewType, MessageContent, MessageOrigin, MessageReplyTo, MessageSender, ReactionType,
@@ -8,8 +9,8 @@ use tdlib_rs::enums::{
 use tdlib_rs::types::{FormattedText, MessageInteractionInfo, Photo, Thumbnail};
 use tgrs_core::model::{
     EntityTarget, ForwardOrigin, LinkPreview, Media, MediaFile, MediaKind, MessageContentType,
-    MessageEntry, Reaction, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan, TextStyle,
-    format_timestamp_at,
+    MessageEntry, Reaction, Sound, TdMessageReplyTo, TdMessageSender, TextLine, TextSpan,
+    TextStyle, format_timestamp_at,
 };
 use tgrs_i18n::t;
 
@@ -107,6 +108,11 @@ pub fn message_entry_from_td(message: &tdlib_rs::types::Message) -> MessageEntry
     .with_media_album_id((message.media_album_id != 0).then_some(message.media_album_id))
     .with_contact(contact)
     .with_reply_markup(message.reply_markup.as_ref().and_then(reply_markup_from_td))
+    .with_unheard(match &message.content {
+        MessageContent::MessageVoiceNote(voice) => !voice.is_listened,
+        MessageContent::MessageVideoNote(note) => !note.is_viewed,
+        _ => false,
+    })
 }
 
 fn reply_markup_from_td(
@@ -185,6 +191,12 @@ fn media_content(caption: &FormattedText, media: Media) -> (Vec<TextLine>, Messa
     let mut lines = single_line(media.summary());
     lines.extend(format_message_content(caption));
     (lines, MessageContentType::Media(media))
+}
+
+/// What a voice message is like, of the base64 of its waveform.
+fn voice_sound(waveform: &str) -> Option<Box<Sound>> {
+    let packed = STANDARD.decode(waveform).unwrap_or_default();
+    Sound::voice(&packed).known()
 }
 
 /// Thumbnails in formats that decode to a still image.
@@ -310,6 +322,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                     width: largest.map_or(0, |s| s.width),
                     height: largest.map_or(0, |s| s.height),
                     minithumbnail: photo.photo.minithumbnail.as_ref().map(|m| m.data.clone()),
+                    ..Media::default()
                 },
             )
         }
@@ -326,6 +339,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: video.video.minithumbnail.as_ref().map(|m| m.data.clone()),
                 preview: still_thumbnail(video.video.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageAnimation(animation) => media_content(
@@ -345,21 +359,17 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                     .map(|m| m.data.clone()),
                 preview: still_thumbnail(animation.animation.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageAudio(audio) => {
             let audio_info = &audio.audio;
-            let file_name = match (audio_info.performer.is_empty(), audio_info.title.is_empty()) {
-                (false, false) => format!("{} – {}", audio_info.performer, audio_info.title),
-                (true, false) => audio_info.title.clone(),
-                _ => audio_info.file_name.clone(),
-            };
             media_content(
                 &audio.caption,
                 Media {
                     kind: MediaKind::Audio,
                     file: media_file_from_td(&audio_info.audio),
-                    file_name,
+                    file_name: audio_info.file_name.clone(),
                     mime_type: audio_info.mime_type.clone(),
                     duration_secs: audio_info.duration,
                     width: 0,
@@ -370,6 +380,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                         .map(|m| m.data.clone()),
                     preview: still_thumbnail(audio_info.album_cover_thumbnail.as_ref()),
                     thumbnail: None,
+                    sound: Sound::song(&audio_info.performer, &audio_info.title).known(),
                 },
             )
         }
@@ -386,6 +397,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: None,
                 preview: None,
                 thumbnail: None,
+                sound: voice_sound(&voice.voice_note.waveform),
             },
         ),
         MessageContent::MessageVideoNote(note) => media_content(
@@ -405,6 +417,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                     .map(|m| m.data.clone()),
                 preview: still_thumbnail(note.video_note.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageSticker(sticker) => {
@@ -429,6 +442,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: None,
                 preview,
                 thumbnail: None,
+                ..Media::default()
             };
             let summary = format!("{} {}", media.summary(), sticker.emoji);
             (
@@ -449,6 +463,7 @@ fn message_content_with_type(content: &MessageContent) -> (Vec<TextLine>, Messag
                 minithumbnail: doc.document.minithumbnail.as_ref().map(|m| m.data.clone()),
                 preview: still_thumbnail(doc.document.thumbnail.as_ref()),
                 thumbnail: None,
+                ..Media::default()
             },
         ),
         MessageContent::MessageCall(call) => {

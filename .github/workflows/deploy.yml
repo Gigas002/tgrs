@@ -56,9 +56,9 @@ jobs:
         with:
           key: deploy-${{ matrix.package }}
 
-      # Build with all features except `tdlib` and `turso` (defaults + optional `jxl` and `tdesktop-theme`).
+      # Build with all features except `tdlib` and `turso` (defaults + optional `jxl`, `tdesktop-theme`, `theme-sounds`).
       - name: Build release binary
-        run: cargo build -p ${{ matrix.package }} --release --features jxl,tdesktop-theme
+        run: cargo build -p ${{ matrix.package }} --release --features jxl,tdesktop-theme,theme-sounds
 
       # A branch's name, when run by hand, can have slashes
       - name: Strip and package

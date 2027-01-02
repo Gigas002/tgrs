@@ -854,7 +854,10 @@ impl Component for CoreWindow {
                     Input::ChatFilter => ComponentName::ChatList,
                     Input::Overlay => ComponentName::Picker,
                     // Signing in is over before the TUI starts
-                    Input::Auth | Input::AuthSecondary | Input::AuthCountrySearch => return,
+                    Input::Auth
+                    | Input::AuthSecondary
+                    | Input::AuthCallingCode
+                    | Input::AuthCountrySearch => return,
                 };
                 self.tell(name, action);
             }

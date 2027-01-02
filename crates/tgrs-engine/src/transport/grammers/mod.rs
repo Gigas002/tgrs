@@ -47,16 +47,18 @@ use tgrs_core::model::{
     Audience, BasicGroupFullRecord, BasicGroupMemberRecord, BasicGroupRecord, BlockedSender,
     ChatPeerKind, ChatPosition, ChatRecord, ChatSettings, ClientError, Destination, DeviceKind,
     EntityTarget, ForwardOrigin, InlineBotResult, InlineQueryResponse, InlineResultKind,
-    LinkPreview, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, MessageTopicRef,
-    NotificationOption, NotificationScope, NotificationSettings, NotificationTarget,
-    OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange, Reaction,
-    ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry, SharedMediaFilter, StickerEntry,
-    StickerSetEntry, SupergroupFullRecord, SupergroupRecord, TdChatList, TdMessageReplyTo,
-    TdMessageReplyToMessage, TdMessageSender, TextLine, TextSpan, TextStyle, TopicEntry,
-    UserFullRecord, UserKind, UserRecord, UserStatusKind, session::join_non_empty,
+    LinkPreview, Media, MediaCounts, MediaFile, MediaKind, MessageContentType, MessageEntry,
+    MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
+    NotificationTarget, OtherPrivacyRule, PrivacyRules, PrivacySetting, PrivacySettings,
+    ProfileChange, Reaction, ReportOption, ReportStep, ScopeSettings, SendAs, SessionEntry,
+    SharedMediaFilter, Sound, StickerEntry, StickerSetEntry, SupergroupFullRecord,
+    SupergroupRecord, TdChatList, TdMessageReplyTo, TdMessageReplyToMessage, TdMessageSender,
+    TextLine, TextSpan, TextStyle, TopicEntry, UserFullRecord, UserKind, UserRecord,
+    UserStatusKind, session::join_non_empty,
 };
 
 use crate::db::{ChannelStreamState, EngineDb, StreamState, UpdateState};
+use crate::order;
 use crate::updates::EngineUpdate;
 
 use super::{AuthChallenge, BoxFuture, FileChunk, LoadedProfile, MtprotoTransport};
@@ -585,6 +587,10 @@ fn code_sent(code: &tl::types::auth::SentCode) -> CodeSent {
             let after = code.timeout.and_then(|after| u32::try_from(after).ok());
             after.unwrap_or(60)
         }),
+        email: match &code.r#type {
+            Type::EmailCode(sent) => Some(sent.email_pattern.clone()),
+            _ => None,
+        },
     }
 }
 
@@ -1279,7 +1285,7 @@ impl MtprotoTransport for GrammersTransport {
                 slot.email_auth = Some(EmailAuthKind::Setup);
                 slot.sent = CodeSent {
                     length: usize::try_from(sent.length).unwrap_or(0),
-                    by_app: false,
+                    email: Some(sent.email_pattern),
                     ..CodeSent::default()
                 };
             }
@@ -1651,7 +1657,9 @@ impl MtprotoTransport for GrammersTransport {
             }
 
             let mut out_chats = Vec::with_capacity(dialogs.len());
-            for (idx, dlg) in dialogs.into_iter().enumerate() {
+            let is_pinned = |dlg: &_| matches!(dlg, tl::enums::Dialog::Dialog(d) if d.pinned);
+            let mut pinned = dialogs.iter().filter(|dlg| is_pinned(dlg)).count();
+            for dlg in dialogs {
                 if let tl::enums::Dialog::Dialog(d) = dlg {
                     let chat_id = peer_to_chat_id(&d.peer);
                     let (title, peer) = if let Some((t, p)) = chat_meta.get(&chat_id) {
@@ -1665,11 +1673,6 @@ impl MtprotoTransport for GrammersTransport {
                         )
                     };
                     let last_message = msg_by_key.get(&(chat_id, d.top_message)).cloned();
-                    let order = last_message
-                        .as_ref()
-                        .map_or((1_000_000 - idx as i64).max(1), |m| {
-                            i64::from(m.timestamp()).max(1)
-                        });
                     let is_muted = match d.notify_settings {
                         tl::enums::PeerNotifySettings::Settings(ref s) => is_muted(s),
                     };
@@ -1683,7 +1686,7 @@ impl MtprotoTransport for GrammersTransport {
                         Some(id) => TdChatList::Folder(id),
                         None => chat_list,
                     };
-                    out_chats.push(ChatRecord {
+                    let mut chat = ChatRecord {
                         id: chat_id,
                         title,
                         peer,
@@ -1691,11 +1694,7 @@ impl MtprotoTransport for GrammersTransport {
                         last_message,
                         positions: vec![ChatPosition {
                             list: actual_list,
-                            order: if d.pinned {
-                                (1i64 << 40) + (1_000_000 - idx as i64).max(1)
-                            } else {
-                                order
-                            },
+                            order: 0,
                             is_pinned: d.pinned,
                         }],
                         last_read_inbox_message_id: i64::from(d.read_inbox_max_id),
@@ -1709,7 +1708,14 @@ impl MtprotoTransport for GrammersTransport {
                         can_be_deleted_only_for_self: true,
                         can_be_deleted_for_all_users: matches!(peer, ChatPeerKind::Private { .. }),
                         draft,
-                    });
+                    };
+                    chat.positions[0].order = if d.pinned {
+                        pinned -= 1;
+                        order::pinned(pinned)
+                    } else {
+                        order::unpinned(&chat)
+                    };
+                    out_chats.push(chat);
                 }
             }
 
@@ -3031,15 +3037,6 @@ impl MtprotoTransport for GrammersTransport {
     ) -> BoxFuture<'_, Result<Vec<MessageEntry>, ClientError>> {
         Box::pin(async move {
             let client = self.ensure_client().await?;
-            let tl_filter = match filter {
-                SharedMediaFilter::Photos => tl::enums::MessagesFilter::InputMessagesFilterPhotos,
-                SharedMediaFilter::Videos => tl::enums::MessagesFilter::InputMessagesFilterVideo,
-                SharedMediaFilter::Files => tl::enums::MessagesFilter::InputMessagesFilterDocument,
-                SharedMediaFilter::Links => tl::enums::MessagesFilter::InputMessagesFilterUrl,
-                SharedMediaFilter::Music => tl::enums::MessagesFilter::InputMessagesFilterMusic,
-                SharedMediaFilter::Voice => tl::enums::MessagesFilter::InputMessagesFilterVoice,
-                SharedMediaFilter::Gifs => tl::enums::MessagesFilter::InputMessagesFilterGif,
-            };
             let resp = client
                 .invoke(&tl::functions::messages::Search {
                     peer: self.resolve_input_peer(chat_id),
@@ -3048,7 +3045,7 @@ impl MtprotoTransport for GrammersTransport {
                     saved_peer_id: None,
                     saved_reaction: None,
                     top_msg_id: topic.map(topic_top_msg_id),
-                    filter: tl_filter,
+                    filter: media_filter(filter),
                     min_date: 0,
                     max_date: 0,
                     offset_id: from_message_id as i32,
@@ -3061,6 +3058,26 @@ impl MtprotoTransport for GrammersTransport {
                 .await
                 .map_err(map_invocation_error)?;
             Ok(extract_messages(resp, chat_id, self))
+        })
+    }
+
+    fn count_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> BoxFuture<'_, Result<MediaCounts, ClientError>> {
+        Box::pin(async move {
+            let client = self.ensure_client().await?;
+            let counters = client
+                .invoke(&tl::functions::messages::GetSearchCounters {
+                    peer: self.resolve_input_peer(chat_id),
+                    saved_peer_id: None,
+                    top_msg_id: topic.map(topic_top_msg_id),
+                    filters: SharedMediaFilter::ALL.map(media_filter).to_vec(),
+                })
+                .await
+                .map_err(map_invocation_error)?;
+            Ok(media_counts(counters))
         })
     }
 
@@ -5270,6 +5287,36 @@ fn peer_to_chat_id(peer: &tl::enums::Peer) -> i64 {
     }
 }
 
+/// How Telegram names a kind of shared media.
+fn media_filter(filter: SharedMediaFilter) -> tl::enums::MessagesFilter {
+    use tl::enums::MessagesFilter;
+    match filter {
+        SharedMediaFilter::Photos => MessagesFilter::InputMessagesFilterPhotos,
+        SharedMediaFilter::Videos => MessagesFilter::InputMessagesFilterVideo,
+        SharedMediaFilter::Files => MessagesFilter::InputMessagesFilterDocument,
+        SharedMediaFilter::Links => MessagesFilter::InputMessagesFilterUrl,
+        SharedMediaFilter::Music => MessagesFilter::InputMessagesFilterMusic,
+        SharedMediaFilter::Voice => MessagesFilter::InputMessagesFilterVoice,
+        SharedMediaFilter::Gifs => MessagesFilter::InputMessagesFilterGif,
+    }
+}
+
+/// Telegram's `counters` in the order of [`SharedMediaFilter::ALL`], without any it wasn't
+/// asked for.
+fn media_counts(counters: Vec<tl::enums::messages::SearchCounter>) -> MediaCounts {
+    let count = |filter: SharedMediaFilter| {
+        let asked = media_filter(filter);
+        counters.iter().find_map(|counter| {
+            let tl::enums::messages::SearchCounter::Counter(counter) = counter;
+            (counter.filter == asked).then_some((filter, counter.count))
+        })
+    };
+    SharedMediaFilter::ALL
+        .into_iter()
+        .filter_map(count)
+        .collect()
+}
+
 fn topic_top_msg_id(topic: MessageTopicRef) -> i32 {
     match topic {
         MessageTopicRef::Forum(id) => id,
@@ -5564,6 +5611,7 @@ fn media_from_photo(
         minithumbnail,
         preview: Some(full_file),
         thumbnail: thumb_file,
+        ..Media::default()
     })
 }
 
@@ -5575,6 +5623,7 @@ fn media_from_document(
 ) -> Media {
     let mut kind = MediaKind::Document;
     let mut file_name = String::new();
+    let mut sound = Sound::default();
     let mut duration_secs = 0i32;
     let mut width = 0i32;
     let mut height = 0i32;
@@ -5604,8 +5653,11 @@ fn media_from_document(
             tl::enums::DocumentAttribute::Audio(a) => {
                 if a.voice {
                     is_voice = true;
+                    sound = Sound::voice(a.waveform.as_deref().unwrap_or_default());
                 } else {
                     is_audio = true;
+                    let [performer, song] = [&a.performer, &a.title].map(Option::as_deref);
+                    sound = Sound::song(performer.unwrap_or_default(), song.unwrap_or_default());
                 }
                 duration_secs = a.duration;
             }
@@ -5708,6 +5760,7 @@ fn media_from_document(
         minithumbnail,
         preview,
         thumbnail,
+        sound: sound.known(),
     }
 }
 
@@ -6066,6 +6119,7 @@ fn sticker_entry_from_doc(
         emoji,
         preview,
         preview_fallback,
+        moving: media.moves().then_some(media.file),
     }
 }
 
@@ -6358,6 +6412,7 @@ fn message_from_tl(
                 entry.set_reactions(reactions_from_tl(reactions));
             }
             let expires_at = m.ttl_period.map(|period| m.date.saturating_add(period));
+            let entry = entry.with_unheard(m.media_unread);
             Some((chat_id, entry.with_expires_at(expires_at)))
         }
         tl::enums::Message::Service(s) => {

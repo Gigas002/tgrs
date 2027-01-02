@@ -640,7 +640,8 @@ impl EngineDb {
         }
     }
 
-    /// Persists a batch of messages for `chat_id` (and optional `topic_id`).
+    /// Persists a batch of messages for `chat_id` (and optional `topic_id`). Without it, one that
+    /// is there already stays in its topic.
     pub async fn upsert_messages(
         &self,
         chat_id: i64,

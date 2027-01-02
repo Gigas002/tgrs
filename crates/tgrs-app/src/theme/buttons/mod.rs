@@ -95,7 +95,28 @@ pub struct Button {
     pub icon: Option<Icon>,
     /// Its text, instead of or beside the icon.
     pub text: Option<String>,
+    /// When it is there.
+    pub when: When,
 }
+
+/// When a button is there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum When {
+    /// Always, if it has something to do.
+    #[default]
+    Always,
+    /// In channels.
+    Channel,
+    /// Always, but it is the main thing to do only once something is written: until then it
+    /// keeps its place and looks like the others.
+    Typed,
+}
+
+const WHENS: [(&str, When); 3] = [
+    ("always", When::Always),
+    ("channel", When::Channel),
+    ("typed", When::Typed),
+];
 
 /// What a button does.
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +138,7 @@ impl Default for Buttons {
                 kind: Kind::BuiltIn(*button),
                 icon: None,
                 text: None,
+                when: When::Always,
             };
             (button.name().to_owned(), own)
         };
@@ -141,6 +163,7 @@ impl Buttons {
 
     fn read_button(&mut self, reader: &mut Reader, name: &str, fields: &toml::Table) {
         let (mut icon, mut text, mut action) = (None, None, None);
+        let mut when = self.0.get(name).map_or(When::Always, |own| own.when);
         for (field, value) in fields {
             let entry = format!("[buttons.{name}] {field}");
             match field.as_str() {
@@ -149,6 +172,7 @@ impl Buttons {
                     icon = reader.choice(&entry, value, &icons);
                 }
                 "text" => text = reader.text(&entry, value),
+                "when" => when = reader.choice(&entry, value, &WHENS).unwrap_or(when),
                 "action" => {
                     let actions = actions();
                     let names: Vec<_> = (0..actions.len()).map(|at| (actions[at].0, at)).collect();
@@ -170,6 +194,12 @@ impl Buttons {
             reader.skip(&format!("[buttons.{name}]"), "needs an icon or a text");
             return;
         }
-        self.0.insert(name.to_owned(), Button { kind, icon, text });
+        let button = Button {
+            kind,
+            icon,
+            text,
+            when,
+        };
+        self.0.insert(name.to_owned(), button);
     }
 }

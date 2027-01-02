@@ -15,13 +15,13 @@ pub use tgrs_core::client::{
 };
 pub use tgrs_core::model::{
     ALBUM_SIZE, BlockedSender, ChatSearchFilter, ClientError, Destination, ForwardOptions,
-    InlineQueryResponse, LinkPreviewOptions, MessageEntry, MessageTopicRef, NotificationOption,
-    NotificationSettings, NotificationTarget, PinOptions, PrivacyRules, PrivacySetting,
-    PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry, SharedMediaFilter,
-    SponsoredMessage, StickerEntry, StickerSetEntry, StorageUsage, TdChatList, TdMessageSender,
-    TextQuote, TopicEntry, album_groups, is_photo, send_groups,
+    InlineQueryResponse, LinkPreviewOptions, MediaCounts, MessageEntry, MessageTopicRef,
+    NotificationOption, NotificationSettings, NotificationTarget, PinOptions, PrivacyRules,
+    PrivacySetting, PrivacySettings, ProfileChange, ReportStep, SendAs, SessionEntry,
+    SharedMediaFilter, SponsoredMessage, StickerEntry, StickerSetEntry, StorageUsage, TdChatList,
+    TdMessageSender, TextQuote, TopicEntry, album_groups, is_photo, send_groups,
 };
-pub use tgrs_core::store;
+pub use tgrs_core::{model, store, syntax};
 
 use crate::store::Store;
 
@@ -706,6 +706,15 @@ impl Requests {
             self,
             search_shared_media(chat_id, topic, filter, from_message_id, limit)
         )
+    }
+
+    /// Counts the shared media of each kind in a chat or topic.
+    pub async fn count_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<MediaCounts, ClientError> {
+        delegate_req_result!(self, count_shared_media(chat_id, topic))
     }
 
     /// Fetches all pinned messages in a chat or topic.

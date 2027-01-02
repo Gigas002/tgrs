@@ -2,110 +2,63 @@
 //! [`ChatListVm`](tgrs_app::session::view_model::chat_list::ChatListVm).
 
 use std::rc::Rc;
-use tgrs_i18n::t;
 
 use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, ObjectFit, Window, div, img, prelude::*, px,
-    relative, uniform_list,
+    Context, Div, MouseButton, MouseDownEvent, Pixels, Rgba, Stateful, Window, div, prelude::*, px,
+    uniform_list,
 };
 use gpui_component::scroll::ScrollableElement;
 use tgrs_app::{
     session::{
         Action, Menu,
-        view_model::chat_list::{ChatRowVm, TopicListVm},
+        view_model::chat_list::{ArchiveVm, ChatRowVm, FolderVm, SignVm, TopicListVm},
     },
     theme::panels::{Panel, Side},
 };
 use tgrs_assets::Icon;
 use tgrs_gpui_ui::{
     atoms::{
-        avatar::avatar_circle,
+        avatar::{Avatar, Face, avatar, dot},
         button::{icon, icon_button},
-        tag::{badge, unread_badge, unread_colors},
+        label::titles,
+        ripple::ripple,
+        tag::{badge, unread_colors},
         text_box::search_box,
     },
-    tokens::{Control, Lettered, NightPalette, Outlined, Size, Typeface},
+    molecules::row::{ChatRow, Sign, SmallPicture, chat_row},
+    tokens::{Lettered, NightPalette, Size, Typeface},
 };
+use tgrs_i18n::t;
 
-use super::beside;
+use super::{beside, marks};
 use crate::app::TelegramApp;
 
-/// Behind a row, and that under the pointer.
-fn row_colors(selected: bool) -> (gpui::Rgba, gpui::Rgba) {
-    let style = Control::ChatRow.style();
-    if selected {
-        (
-            NightPalette::surface_selected(),
-            NightPalette::surface_selected_hover(),
-        )
-    } else {
-        (
-            style.background.unwrap_or_else(NightPalette::surface),
-            style.hover.unwrap_or_else(NightPalette::surface_hover),
-        )
-    }
-}
+/// Where the splitter is over the panel, for no width of its own is left for it, it is as wide
+/// as this for the mouse.
+const EDGE: Pixels = px(4.0);
 
-/// The color of a chat's name.
-fn name_color(selected: bool) -> gpui::Rgba {
-    let own = Control::ChatRow.style().foreground;
-    own.filter(|_| !selected)
-        .unwrap_or_else(NightPalette::text_primary)
-}
-
-/// The color of the time in a row.
-fn time_color(selected: bool) -> gpui::Rgba {
-    if selected {
-        NightPalette::meta_out()
-    } else {
-        NightPalette::text_date()
-    }
-}
-
-/// A row of a chat or a topic, with what the theme sets for one.
-fn row(id: impl Into<gpui::ElementId>, selected: bool) -> gpui::Stateful<Div> {
-    let style = Control::ChatRow.style();
-    let [x, y] = style.padding.unwrap_or([px(10.), Size::sm()]);
-    let (bg, hover_bg) = row_colors(selected);
-    div()
-        .id(id)
-        .h(px(46.) + y * 2.)
-        .w_full()
-        .flex_shrink_0()
-        .px(x)
-        .rounded(style.radius.unwrap_or_default())
-        .outlined(&style)
-        .flex()
-        .items_center()
-        .gap(px(11.))
-        .bg(bg)
-        .hover(move |s| s.bg(hover_bg))
-        .cursor_pointer()
-}
-
-fn meta_color(selected: bool) -> gpui::Rgba {
-    if selected {
-        NightPalette::meta_out()
-    } else {
-        NightPalette::text_secondary()
-    }
+/// A panel beside the chat.
+pub(crate) struct Beside {
+    pub(crate) panel: Div,
+    pub(crate) width: Pixels,
+    /// A line is between it and what is next to it, where there is no space for it.
+    lined: bool,
 }
 
 impl TelegramApp {
-    /// Interactive 4px column-resize splitter handle.
+    /// What is dragged to size a side panel, `width` wide between it and the main chat column.
     fn render_splitter(
         &self,
         panel: Panel,
         side: Side,
+        width: Pixels,
         cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    ) -> Stateful<Div> {
         div()
             .id(("splitter", panel as usize * 8 + side as usize))
-            .w(px(4.))
+            .w(width)
             .flex_shrink_0()
             .h_full()
-            .bg(NightPalette::surface())
-            .hover(|s| s.bg(NightPalette::accent()))
             .cursor_col_resize()
             .on_mouse_down(
                 MouseButton::Left,
@@ -128,11 +81,12 @@ impl TelegramApp {
         viewport_width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Vec<Div> {
+    ) -> Vec<Beside> {
         let narrow = self.session.is_narrow(viewport_width);
         let panels =
             self.session
                 .adaptive_panels_at(&self.settings.theme.panels, side, viewport_width);
+        let [left, right] = self.corners;
         let mut drawn = Vec::new();
         for panel in panels {
             let width = self.session.panel_width(&self.settings.theme.panels, panel);
@@ -142,134 +96,129 @@ impl TelegramApp {
                     .min_w_0()
                     .h_full()
                     .bg(NightPalette::surface())
+                    .rounded_br(right)
             } else {
                 beside(width, side)
             };
+            // The first is at the edge of the window
+            let place = match side {
+                Side::Left if drawn.is_empty() => place.rounded_bl(left),
+                Side::Right if drawn.is_empty() => place.rounded_br(right),
+                _ => place,
+            };
+            let scale = window.scale_factor();
             let rendered = match panel {
-                Panel::Folders => Some(self.render_folders(place, cx)),
-                Panel::Chats => Some(self.render_chats(place, cx)),
+                Panel::Folders => Some(self.render_folders(place, scale, cx)),
+                Panel::Chats => Some(self.render_chats(place, scale, cx)),
                 Panel::Info => self.render_overlay_drawer(place, window, cx),
                 Panel::Header | Panel::Pinned | Panel::Composer | Panel::Status => None,
             };
-            if let Some(el) = rendered {
-                if narrow {
-                    drawn.push(el);
-                } else {
-                    let handle = self.render_splitter(panel, side, cx);
-                    let wrapped = match side {
-                        Side::Left => div()
-                            .h_full()
-                            .flex_shrink_0()
-                            .flex()
-                            .child(el)
-                            .child(handle),
-                        Side::Right => div()
-                            .h_full()
-                            .flex_shrink_0()
-                            .flex()
-                            .child(handle)
-                            .child(el),
-                        Side::Top | Side::Bottom => el,
-                    };
-                    drawn.push(wrapped);
-                }
+            let Some(rendered) = rendered else {
+                continue;
+            };
+            let splitter = Size::splitter();
+            let panel_of = |panel_drawn| Beside {
+                panel: panel_drawn,
+                width: px(width) + splitter,
+                // The rail has another color
+                lined: panel != Panel::Folders,
+            };
+            if narrow {
+                drawn.push(panel_of(rendered));
+                continue;
             }
+            let row = div().h_full().flex_shrink_0().flex();
+            let whole = if splitter > px(0.0) {
+                let handle = self.render_splitter(panel, side, splitter, cx);
+                let handle = handle
+                    .bg(NightPalette::surface())
+                    .hover(|s| s.bg(NightPalette::accent()));
+                match side {
+                    Side::Left => row.child(rendered).child(handle),
+                    Side::Right => row.child(handle).child(rendered),
+                    Side::Top | Side::Bottom => rendered,
+                }
+            } else {
+                let handle = self.render_splitter(panel, side, EDGE, cx);
+                let handle = handle.absolute().top_0().bottom_0();
+                let handle = match side {
+                    Side::Right => handle.left_0(),
+                    _ => handle.right_0(),
+                };
+                row.relative().child(rendered).child(handle)
+            };
+            drawn.push(panel_of(whole));
         }
         drawn
     }
 
-    fn render_folders(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
+    /// The lines between the panels at `side` and what is next to them, over that, where the
+    /// theme has no space between them.
+    pub(crate) fn lines_beside(&self, side: Side, width: f32, panels: &[Beside]) -> Vec<Div> {
+        if Size::splitter() > px(0.0) || self.session.is_narrow(width) {
+            return Vec::new();
+        }
+        let ends = panels.iter().scan(px(0.0), |end, beside| {
+            *end += beside.width;
+            Some((*end, beside.lined))
+        });
+        let line = |end| {
+            let line = div().absolute().top_0().bottom_0().w(px(1.0));
+            let line = line.bg(NightPalette::border());
+            match side {
+                Side::Right => line.right(end),
+                _ => line.left(end),
+            }
+        };
+        ends.filter(|(_, lined)| *lined)
+            .map(|(end, _)| line(end))
+            .collect()
+    }
+
+    fn render_folders(&mut self, place: Div, scale: f32, cx: &mut Context<Self>) -> Div {
         let (above, below) = self.buttons(Panel::Folders, cx);
         let vm = self.session.chat_list_vm();
         let folders = vm.folders.into_iter().map(|f| {
-            let active = f.active;
             let folder = f.folder;
-            let fg = if active {
-                NightPalette::folder_active()
-            } else {
-                NightPalette::folder()
-            };
-            div()
-                .id(("rail-folder", folder as usize))
-                .relative()
-                .w_full()
-                .flex_shrink_0()
-                .py(px(7.))
-                .rounded(px(10.))
-                .bg(if active {
-                    NightPalette::surface_elevated()
-                } else {
-                    NightPalette::bg()
-                })
-                .hover(|s| s.bg(NightPalette::surface_hover()))
-                .cursor_pointer()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(2.))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.dispatch(Action::SetFolder(folder), cx);
-                }))
-                .when(active, |el| {
-                    el.child(
-                        div()
-                            .absolute()
-                            .left(px(-5.))
-                            .top(px(10.))
-                            .w(px(3.))
-                            .h(px(28.))
-                            .rounded(px(2.))
-                            .bg(NightPalette::accent_text()),
-                    )
-                })
-                .child(icon(f.icon.path(), 20., fg))
-                .child(
-                    div()
-                        .face(if active {
-                            Typeface::folder().bold()
-                        } else {
-                            Typeface::folder()
-                        })
-                        .text_color(fg)
-                        .child(f.label),
-                )
-                .when(f.unread > 0, |el| {
-                    el.child(
-                        unread_badge(f.unread as i32, false, !active)
-                            .absolute()
-                            .top(px(3.))
-                            // At the icon, however wide the panel is
-                            .left(relative(0.5))
-                            .ml(px(6.)),
-                    )
-                })
+            folder_tab(&f).on_click(cx.listener(move |this, _, _, cx| {
+                this.dispatch(Action::SetFolder(folder), cx);
+            }))
         });
+        let list = div()
+            .id("folders")
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(Size::folder_gap())
+            .children(folders);
         place
+            .relative()
             .bg(NightPalette::bg())
             .flex()
             .flex_col()
             .items_center()
-            .px(px(5.))
-            .py(px(10.))
-            .gap(px(4.))
+            .px(Size::folder_x())
+            .py(px(10.0))
+            .gap(Size::folder_list_gap())
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Folders,
+                tgrs_app::theme::decorations::Layer::Behind,
+                scale,
+            ))
             .children(above)
-            .child(
-                div()
-                    .id("folders")
-                    .w_full()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .children(folders),
-            )
+            .child(list)
             .children(below)
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Folders,
+                tgrs_app::theme::decorations::Layer::Above,
+                scale,
+            ))
     }
 
-    fn render_chats(&mut self, place: Div, cx: &mut Context<Self>) -> Div {
+    fn render_chats(&mut self, place: Div, scale: f32, cx: &mut Context<Self>) -> Div {
         let vm = self.session.chat_list_vm();
         if let Some(topics) = vm.topics {
             if self.settings.theme.panels.topics_avatar_strip && !vm.chats.is_empty() {
@@ -281,39 +230,238 @@ impl TelegramApp {
             return self.render_forum_topics_sidebar(place, topics, cx);
         }
 
-        let (left, right) = self.buttons(Panel::Chats, cx);
-        let top_bar = div()
-            .h(px(54.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .px(Size::md())
-            .border_b_1()
-            .border_color(NightPalette::border())
-            .children(left)
-            .child(search_box(&self.inputs.chat_filter).flex_1().min_w_0())
-            .children(right);
+        let head = match vm.inside {
+            Some(title) => {
+                let title = titles(title, "", NightPalette::text_secondary());
+                head(title, px(54.0), Action::ToggleArchiveFolder, cx)
+            }
+            None => {
+                let (left, right) = self.buttons(Panel::Chats, cx);
+                let filter = search_box(&self.inputs.chat_filter);
+                div()
+                    .h(px(54.0))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap(Size::search_gap())
+                    .pl(Size::search_left())
+                    .pr(Size::search_right())
+                    .children(left)
+                    .child(filter.flex_1().min_w_0())
+                    .children(right)
+            }
+        };
 
+        let over = usize::from(vm.archive.is_some());
+        let archive = vm.archive;
         let avatars = self.settings.theme.chat.avatars;
         let chats: Rc<Vec<ChatRowVm>> = Rc::new(vm.chats);
-        let chat_count = chats.len();
         let chat_list = uniform_list(
             "sidebar-chats",
-            chat_count,
+            chats.len() + over,
             cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                if let Some(action) = this.session.chat_shown(range.end) {
+                // GPUI draws the first row alone to measure it
+                let rows = range.start.saturating_sub(over)..range.end.saturating_sub(over);
+                let shown = range.len() > 1 || chats.len() + over == 1;
+                let shown = shown.then(|| this.session.chats_shown(rows));
+                for action in shown.into_iter().flatten() {
                     let entity = cx.entity();
                     cx.defer(move |cx| entity.update(cx, |this, cx| this.dispatch(action, cx)));
                 }
-                range
-                    .filter_map(|idx| chats.get(idx).map(|c| chat_row(idx, c, avatars, cx)))
-                    .collect()
+                let draw = |at: usize| match (at.checked_sub(over), &archive) {
+                    (None, Some(archive)) => Some(archive_row(archive, cx)),
+                    (at, _) => {
+                        let at = at.unwrap_or_default();
+                        let chat = chats.get(at)?;
+                        let sign = this.sign(chat.sign.as_ref());
+                        Some(chat_of_list(at, chat, sign, avatars, cx))
+                    }
+                };
+                range.filter_map(draw).collect()
             }),
         )
         .track_scroll(&self.sidebar_scroll)
         .flex_1();
 
-        place.flex().flex_col().child(top_bar).child(chat_list)
+        place
+            .relative()
+            .flex()
+            .flex_col()
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Behind,
+                scale,
+            ))
+            .child(head)
+            .child(chat_list)
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Above,
+                scale,
+            ))
+    }
+
+    /// Horizontal chats/contacts bar when `[panels.chats] side` is `top` or `bottom`.
+    pub(crate) fn render_chats_bar(
+        &mut self,
+        side: Side,
+        scale: f32,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let place = self.settings.theme.panels.get(Panel::Chats).clone();
+        let topics = self.session.sidebar.forum_chat_id.is_some();
+        if place.side != side || (!place.visible && !topics) {
+            return None;
+        }
+        let vm = self.session.chat_list_vm();
+        let (left_btns, right_btns) = self.buttons(Panel::Chats, cx);
+        let lead = match (&vm.topics, vm.inside) {
+            (Some(topics), _) => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    icon_button("h-forum-back", Icon::Back.path(), false, cx).on_click(
+                        cx.listener(|this, _, _, cx| this.dispatch(Action::CloseForumTopics, cx)),
+                    ),
+                )
+                .child(titles(
+                    topics.title.clone(),
+                    "",
+                    NightPalette::text_primary(),
+                )),
+            (None, Some(title)) => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    icon_button("h-archive-back", Icon::Back.path(), false, cx).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.dispatch(Action::ToggleArchiveFolder, cx);
+                        }),
+                    ),
+                )
+                .child(titles(title, "", NightPalette::text_secondary())),
+            (None, None) => div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(Size::search_gap())
+                .children(left_btns)
+                .child(
+                    div()
+                        .w(px(180.0))
+                        .child(search_box(&self.inputs.chat_filter)),
+                )
+                .children(right_btns),
+        };
+        let avatars = self.settings.theme.chat.avatars;
+        let pills: Vec<Stateful<Div>> = vm
+            .chats
+            .iter()
+            .enumerate()
+            .map(|(idx, chat)| {
+                let cid = chat.chat_id;
+                let bg = if chat.selected {
+                    NightPalette::surface_selected()
+                } else {
+                    NightPalette::surface_elevated()
+                };
+                let fg = if chat.selected {
+                    NightPalette::on_accent()
+                } else {
+                    NightPalette::text_primary()
+                };
+                let av = avatars.then(|| {
+                    avatar(
+                        Avatar {
+                            face: Face::of(chat.avatar.clone(), chat.initials.clone()),
+                            colors: NightPalette::picture(chat.avatar_seed),
+                            dot: dot(chat.online),
+                        },
+                        34.0,
+                    )
+                });
+                let unread = (chat.unread > 0).then(|| {
+                    badge(
+                        chat.unread.to_string(),
+                        unread_colors(chat.selected, chat.muted),
+                    )
+                });
+                div()
+                    .id(("h-chat", idx))
+                    .flex_shrink_0()
+                    .h(px(48.0))
+                    .px(px(10.0))
+                    .gap(px(8.0))
+                    .rounded(Size::radius())
+                    .bg(bg)
+                    .hover(|s| s.bg(NightPalette::surface_hover()))
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .children(ripple(chat_wave(chat.selected), Size::radius()))
+                    .children(av)
+                    .child(
+                        div()
+                            .text_color(fg)
+                            .text_size(Typeface::chat_name().size)
+                            .child(chat.name.clone()),
+                    )
+                    .children(unread)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.dispatch(Action::OpenChat(cid), cx);
+                    }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.open_menu(Menu::Chat { chat_id: cid }, ev.position, window, cx);
+                        }),
+                    )
+            })
+            .collect();
+
+        let mut bar = div()
+            .relative()
+            .w_full()
+            .h(px(place.size))
+            .flex_shrink_0()
+            .bg(NightPalette::surface())
+            .px(px(10.0))
+            .gap(px(10.0))
+            .flex()
+            .items_center();
+        bar = match side {
+            Side::Top => bar.border_b_1().border_color(NightPalette::border()),
+            _ => bar.border_t_1().border_color(NightPalette::border()),
+        };
+        Some(
+            bar.children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Behind,
+                scale,
+            ))
+            .child(lead)
+            .child(
+                div()
+                    .id("horizontal-chats-strip")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .overflow_x_scroll()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .children(pills),
+            )
+            .children(self.render_decorations(
+                tgrs_app::theme::decorations::Target::Chats,
+                tgrs_app::theme::decorations::Layer::Above,
+                scale,
+            )),
+        )
     }
 
     fn render_avatar_strip(
@@ -336,23 +484,16 @@ impl TelegramApp {
             .gap(px(4.))
             .children(chats.iter().enumerate().map(|(idx, c)| {
                 let cid = c.chat_id;
-                let avatar = match &c.avatar {
-                    Some(path) => div()
-                        .size(px(38.))
-                        .rounded_full()
-                        .overflow_hidden()
-                        .child(img(path.clone()).size(px(38.)).object_fit(ObjectFit::Cover)),
-                    None => avatar_circle(
-                        c.initials.clone(),
-                        NightPalette::peer(c.avatar_seed),
-                        px(38.0),
-                        c.online,
-                    ),
+                let radius = px(10.0);
+                let face = Avatar {
+                    face: Face::of(c.avatar.clone(), c.initials.clone()),
+                    colors: NightPalette::picture(c.avatar_seed),
+                    dot: dot(c.online),
                 };
                 div()
                     .id(("strip-chat", idx))
                     .size(px(46.))
-                    .rounded(px(10.))
+                    .rounded(radius)
                     .flex()
                     .items_center()
                     .justify_center()
@@ -362,8 +503,27 @@ impl TelegramApp {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.dispatch(Action::OpenChat(cid), cx);
                     }))
-                    .child(avatar)
+                    .children(ripple(chat_wave(c.selected), radius))
+                    .child(avatar(face, 38.0))
             }))
+    }
+
+    /// What stands for the media of a last message.
+    fn sign(&mut self, of: Option<&SignVm>) -> Option<Sign> {
+        Some(match of? {
+            SignVm::Icon(icon) => Sign::Icon(icon.path()),
+            SignVm::Pictures(pictures) => {
+                let pictures = pictures.iter().filter_map(|it| {
+                    Some(SmallPicture {
+                        image: self.minithumbnail(&it.base64)?,
+                        is_round: it.is_round,
+                        play: it.is_video.then(|| Icon::Play.path()),
+                    })
+                });
+                let pictures: Vec<_> = pictures.collect();
+                Sign::Pictures(Some(pictures).filter(|all| !all.is_empty())?)
+            }
+        })
     }
 
     fn render_forum_topics_sidebar(
@@ -372,295 +532,240 @@ impl TelegramApp {
         vm: TopicListVm,
         cx: &mut Context<Self>,
     ) -> Div {
-        let header = div()
-            .h(px(56.))
-            .px(px(10.))
-            .border_b_1()
-            .border_color(NightPalette::border())
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(
-                icon_button("forum-back", Icon::Back.path(), false, cx).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.dispatch(Action::CloseForumTopics, cx);
-                    },
-                )),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .face(Typeface::panel_title())
-                            .text_color(NightPalette::text_primary())
-                            .child(vm.title),
-                    )
-                    .child(
-                        div()
-                            .face(Typeface::panel_subtitle())
-                            .text_color(NightPalette::text_secondary())
-                            .child(vm.subtitle),
-                    ),
-            );
+        let height = px(self.settings.theme.panels.get(Panel::Header).size);
+        let title = titles(vm.title, vm.subtitle, NightPalette::text_secondary());
+        let head = head(title, height, Action::CloseForumTopics, cx);
+        let all = ChatRow {
+            avatar: Some(Avatar {
+                face: Face::Icon(Icon::Topics.path(), NightPalette::accent_text()),
+                colors: [NightPalette::surface_elevated(); 2],
+                dot: None,
+            }),
+            title: t!("gui-all-messages").into(),
+            snippet: t!("gui-all-messages-hint").into(),
+            selected: vm.all_selected,
+            ..ChatRow::default()
+        };
+        let all = chat_row("topic-all", all)
+            .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::SelectTopic(None), cx)));
 
-        let all_row = row("topic-all", vm.all_selected)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.dispatch(Action::SelectTopic(None), cx);
-            }))
-            .child(
-                div()
-                    .size(px(38.))
-                    .flex_shrink_0()
-                    .rounded_full()
-                    .bg(NightPalette::surface_elevated())
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(Size::body())
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(NightPalette::accent_text())
-                    .child(icon(Icon::Topics.path(), 18., NightPalette::accent_text())),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .face(Typeface::chat_name())
-                            .text_color(name_color(vm.all_selected))
-                            .child(t!("gui-all-messages")),
-                    )
-                    .child(
-                        div()
-                            .face(Typeface::chat_preview())
-                            .text_color(NightPalette::text_secondary())
-                            .child(t!("gui-all-messages-hint")),
-                    ),
-            );
-
-        let topic_rows = vm.topics.into_iter().map(|t| {
-            let tid = t.topic_id;
-            let selected = t.selected;
-            row(("topic-row", tid as usize), selected)
-                .on_click(cx.listener(move |this, _, _, cx| {
+        let topics = vm.topics.into_iter().map(|topic| {
+            let tid = topic.topic_id;
+            let row = ChatRow {
+                avatar: Some(Avatar {
+                    face: Face::Text("#".into()),
+                    colors: NightPalette::picture(i64::from(tid)),
+                    dot: None,
+                }),
+                title: topic.name.into(),
+                time: topic.time.into(),
+                author: topic.author.into(),
+                sign: self.sign(topic.sign.as_ref()),
+                lead: topic.lead.into(),
+                snippet: topic.snippet.into(),
+                unread: topic.unread,
+                muted: topic.muted,
+                selected: topic.selected,
+                ..ChatRow::default()
+            };
+            chat_row(("topic-row", tid as usize), row).on_click(cx.listener(
+                move |this, _, _, cx| {
                     this.dispatch(Action::SelectTopic(Some(tid)), cx);
-                }))
-                .child(
-                    div()
-                        .size(px(38.))
-                        .flex_shrink_0()
-                        .rounded_full()
-                        .bg(NightPalette::peer(i64::from(tid)))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(Size::body())
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(NightPalette::on_accent())
-                        .child("#"),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .face(Typeface::chat_name())
-                                        .text_color(name_color(selected))
-                                        .child(t.name),
-                                )
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .face(Typeface::time())
-                                        .text_color(time_color(selected))
-                                        .child(t.time),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .face(Typeface::chat_preview())
-                                        .text_color(meta_color(selected))
-                                        .child(t.snippet),
-                                )
-                                .when(t.unread > 0, |row| {
-                                    row.child(unread_badge(t.unread, selected, t.muted))
-                                }),
-                        ),
-                )
+                },
+            ))
         });
 
-        place.flex().flex_col().child(header).child(
+        place.flex().flex_col().child(head).child(
             div()
                 .id("forum-topics-scroll")
                 .flex_1()
                 .overflow_y_scrollbar()
                 .flex()
                 .flex_col()
-                .child(all_row)
-                .children(topic_rows),
+                .child(all)
+                .children(topics),
         )
     }
 }
 
+/// The color of the wave a press makes in a chat.
+fn chat_wave(selected: bool) -> Rgba {
+    if selected {
+        NightPalette::active_ripple()
+    } else {
+        NightPalette::chat_ripple()
+    }
+}
+
+/// Over a list that is shown instead of the chats: its `title`, after the button that does
+/// `leave`.
+fn head(title: Div, height: Pixels, leave: Action, cx: &mut Context<TelegramApp>) -> Div {
+    let back = icon_button("list-back", Icon::Back.path(), false, cx);
+    let back = back.on_click(cx.listener(move |this, _, _, cx| this.dispatch(leave.clone(), cx)));
+    div()
+        .h(height)
+        .flex_shrink_0()
+        .px(px(10.0))
+        .gap(Size::sm())
+        .flex()
+        .items_center()
+        .child(back)
+        .child(title)
+}
+
+/// The archive as a row over the chats.
+fn archive_row(archive: &ArchiveVm, cx: &mut Context<TelegramApp>) -> Stateful<Div> {
+    let row = ChatRow {
+        avatar: Some(Avatar {
+            face: Face::Icon(Icon::FolderArchive.path(), NightPalette::on_accent()),
+            colors: [NightPalette::archive(); 2],
+            dot: None,
+        }),
+        title: archive.name.into(),
+        snippet: archive.chats.clone().into(),
+        bright: archive.unread_names.clone(),
+        unread: i32::try_from(archive.unread).unwrap_or(i32::MAX),
+        muted: true,
+        ..ChatRow::default()
+    };
+    chat_row("archive-row", row)
+        .on_click(cx.listener(|this, _, _, cx| this.dispatch(Action::ToggleArchiveFolder, cx)))
+}
+
 /// One row of the chat list.
-fn chat_row(
-    idx: usize,
-    c: &ChatRowVm,
+fn chat_of_list(
+    at: usize,
+    chat: &ChatRowVm,
+    sign: Option<Sign>,
     avatars: bool,
     cx: &mut Context<TelegramApp>,
-) -> gpui::Stateful<Div> {
-    let cid = c.chat_id;
-    let selected = c.selected;
-    let avatar = avatars.then(|| match &c.avatar {
-        Some(path) => div()
-            .size(px(44.))
-            .flex_shrink_0()
-            .rounded_full()
-            .overflow_hidden()
-            .child(
-                img(path.clone())
-                    .size(px(44.))
-                    .rounded_full()
-                    .object_fit(ObjectFit::Cover),
-            ),
-        None => avatar_circle(
-            c.initials.clone(),
-            NightPalette::peer(c.avatar_seed),
-            px(44.0),
-            c.online,
-        ),
-    });
-    row(("chat-row", idx), selected)
+) -> Stateful<Div> {
+    let chat_id = chat.chat_id;
+    let row = ChatRow {
+        avatar: avatars.then(|| Avatar {
+            face: Face::of(chat.avatar.clone(), chat.initials.clone()),
+            colors: NightPalette::picture(chat.avatar_seed),
+            dot: dot(chat.online),
+        }),
+        title: chat.name.clone().into(),
+        kind: chat.kind.map(Icon::path),
+        marks: marks(chat.read),
+        time: chat.time.clone().into(),
+        author: chat.author.clone().into(),
+        sign,
+        lead: chat.lead.clone().into(),
+        snippet: chat.snippet.clone().into(),
+        bright: Vec::new(),
+        draft: chat.has_draft.then(|| t!("gui-draft").into()),
+        mentioned: chat.unread_mentions > 0,
+        unread: chat.unread,
+        muted: chat.muted,
+        icon: chat.pinned.then(|| Icon::Pin.path()),
+        selected: chat.selected,
+    };
+    chat_row(("chat-row", at), row)
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(move |this, _, _, cx| this.dispatch(Action::OpenChat(cid), cx)),
+            cx.listener(move |this, _, _, cx| this.dispatch(Action::OpenChat(chat_id), cx)),
         )
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                this.open_menu(Menu::Chat { chat_id: cid }, ev.position, window, cx);
+                this.open_menu(Menu::Chat { chat_id }, ev.position, window, cx);
             }),
         )
-        .children(avatar)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(3.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(6.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .face(Typeface::chat_name())
-                                .text_color(name_color(selected))
-                                .child(c.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(3.))
-                                .flex_shrink_0()
-                                .face(Typeface::time())
-                                .text_color(time_color(selected))
-                                .children(
-                                    c.read
-                                        .icon()
-                                        .map(|i| icon(i.path(), 13.0, time_color(selected))),
-                                )
-                                .child(c.time.clone()),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(6.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .overflow_hidden()
-                                .when(c.has_draft, |d| {
-                                    d.child(
-                                        div()
-                                            .flex_shrink_0()
-                                            .face(Typeface::chat_preview())
-                                            .text_color(NightPalette::draft())
-                                            .child(t!("gui-draft")),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .face(Typeface::chat_preview())
-                                        .text_color(if selected {
-                                            NightPalette::text_primary()
-                                        } else {
-                                            NightPalette::text_secondary()
-                                        })
-                                        .child(c.snippet.clone()),
-                                ),
-                        )
-                        .when(c.unread_mentions > 0, |row| {
-                            row.child(badge("@", unread_colors(false, false)))
-                        })
-                        .when(c.unread > 0, |row| {
-                            row.child(unread_badge(c.unread, selected, c.muted))
-                        })
-                        .when(c.unread == 0 && c.pinned, |row| {
-                            row.child(icon(Icon::Pin.path(), 14., meta_color(selected)))
-                        }),
-                ),
+}
+
+/// A folder in the rail: its icon over its name, and how many of its chats are unread.
+fn folder_tab(folder: &FolderVm) -> Stateful<Div> {
+    let (fg, bg) = if folder.active {
+        (
+            NightPalette::folder_active(),
+            NightPalette::folder_active_bg(),
         )
+    } else {
+        (NightPalette::folder(), NightPalette::bg())
+    };
+    let behind = NightPalette::folder_hover();
+    let hover = if behind.a > 0.0 { behind } else { bg };
+    let glyph = if folder.active {
+        NightPalette::folder_active_icon()
+    } else {
+        fg
+    };
+    let glyph = icon(folder.icon.path(), Size::folder_icon().into(), glyph);
+    let glyph = div()
+        .h(Size::folder_icon_height())
+        .flex()
+        .items_center()
+        .child(glyph);
+    let face = Typeface::folder();
+    let label = div()
+        .mt(Size::folder_text_gap())
+        .max_w_full()
+        .truncate()
+        .face(if folder.active { face.bold() } else { face })
+        .text_color(fg)
+        .child(folder.label);
+    let bar = Size::folder_bar();
+    let bar = (folder.active && bar > px(0.0)).then(|| {
+        let height = px(28.0);
+        div()
+            .absolute()
+            .left(-Size::folder_x())
+            .top((Size::folder_height() - height) / 2.0)
+            .w(bar)
+            .h(height)
+            .rounded(px(2.0))
+            .bg(NightPalette::accent_text())
+    });
+    let count = (folder.unread > 0).then(|| {
+        let count = folder_count(folder, bg);
+        let count = count.absolute().top(Size::folder_badge_top());
+        count.right(Size::folder_badge_right())
+    });
+    div()
+        .id(("rail-folder", folder.folder as usize))
+        .relative()
+        .w_full()
+        .h(Size::folder_height())
+        .flex_shrink_0()
+        .rounded(Size::folder_radius())
+        .bg(bg)
+        .hover(move |tab| tab.bg(hover))
+        .cursor_pointer()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .children(ripple(NightPalette::folder_ripple(), Size::folder_radius()))
+        .child(glyph)
+        .child(label)
+        .children(bar)
+        .children(count)
+}
+
+/// How many chats of `folder` are unread, on its tab filled with `bg`.
+fn folder_count(folder: &FolderVm, bg: Rgba) -> Div {
+    let fill = match (folder.active, folder.muted) {
+        (true, _) => NightPalette::folder_badge_active(),
+        (false, true) => NightPalette::folder_badge_muted(),
+        (false, false) => NightPalette::folder_badge(),
+    };
+    let mut count = badge(folder.unread.to_string(), (fill, NightPalette::on_accent()));
+    let height = Size::folder_badge_height();
+    let ring = Size::folder_badge_ring();
+    if height > px(0.0) {
+        count = count
+            .h(height + ring * 2.0)
+            .min_w(height + ring * 2.0)
+            .items_center()
+            .py(px(0.0))
+            .px(Size::folder_badge_x())
+            .rounded_full();
+    }
+    if ring > px(0.0) {
+        count = count.border(ring).border_color(bg).m(-ring);
+    }
+    div().flex().min_w(Size::folder_badge_room()).child(count)
 }

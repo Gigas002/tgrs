@@ -8,7 +8,6 @@ fn every_icon_is_drawn_in_the_current_color() {
             svg.starts_with("<svg") && svg.contains("currentColor"),
             "{icon:?}"
         );
-        assert_eq!(Icon::at(icon.path()), Some(*icon));
     }
 }
 

@@ -6,9 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tgrs_i18n::t;
 
 use tdlib_rs::enums::{
-    self, AuthorizationState, BlockList, ChatList, ForumTopics, FoundChatMessages,
-    InputMessageContent, InputMessageReplyTo, LogStream, MessageSource, MessageTopic, Messages,
-    OptionValue, ReactionType, SearchMessagesFilter, StickerSets, StickerType, User,
+    self, AuthorizationState, BlockList, ChatList, ChatMessageCounts, ForumTopics,
+    FoundChatMessages, InputMessageContent, InputMessageReplyTo, LogStream, MessageSource,
+    MessageTopic, Messages, OptionValue, ReactionType, SearchMessagesFilter, StickerSets,
+    StickerType, User,
 };
 use tdlib_rs::functions;
 use tdlib_rs::types::{
@@ -37,7 +38,7 @@ pub use tgrs_core::model::{
     album_groups, is_photo, send_groups,
 };
 use tgrs_core::model::{
-    BlockedSender, ChatSearchFilter, ClientError, InlineQueryResponse, MessageEntry,
+    BlockedSender, ChatSearchFilter, ClientError, InlineQueryResponse, MediaCounts, MessageEntry,
     MessageTopicRef, NotificationOption, NotificationScope, NotificationSettings,
     NotificationTarget, PrivacyRules, PrivacySetting, PrivacySettings, ProfileChange,
     ProfileSource, ReportStep, SessionEntry, SharedMediaFilter, StickerEntry, StickerSetEntry,
@@ -1419,15 +1420,6 @@ impl Requests {
         from_message_id: i64,
         limit: i32,
     ) -> Result<Vec<MessageEntry>, TdError> {
-        let td_filter = match filter {
-            SharedMediaFilter::Photos => SearchMessagesFilter::Photo,
-            SharedMediaFilter::Videos => SearchMessagesFilter::Video,
-            SharedMediaFilter::Files => SearchMessagesFilter::Document,
-            SharedMediaFilter::Links => SearchMessagesFilter::Url,
-            SharedMediaFilter::Music => SearchMessagesFilter::Audio,
-            SharedMediaFilter::Voice => SearchMessagesFilter::VoiceNote,
-            SharedMediaFilter::Gifs => SearchMessagesFilter::Animation,
-        };
         match functions::search_chat_messages(
             chat_id,
             topic.map(message_topic_to_td),
@@ -1436,7 +1428,7 @@ impl Requests {
             from_message_id,
             0,
             limit,
-            Some(td_filter),
+            Some(media_filter(filter)),
             self.client_id,
         )
         .await
@@ -1449,6 +1441,28 @@ impl Requests {
                 Err(client_error_from_td(e))
             }
         }
+    }
+
+    /// Counts the shared media of each kind in a chat or forum topic.
+    pub async fn count_shared_media(
+        &self,
+        chat_id: i64,
+        topic: Option<MessageTopicRef>,
+    ) -> Result<MediaCounts, TdError> {
+        let ChatMessageCounts::ChatMessageCounts(found) = functions::get_chat_message_counts(
+            chat_id,
+            topic.map(message_topic_to_td),
+            SharedMediaFilter::ALL.map(media_filter).to_vec(),
+            false,
+            self.client_id,
+        )
+        .await
+        .map_err(client_error_from_td)?;
+        // In the order in which they were asked for
+        Ok(SharedMediaFilter::ALL
+            .into_iter()
+            .zip(found.counts)
+            .collect())
     }
 
     /// All pinned messages in a chat or one of its topics (paginated server
@@ -2443,6 +2457,19 @@ impl Requests {
             501,
             "Cloud themes require the native grammers backend",
         ))
+    }
+}
+
+/// How TDLib names a kind of shared media.
+fn media_filter(filter: SharedMediaFilter) -> SearchMessagesFilter {
+    match filter {
+        SharedMediaFilter::Photos => SearchMessagesFilter::Photo,
+        SharedMediaFilter::Videos => SearchMessagesFilter::Video,
+        SharedMediaFilter::Files => SearchMessagesFilter::Document,
+        SharedMediaFilter::Links => SearchMessagesFilter::Url,
+        SharedMediaFilter::Music => SearchMessagesFilter::Audio,
+        SharedMediaFilter::Voice => SearchMessagesFilter::VoiceNote,
+        SharedMediaFilter::Gifs => SearchMessagesFilter::Animation,
     }
 }
 

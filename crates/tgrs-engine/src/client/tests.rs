@@ -46,6 +46,11 @@ struct ScriptedAuth {
     errors: Vec<String>,
     detours: Vec<Detour>,
     told: Vec<LoginDetails>,
+    needed: Vec<LoginDetails>,
+    /// How often it waits for Telegram to be reached.
+    patience: usize,
+    /// What it switches on when its patience ends.
+    network: Option<FakeTransport>,
 }
 
 impl ScriptedAuth {
@@ -60,6 +65,9 @@ impl ScriptedAuth {
             errors: Vec::new(),
             detours: Vec::new(),
             told: Vec::new(),
+            needed: Vec::new(),
+            patience: 0,
+            network: None,
         }
     }
 
@@ -72,6 +80,9 @@ impl ScriptedAuth {
 }
 
 impl Authenticator for ScriptedAuth {
+    fn sign_in_needed(&mut self, details: LoginDetails) {
+        self.needed.push(details);
+    }
     fn login(&mut self) -> Login {
         self.login.clone()
     }
@@ -101,6 +112,19 @@ impl Authenticator for ScriptedAuth {
     }
     fn detour(&mut self) -> Option<Detour> {
         self.detours.pop()
+    }
+    fn unreachable(&mut self, message: &str) -> bool {
+        self.errors.push(message.to_owned());
+        if self.patience == 0 {
+            return false;
+        }
+        self.patience -= 1;
+        if self.patience == 0
+            && let Some(network) = &self.network
+        {
+            network.state().offline = false;
+        }
+        true
     }
 }
 
@@ -497,6 +521,27 @@ async fn forward_messages_returns_failed_count_matching_tdlib_contract() {
     assert_eq!(partial_failed, 1);
 }
 
+/// Message `id`, whose photo is the file `file_id`.
+fn photo_message(id: i64, file_id: i32) -> MessageEntry {
+    let photo = Media {
+        kind: MediaKind::Photo,
+        file: MediaFile {
+            id: file_id,
+            ..MediaFile::default()
+        },
+        file_name: String::new(),
+        mime_type: String::new(),
+        duration_secs: 0,
+        width: 0,
+        height: 0,
+        minithumbnail: None,
+        preview: None,
+        thumbnail: None,
+        ..Media::default()
+    };
+    MessageEntry::with_media(id, TdMessageSender::User(10), photo, 1_700_000_000)
+}
+
 #[tokio::test]
 async fn the_file_of_a_deleted_message_leaves_the_cache() {
     // Regression: a photo stayed on disk after its sender deleted it.
@@ -510,22 +555,7 @@ async fn the_file_of_a_deleted_message_leaves_the_cache() {
         Arc::new(transport),
         RequestScheduler::new(),
     );
-    let photo = Media {
-        kind: MediaKind::Photo,
-        file: MediaFile {
-            id: 7,
-            ..MediaFile::default()
-        },
-        file_name: String::new(),
-        mime_type: String::new(),
-        duration_secs: 0,
-        width: 0,
-        height: 0,
-        minithumbnail: None,
-        preview: None,
-        thumbnail: None,
-    };
-    let message = MessageEntry::with_media(5, TdMessageSender::User(10), photo, 1_700_000_000);
+    let message = photo_message(5, 7);
     client
         .db()
         .upsert_messages(10, None, &[message])
@@ -572,6 +602,43 @@ async fn messages_that_expired_while_tgrs_was_closed_are_gone_at_the_start() {
     assert_eq!(left, [message(4)]);
     let last = store.chats().get(&10).unwrap().last_message.clone();
     assert_eq!(last, Some(message(4)));
+}
+
+#[tokio::test]
+async fn files_from_before_are_known_at_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EngineDb::memory();
+    for (file_id, completed) in [(7, true), (8, false)] {
+        let record = crate::db::CachedFileRecord {
+            file_id,
+            chat_id: 10,
+            local_path: String::new(),
+            size: 18,
+            downloaded_size: 9,
+            completed,
+            last_accessed: 1_700_000_000,
+        };
+        db.upsert_file(&record).await.unwrap();
+    }
+    let store = Arc::new(Store::default());
+    let mut client = Client::with_components(
+        store.clone(),
+        test_params(dir.path(), ""),
+        db,
+        Arc::new(FakeTransport::new()),
+        RequestScheduler::new(),
+    );
+    client.hydrate_from_db().await.unwrap();
+    let has_file = |id| {
+        store.has_file(&MediaFile {
+            id,
+            ..MediaFile::default()
+        })
+    };
+    assert!(has_file(7));
+    assert!(!has_file(8), "a part of it is no file");
+    client.log_out().await;
+    assert!(!has_file(7));
 }
 
 #[tokio::test]
@@ -817,6 +884,63 @@ async fn updates_go_on_after_a_lost_connection() {
 }
 
 #[tokio::test]
+async fn signing_in_waits_for_a_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(RecordingClock::default());
+    let scheduler = RequestScheduler::with_clock(clock.clone(), Default::default());
+    let (mut client, transport) = live_client(dir.path(), scheduler);
+    transport.state().offline = true;
+    let mut auth = ScriptedAuth {
+        patience: 6,
+        network: Some(transport.clone()),
+        ..ScriptedAuth::phone("+15551234567", "12345")
+    };
+
+    client.authorize(&mut auth).await;
+
+    assert!(client.is_authorized());
+    assert_eq!(auth.errors, ["NETWORK_OFFLINE"; 6]);
+    let paused: Duration = clock.0.lock().unwrap().iter().sum();
+    assert_eq!(paused, Duration::from_secs(1 + 2 + 4 + 8 + 8 + 8));
+}
+
+#[tokio::test]
+async fn who_has_to_sign_in_hears_it_without_a_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut client, transport) = live_client(dir.path(), RequestScheduler::new());
+    transport.state().offline = true;
+    let mut auth = ScriptedAuth::phone("+15551234567", "12345");
+    client.authorize(&mut auth).await;
+    assert!(auth.told.is_empty(), "Telegram wasn't reached");
+    assert_eq!(auth.needed.len(), 1);
+    assert!(auth.needed[0].leaves_qr);
+
+    // Signed in: nothing has to be done the next time, whether there is a network or not
+    transport.state().offline = false;
+    client.authorize(&mut auth).await;
+    assert!(client.is_authorized());
+    transport.state().offline = true;
+    let mut next = ScriptedAuth::phone("", "");
+    client.authorize(&mut next).await;
+    assert!(next.needed.is_empty());
+    assert_eq!(next.errors, ["NETWORK_OFFLINE"]);
+}
+
+#[tokio::test]
+async fn nobody_there_doesnt_wait_for_a_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(RecordingClock::default());
+    let scheduler = RequestScheduler::with_clock(clock.clone(), Default::default());
+    let (mut client, transport) = live_client(dir.path(), scheduler);
+    transport.state().offline = true;
+
+    client.authorize(&mut Unattended).await;
+
+    assert!(!client.is_authorized());
+    assert!(clock.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn edit_message_preserves_media_attachment_and_parses_markdown_caption() {
     let dir = tempfile::tempdir().unwrap();
     let (client, _transport) = live_client(dir.path(), RequestScheduler::new());
@@ -839,6 +963,7 @@ async fn edit_message_preserves_media_attachment_and_parses_markdown_caption() {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..tgrs_core::model::Media::default()
     };
     let original = MessageEntry::from_parts(
         77,
@@ -1066,4 +1191,72 @@ async fn log_out_wipes_all_local_db_tables_cached_files_and_store() {
     assert_eq!(store.me(), 0);
     assert!(store.chats().is_empty());
     assert!(store.users().is_empty());
+}
+
+#[tokio::test]
+async fn the_shared_media_of_a_chat_are_counted_by_their_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let transport = FakeTransport::new();
+    let text = MessageEntry::plain(1, TdMessageSender::User(10), "hello", 1_700_000_000);
+    let messages = vec![photo_message(3, 8), photo_message(2, 7), text];
+    transport.state().messages.insert(10, messages);
+    let client = Client::with_components(
+        Arc::new(Store::default()),
+        test_params(dir.path(), ""),
+        EngineDb::memory(),
+        Arc::new(transport),
+        RequestScheduler::new(),
+    );
+    let counts = client
+        .requests()
+        .count_shared_media(10, None)
+        .await
+        .unwrap();
+    let there: Vec<_> = counts.iter().filter(|(_, count)| *count > 0).collect();
+    assert_eq!(counts.len(), SharedMediaFilter::ALL.len());
+    assert_eq!(there, [&(SharedMediaFilter::Photos, 2)]);
+}
+
+/// Regression: a chat that was pinned here stayed where it was, as did those whose order was
+/// changed here, and after a start the chats of the last time were over all others.
+#[tokio::test]
+async fn a_chat_that_is_pinned_goes_to_the_top() {
+    let dir = tempfile::tempdir().unwrap();
+    let (client, transport) = live_client(dir.path(), RequestScheduler::new());
+    let sent = |id: i64, timestamp: i32| {
+        let sender = TdMessageSender::User(id);
+        MessageEntry::plain(i64::from(timestamp), sender, "hi", timestamp)
+    };
+    for id in 10..14 {
+        let mut chat = chat_of(id, "");
+        let newest = 1_700_000_000 - id as i32;
+        // As the versions up to 0.5.0 saved them: with seconds, or with more for a new message
+        chat.positions[0].order = i64::from(newest) << (32 * (id % 2));
+        chat.last_message = Some(sent(id, newest));
+        client.shared.db.upsert_chat(&chat, 0).await.unwrap();
+        transport.state().chats.insert(id, chat);
+    }
+    client.hydrate_from_db().await.unwrap();
+    let store = &client.shared.store;
+    let listed = || {
+        let chats = store.chat_list().into_iter();
+        chats.map(|chat| chat.chat_id).collect::<Vec<_>>()
+    };
+    assert_eq!(listed(), [10, 11, 12, 13]);
+
+    let requests = client.requests();
+    requests.set_chat_pinned(12, true).await.unwrap();
+    requests.set_chat_pinned(13, true).await.unwrap();
+    assert_eq!(listed(), [13, 12, 10, 11]);
+    requests
+        .set_pinned_chats(false, vec![12, 13])
+        .await
+        .unwrap();
+    assert_eq!(listed(), [12, 13, 10, 11]);
+    requests.set_chat_pinned(12, false).await.unwrap();
+    assert_eq!(listed(), [13, 10, 11, 12]);
+    requests.set_chat_archived(13, true).await.unwrap();
+    assert_eq!(listed(), [10, 11, 12]);
+    requests.set_chat_archived(13, false).await.unwrap();
+    assert_eq!(listed(), [10, 11, 12, 13]);
 }

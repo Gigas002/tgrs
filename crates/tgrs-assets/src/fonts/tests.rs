@@ -5,6 +5,16 @@ use super::*;
 /// A font with one letter, made for these tests.
 const FONT: &[u8] = include_bytes!("test.ttf");
 
+/// The same with an "a" for its letter: a font of text.
+fn font_of_text() -> Vec<u8> {
+    let mut font = FONT.to_vec();
+    let letter = b"\0A\xff\xff\0\0\0A\xff\xff\xff\xc0";
+    let at = font.windows(letter.len()).position(|part| part == letter);
+    let at = at.unwrap();
+    font[at..at + letter.len()].copy_from_slice(b"\0a\xff\xff\0\0\0a\xff\xff\xff\xa0");
+    font
+}
+
 /// A system without fonts, but the ones `with` adds.
 fn collection(with: &[(&str, GenericFamily)]) -> Collection {
     let mut collection = Collection::new(CollectionOptions {
@@ -53,6 +63,35 @@ fn only_the_fonts_asked_for_are_used() {
 }
 
 #[test]
+fn system_is_any_other_font() {
+    assert!(!fonts("sans-serif", &["emoji"]).any_other());
+    let mut fonts = fonts("sans-serif", &["system", "emoji"]);
+    assert!(fonts.any_other());
+    assert_eq!(fonts.families(), ["Some Sans", "Some Emoji"]);
+}
+
+#[test]
+fn a_script_and_mathematics_have_fonts_of_their_own() {
+    let load = |fallback: &[&str]| {
+        let mut system = collection(&[
+            ("Some Sans", GenericFamily::SansSerif),
+            ("Some Kanji", GenericFamily::Serif),
+            ("Some Math", GenericFamily::Math),
+        ]);
+        let kanji = system.family_id("Some Kanji").unwrap();
+        system.set_fallbacks(Script::from_bytes(*b"Hani"), std::iter::once(kanji));
+        let fallback: Vec<String> = fallback.iter().map(|name| (*name).to_owned()).collect();
+        Fonts::from_collection(system, "Some Sans", &fallback)
+    };
+    let mut fonts = load(&["system"]);
+    let kanji = (*b"Hani", "Some Kanji".to_owned());
+    assert_eq!(fonts.others(), (vec![kanji], Some("Some Math".to_owned())));
+    assert_eq!(fonts.families(), ["Some Sans"]);
+    assert_eq!(fonts.files().len(), 3);
+    assert_eq!(load(&[]).others(), (Vec::new(), None));
+}
+
+#[test]
 fn emoji_come_right_after_text() {
     let mut fonts = fonts("sans-serif", &["sans-serif", "monospace", "emoji"]);
     assert_eq!(fonts.families(), ["Some Sans", "Some Emoji", "Some Mono"]);
@@ -65,6 +104,27 @@ fn an_emoji_font_is_known_by_its_own_name() {
     let mut fonts = fonts("Some Sans", &["Some Kanji", "Some Emoji"]);
     assert_eq!(fonts.families(), ["Some Sans", "Some Emoji", "Some Kanji"]);
     assert_eq!(fonts.emoji().unwrap(), "Some Emoji");
+}
+
+#[test]
+fn a_font_of_text_is_none_of_emoji() {
+    let mut system = collection(&[
+        ("Some Emoji", GenericFamily::Emoji),
+        ("Some Mono", GenericFamily::Monospace),
+    ]);
+    let info = fontique::FontInfoOverride {
+        family_name: Some("Some Sans"),
+        ..Default::default()
+    };
+    let text = Blob::new(Arc::new(font_of_text()));
+    let (id, _) = system.register_fonts(text, Some(info))[0];
+    system.append_generic_families(GenericFamily::SansSerif, std::iter::once(id));
+    // It has a few of them, so the system names it too
+    system.append_generic_families(GenericFamily::Emoji, std::iter::once(id));
+    let fallback = ["monospace", "emoji"].map(str::to_owned);
+    let mut fonts = Fonts::from_collection(system, "sans-serif", &fallback);
+    assert_eq!(fonts.emoji().unwrap(), "Some Emoji");
+    assert_eq!(fonts.families(), ["Some Sans", "Some Emoji", "Some Mono"]);
 }
 
 #[test]

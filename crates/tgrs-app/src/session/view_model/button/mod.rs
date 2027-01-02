@@ -1,10 +1,11 @@
 //! The buttons a theme puts on the panels, as they are now.
 
 use tgrs_assets::Icon;
+use tgrs_core::model::ChatKind;
 
 use crate::{
     session::{Action, Menu, Open, Overlay, Session},
-    theme::buttons::{BuiltIn, Button, Kind},
+    theme::buttons::{BuiltIn, Button, Kind, When},
 };
 
 #[cfg(test)]
@@ -40,6 +41,11 @@ impl Session {
     /// `button` as it is now, or `None` where it has nothing to do.
     pub fn button_vm(&self, button: &Button) -> Option<ButtonVm> {
         let chat_id = self.open_chat_id();
+        let kind = || self.store.chat_state(chat_id).map(|chat| chat.kind);
+        if button.when == When::Channel && kind() != Some(ChatKind::Channel) {
+            return None;
+        }
+        let written = !self.composer.text.trim().is_empty() || self.composer.editing.is_some();
         let in_chat = (chat_id != 0).then_some(chat_id);
         let run = |action| Press::Do(Box::new(action));
         let open = |what| run(Action::Open(what));
@@ -78,7 +84,7 @@ impl Session {
                     }
                     BuiltIn::Menu => {
                         let chat_id = in_chat?;
-                        (Icon::More, false, Press::Menu(Menu::Chat { chat_id }))
+                        (Icon::More, false, Press::Menu(Menu::OpenChat { chat_id }))
                     }
                     BuiltIn::Attach => {
                         in_chat?;
@@ -112,7 +118,8 @@ impl Session {
             icon: button.icon.or(icon),
             text: button.text.clone(),
             active,
-            main: button.kind == Kind::BuiltIn(BuiltIn::Send),
+            main: button.kind == Kind::BuiltIn(BuiltIn::Send)
+                && (button.when != When::Typed || written),
             press,
         })
     }

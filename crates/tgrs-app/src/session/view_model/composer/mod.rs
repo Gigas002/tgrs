@@ -31,7 +31,7 @@ pub const QUICK_GIF_TOPICS: &[&str] = &[
 /// Most characters of a message in the banner.
 const BANNER_SNIPPET: usize = 120;
 /// Results shown as a grid of pictures.
-const GRID_RESULTS: usize = 24;
+pub(in crate::session) const GRID_RESULTS: usize = 24;
 /// Results shown as a list.
 const LIST_RESULTS: usize = 12;
 
@@ -59,8 +59,10 @@ pub struct InlineResultVm {
     pub title: String,
     /// The description; may be empty.
     pub description: String,
-    /// The downloaded picture (the animation first).
+    /// The downloaded picture.
     pub image: Option<PathBuf>,
+    /// The downloaded GIF, to be played in its place.
+    pub moving: Option<PathBuf>,
 }
 
 /// The inline-bot results above the composer.
@@ -98,6 +100,8 @@ pub struct StickerVm {
     pub sticker: StickerEntry,
     /// The downloaded picture.
     pub image: Option<PathBuf>,
+    /// The downloaded sticker, to be played in its place, if it is one that moves.
+    pub moving: Option<PathBuf>,
     /// The emoji shown without a picture.
     pub emoji: String,
 }
@@ -255,14 +259,10 @@ impl Session {
                     title: r.title.clone(),
                     description: r.description.clone(),
                     image: r
-                        .animation
+                        .preview
                         .as_ref()
-                        .and_then(|a| self.media.path(a.id).cloned())
-                        .or_else(|| {
-                            r.preview
-                                .as_ref()
-                                .and_then(|p| self.media.path(p.id).cloned())
-                        }),
+                        .and_then(|p| self.media.path(p.id).cloned()),
+                    moving: self.moving(r.animation.as_ref()),
                 })
                 .collect();
             InlinePanelVm {
@@ -326,6 +326,7 @@ impl Session {
                             .as_ref()
                             .or(st.preview_fallback.as_ref())
                             .and_then(|f| self.media.path(f.id).cloned()),
+                        moving: self.moving(st.moving.as_ref()),
                         emoji: st.emoji.clone(),
                         sticker: st.clone(),
                     })

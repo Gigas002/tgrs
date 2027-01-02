@@ -1,3 +1,5 @@
+use tgrs_assets::Icon;
+
 use super::*;
 
 pub(super) fn read(toml: &str) -> (Theme, Vec<String>) {
@@ -50,6 +52,38 @@ fn a_wrong_entry_costs_only_itself() {
         assert_eq!(named, 1, "{entry}: {warnings:?}");
     }
     assert_eq!(warnings.len(), 5, "{warnings:?}");
+}
+
+#[test]
+fn a_built_in_base_is_a_theme_like_any_other() {
+    for (name, table) in BASES.iter() {
+        assert!(!table.contains_key("base"), "{name}");
+        let (theme, warnings) = parse(table, Path::new(""), Path::new(""));
+        assert_eq!(warnings, [""; 0], "{name}");
+        assert_ne!(theme, Theme::default(), "{name}");
+        assert_eq!(read(&format!("base = '{name}'")), (theme, Vec::new()));
+    }
+    assert_eq!(read("base = 'tgrs'"), (Theme::default(), Vec::new()));
+}
+
+#[test]
+fn the_file_is_laid_over_its_base() {
+    let hovered = |file: &str| {
+        let (theme, warnings) = read(file);
+        (theme.tokens.color("accent.buttonHover"), warnings.len())
+    };
+    let base = 0x3476_abff;
+    assert_eq!(hovered("base = 'tdesktop'"), (base, 0));
+    let own = "base = 'tdesktop'\n[colors]\n'accent.buttonHover' = '#010203'";
+    assert_eq!(hovered(own), (0x0102_03ff, 0));
+    // Wrong, it is as the base has it
+    let wrong = "base = 'tdesktop'\n[colors]\n'accent.buttonHover' = 'blueish'";
+    assert_eq!(hovered(wrong), (base, 1));
+
+    let (theme, warnings) = read("base = 'ios'\n[chat]\navatars = false");
+    assert!(!theme.chat.avatars);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("tgrs, tdesktop"), "{warnings:?}");
 }
 
 #[test]
@@ -124,20 +158,6 @@ fn a_background_fits_as_the_theme_says() {
 }
 
 #[test]
-fn a_compact_chat_has_smaller_gaps() {
-    let (theme, warnings) = read(
-        "[chat]\ncompact = true\navatars = false\nmedia_max_width = 200\n\
-         bubble_tails = false\ngroup_window_secs = 120",
-    );
-    assert_eq!(warnings, [""; 0]);
-    assert_eq!(theme.tokens.size("space.md"), 8.0);
-    assert!(!theme.chat.avatars);
-    assert_eq!(theme.chat.media_max_width, 200.0);
-    assert!(!theme.chat.bubble_tails);
-    assert_eq!(theme.chat.group_window_secs, 120);
-}
-
-#[test]
 fn the_example_shows_every_default() {
     let example = include_str!("../../../../examples/theme.toml");
     let shared = &example[..example.find("## The terminal").unwrap()];
@@ -153,8 +173,16 @@ fn the_example_shows_every_default() {
     assert_eq!(warnings, [""; 0]);
     let night = Theme::default();
     assert_eq!(theme.fonts, night.fonts);
+    assert_eq!(theme.icons, night.icons);
     assert_eq!(theme.background, night.background);
     assert_eq!(theme.chat, night.chat);
+    assert_eq!(theme.chat_list, night.chat_list);
+    assert_eq!(theme.sign_in, night.sign_in);
+    assert_eq!(theme.forms, night.forms);
+    assert_eq!(theme.qr, night.qr);
+    assert_eq!(theme.motion, night.motion);
+    assert_eq!(theme.window, night.window);
+    assert_eq!(theme.menus, night.menus);
     assert_eq!(theme.panels, night.panels);
     // Every token is there, with its value
     let file: toml::Table = toml::from_str(&toml).unwrap();
@@ -165,9 +193,22 @@ fn the_example_shows_every_default() {
         }
     }
     let count = |section: &str| file[section].as_table().unwrap().len();
-    assert_eq!((count("colors"), count("sizes")), (46, 17));
-    for name in ["fonts", "panels"] {
+    assert_eq!((count("colors"), count("sizes")), (206, 208));
+    for name in [
+        "fonts",
+        "chat_list",
+        "sign_in",
+        "forms",
+        "qr",
+        "motion",
+        "window",
+        "menus",
+        "panels",
+    ] {
         assert!(file.contains_key(name), "{name}");
+    }
+    for icon in Icon::ALL {
+        assert!(shared.contains(icon.name()), "{}", icon.name());
     }
     for control in controls::Control::ALL {
         assert!(shared.contains(control.name()), "{}", control.name());

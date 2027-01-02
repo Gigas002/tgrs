@@ -9,8 +9,13 @@ pub mod logger;
 pub mod media;
 pub mod notifier;
 pub mod photo;
+pub mod player;
+pub mod presence;
+pub mod preview;
+pub mod qr;
 pub mod session;
 pub mod settings;
+pub mod sound;
 pub mod theme;
 pub mod utils;
 
@@ -20,4 +25,4 @@ use tgrs_linux as platform;
 #[cfg(windows)]
 use tgrs_windows as platform;
 
-pub use platform::clipboard;
+pub use platform::{clipboard, motion};

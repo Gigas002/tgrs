@@ -2,25 +2,50 @@
 //! theme. The TUI's own sections (`[ui]`, `[highlight]`) are read by the TUI.
 
 pub mod buttons;
+pub mod chat;
+pub mod chat_list;
 pub mod controls;
+pub mod decorations;
 pub mod fonts;
+pub mod forms;
+pub mod icons;
+pub mod menus;
+pub mod motion;
 pub mod panels;
+pub mod qr;
 pub mod reader;
+pub mod sign_in;
+pub mod sounds;
 pub mod watch;
+pub mod window;
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
-use tgrs_assets::Tokens;
+use tgrs_assets::{THEMES, Tokens};
 
 use crate::{
     config::{ConfigError, read_toml},
     utils::expand_tilde,
 };
 use buttons::Buttons;
+use chat::Chat;
+use chat_list::ChatList;
 use controls::Controls;
+use decorations::Decoration;
 use fonts::Fonts;
+use forms::Forms;
+use icons::Icons;
+use menus::Menus;
+use motion::Motion;
 use panels::Panels;
+use qr::QrCodes;
 use reader::Reader;
+use sign_in::SignIn;
+use sounds::Sounds;
+use window::Window;
 
 #[cfg(test)]
 mod tests;
@@ -32,17 +57,39 @@ pub const FILE_NAME: &str = "theme.toml";
 const TUI_SECTIONS: [&str; 2] = ["ui", "highlight"];
 
 /// The sections every frontend reads, or the graphical ones.
-const SECTIONS: [&str; 9] = [
+const SECTIONS: [&str; 19] = [
     "palette",
     "colors",
     "sizes",
     "fonts",
+    "icons",
     "controls",
+    "sign_in",
+    "forms",
+    "qr",
+    "motion",
+    "window",
     "background",
+    "decorations",
+    "sounds",
     "chat",
+    "chat_list",
+    "menus",
     "buttons",
     "panels",
 ];
+
+/// The name of the look that needs no base.
+const OWN: &str = "tgrs";
+
+/// What `base` can name, but for [`OWN`].
+static BASES: LazyLock<Vec<(&str, toml::Table)>> = LazyLock::new(|| {
+    let read = |(name, theme): (&'static str, &str)| {
+        let theme = theme.parse().expect("the built-in themes are tested");
+        (name, theme)
+    };
+    THEMES.into_iter().map(read).collect()
+});
 
 /// The size of a message's text, in logical pixels.
 const FONT_SIZE: f32 = 14.0;
@@ -61,12 +108,34 @@ pub struct Theme {
     pub tokens: Tokens,
     /// The font of each element.
     pub fonts: Fonts,
+    /// The drawings of the icons.
+    pub icons: Icons,
     /// The look of each kind of control.
     pub controls: Controls,
+    /// The screens to sign in with.
+    pub sign_in: SignIn,
+    /// The picture instead of tgrs's mark.
+    pub logo: Option<PathBuf>,
+    /// The text boxes of forms.
+    pub forms: Forms,
+    /// The QR codes.
+    pub qr: QrCodes,
+    /// What moves.
+    pub motion: Motion,
+    /// The window itself.
+    pub window: Window,
     /// Behind the messages.
     pub background: Background,
+    /// Click-through static or animated overlays behind or over panes (`[[decorations]]`).
+    pub decorations: Vec<Decoration>,
+    /// Custom sound pack overrides (`[sounds]`, played when built with `theme-sounds`).
+    pub sounds: Sounds,
     /// What the chats show.
     pub chat: Chat,
+    /// What the rows of the chat list tell.
+    pub chat_list: ChatList,
+    /// What is in the menus.
+    pub menus: Menus,
     /// The buttons a panel can have.
     pub buttons: Buttons,
     /// Where the panels are, and what is on them.
@@ -107,40 +176,30 @@ const FITS: [(&str, Fit); 5] = [
     ("center", Fit::Center),
 ];
 
-/// `[chat]`: what the chats show.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Chat {
-    /// Pictures of people and chats.
-    pub avatars: bool,
-    /// Less space around things.
-    pub compact: bool,
-    /// The widest a picture in a message gets, in logical pixels.
-    pub media_max_width: f32,
-    /// Subtle tails / sharpened corner on the last bubble of a group.
-    pub bubble_tails: bool,
-    /// Consecutive messages from one sender within this many seconds group together (0 = off).
-    pub group_window_secs: i32,
-}
-
 impl Default for Theme {
     fn default() -> Self {
         let tokens = Tokens::new(FONT_SIZE, false);
         let buttons = Buttons::default();
         Self {
             fonts: Fonts::new(&tokens),
+            icons: Icons::default(),
             controls: Controls::default(),
+            sign_in: SignIn::default(),
+            logo: None,
+            forms: Forms::default(),
+            qr: QrCodes::default(),
+            motion: Motion::default(),
+            window: Window::default(),
             background: Background {
                 image: None,
                 fit: Fit::Cover,
                 opacity: 1.0,
             },
-            chat: Chat {
-                avatars: true,
-                compact: false,
-                media_max_width: 340.0,
-                bubble_tails: true,
-                group_window_secs: 600,
-            },
+            decorations: Vec::new(),
+            sounds: Sounds::default(),
+            chat: Chat::default(),
+            chat_list: ChatList::default(),
+            menus: Menus::default(),
             panels: Panels::new(&buttons),
             buttons,
             tokens,
@@ -158,86 +217,152 @@ pub fn load(path: &Path, home: &Path) -> Result<Option<(Theme, Vec<String>)>, Co
 
 /// The theme of a `theme.toml`'s contents, with a warning for each entry skipped. Paths in
 /// it are relative to `dir`, and `~` is `home`.
+///
+/// Its `base` is read first, entry by entry like the file itself: what the file doesn't
+/// say, or says wrong, is as the base has it.
 pub fn parse(file: &toml::Table, dir: &Path, home: &Path) -> (Theme, Vec<String>) {
     let mut reader = Reader::default();
     let mut theme = Theme::default();
-    let section = |reader: &mut Reader, name: &str| {
-        file.get(name).and_then(|value| reader.table(name, value))
+    let base = file.get("base").and_then(|name| {
+        let own = std::iter::once((OWN, None));
+        let bases = BASES.iter().map(|(name, table)| (*name, Some(table)));
+        reader.choice("base", name, &own.chain(bases).collect::<Vec<_>>())?
+    });
+    let layers: Vec<&toml::Table> = base.into_iter().chain([file]).collect();
+    let section = |reader: &mut Reader, name: &str| -> Vec<&toml::Table> {
+        let values = layers.iter().filter_map(|layer| layer.get(name));
+        values
+            .filter_map(|value| reader.table(name, value))
+            .collect()
     };
-    if let Some(fields) = section(&mut reader, "palette") {
+    for fields in section(&mut reader, "palette") {
         reader.read_palette(fields);
     }
-    if let Some(fields) = section(&mut reader, "chat") {
+    for fields in section(&mut reader, "chat") {
         theme.chat.read(&mut reader, fields);
     }
+    for fields in section(&mut reader, "chat_list") {
+        theme.chat_list.read(&mut reader, fields);
+    }
     let fonts = section(&mut reader, "fonts");
-    let size = fonts.and_then(|fields| Fonts::read_size(&mut reader, fields));
-    theme.tokens = Tokens::new(size.unwrap_or(FONT_SIZE), theme.chat.compact);
-    if let Some(fields) = section(&mut reader, "colors") {
+    let mut size = FONT_SIZE;
+    for fields in &fonts {
+        size = Fonts::read_size(&mut reader, fields).unwrap_or(size);
+    }
+    theme.tokens = Tokens::new(size, theme.chat.compact);
+    for fields in section(&mut reader, "colors") {
         read_colors(&mut reader, fields, &mut theme.tokens);
     }
-    if let Some(fields) = section(&mut reader, "sizes") {
+    for fields in section(&mut reader, "sizes") {
         read_sizes(&mut reader, fields, &mut theme.tokens);
     }
     theme.fonts = Fonts::new(&theme.tokens);
-    if let Some(fields) = fonts {
+    for fields in fonts {
         theme.fonts.read(&mut reader, fields);
     }
-    if let Some(fields) = section(&mut reader, "controls") {
+    for fields in section(&mut reader, "icons") {
+        theme.icons.read(&mut reader, fields, dir, home);
+    }
+    for fields in section(&mut reader, "controls") {
         theme.controls.read(&mut reader, fields, &theme.tokens);
     }
-    if let Some(fields) = section(&mut reader, "background") {
+    for fields in section(&mut reader, "sign_in") {
+        theme.sign_in.read(&mut reader, fields);
+        let logo = fields.get("logo").and_then(|value| {
+            let unusable = |path: &Path| {
+                if is_svg(path) {
+                    unreadable(path)
+                } else {
+                    unusable(path)
+                }
+            };
+            read_path(&mut reader, "[sign_in] logo", value, dir, home, unusable)
+        });
+        theme.logo = logo.or(theme.logo);
+    }
+    for fields in section(&mut reader, "forms") {
+        theme.forms.read(&mut reader, fields);
+    }
+    for fields in section(&mut reader, "qr") {
+        theme.qr.read(&mut reader, fields);
+    }
+    for fields in section(&mut reader, "motion") {
+        theme.motion.read(&mut reader, fields);
+    }
+    for fields in section(&mut reader, "window") {
+        theme.window.read(&mut reader, fields);
+    }
+    for fields in section(&mut reader, "background") {
         theme.background.read(&mut reader, fields, dir, home);
     }
-    if let Some(fields) = section(&mut reader, "buttons") {
+    for layer in &layers {
+        if let Some(value) = layer.get("decorations") {
+            decorations::read(&mut reader, value, dir, home, &mut theme.decorations);
+        }
+    }
+    for fields in section(&mut reader, "sounds") {
+        theme.sounds.read(&mut reader, fields, dir, home);
+    }
+    for fields in section(&mut reader, "menus") {
+        theme.menus.read(&mut reader, fields);
+    }
+    for fields in section(&mut reader, "buttons") {
         theme.buttons.read(&mut reader, fields);
     }
     theme.panels = Panels::new(&theme.buttons);
-    if let Some(fields) = section(&mut reader, "panels") {
+    for fields in section(&mut reader, "panels") {
         theme.panels.read(&mut reader, fields, &theme.buttons);
     }
     for name in file.keys().map(String::as_str) {
-        if !SECTIONS.contains(&name) && !TUI_SECTIONS.contains(&name) {
+        if name != "base" && !SECTIONS.contains(&name) && !TUI_SECTIONS.contains(&name) {
             reader.skip(&format!("[{name}]"), "is unknown");
         }
     }
     (theme, reader.warnings)
 }
 
-impl Chat {
-    fn read(&mut self, reader: &mut Reader, fields: &toml::Table) {
-        for (name, value) in fields {
-            let entry = format!("[chat] {name}");
-            match name.as_str() {
-                "avatars" => self.avatars = reader.flag(&entry, value).unwrap_or(self.avatars),
-                "compact" => self.compact = reader.flag(&entry, value).unwrap_or(self.compact),
-                "media_max_width" => {
-                    let width = reader.number(&entry, value, 120.0, MAX_SIZE);
-                    self.media_max_width = width.unwrap_or(self.media_max_width);
-                }
-                "bubble_tails" => {
-                    self.bubble_tails = reader.flag(&entry, value).unwrap_or(self.bubble_tails);
-                }
-                "group_window_secs" => match value.as_integer().and_then(|n| i32::try_from(n).ok())
-                {
-                    Some(secs) if (0..=3600).contains(&secs) => self.group_window_secs = secs,
-                    _ => reader.skip(&entry, "must be a whole number from 0 to 3600"),
-                },
-                _ => reader.skip(&entry, "is unknown"),
-            }
+/// The path `value` holds, from `dir` or, with `~`, from `home`; skipped if there is a reason
+/// why what is there is `unusable`.
+fn read_path(
+    reader: &mut Reader,
+    entry: &str,
+    value: &toml::Value,
+    dir: &Path,
+    home: &Path,
+    unusable: impl Fn(&Path) -> Option<String>,
+) -> Option<PathBuf> {
+    let path = reader.text(entry, value)?;
+    let path = dir.join(expand_tilde(Path::new(&path), home));
+    match unusable(&path) {
+        None => Some(path),
+        Some(why) => {
+            reader.skip(entry, &why);
+            None
         }
+    }
+}
+
+/// Whether `path` is that of a drawing, by its name.
+fn is_svg(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("svg"))
+}
+
+/// Why nothing can be read from `path`, if so.
+fn unreadable(path: &Path) -> Option<String> {
+    match std::fs::metadata(path) {
+        Err(error) => Some(format!("can't be read from {}: {error}", path.display())),
+        Ok(meta) if !meta.is_file() => Some(format!("{} is not a regular file", path.display())),
+        Ok(_) => None,
     }
 }
 
 /// Why the picture at `path` can't be drawn, if so.
 #[cfg(feature = "media-preview")]
 fn unusable(path: &Path) -> Option<String> {
-    match std::fs::metadata(path) {
-        Err(error) => return Some(format!("can't be read from {}: {error}", path.display())),
-        Ok(meta) if !meta.is_file() => {
-            return Some(format!("{} is not a regular file", path.display()));
-        }
-        Ok(_) => {}
+    let unreadable = unreadable(path);
+    if unreadable.is_some() {
+        return unreadable;
     }
     let size = image::ImageReader::open(path)
         .and_then(image::ImageReader::with_guessed_format)
@@ -263,14 +388,8 @@ impl Background {
             let entry = format!("[background] {name}");
             match name.as_str() {
                 "image" => {
-                    let Some(path) = reader.text(&entry, value) else {
-                        continue;
-                    };
-                    let path = dir.join(expand_tilde(Path::new(&path), home));
-                    match unusable(&path) {
-                        None => self.image = Some(path),
-                        Some(why) => reader.skip(&entry, &why),
-                    }
+                    let image = read_path(reader, &entry, value, dir, home, unusable);
+                    self.image = image.or(self.image.take());
                 }
                 "fit" => self.fit = reader.choice(&entry, value, &FITS).unwrap_or(self.fit),
                 "opacity" => {

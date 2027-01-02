@@ -32,6 +32,7 @@ pub fn create_mock_media_message(id: i64, file_name: &str) -> MessageEntry {
         minithumbnail: None,
         preview: None,
         thumbnail: None,
+        ..Media::default()
     };
     MessageEntry::with_media(id, TdMessageSender::User(1), media, 0)
 }
@@ -54,6 +55,7 @@ pub fn create_mock_photo_message(id: i64, thumbnail_id: i32) -> MessageEntry {
         minithumbnail: None,
         preview: Some(file(8)),
         thumbnail: Some(file(thumbnail_id)),
+        ..Media::default()
     };
     MessageEntry::with_media(id, TdMessageSender::User(1), media, 0)
 }

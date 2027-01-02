@@ -2,6 +2,7 @@
 //! and flag a frontend draws, already worded and formatted. A frontend's view reads these
 //! and its toolkit; nothing else.
 
+pub mod amounts;
 pub mod auth;
 pub mod button;
 pub mod chat;
@@ -9,10 +10,15 @@ pub mod chat_list;
 pub mod composer;
 pub mod drawer;
 pub mod layout;
+pub mod main_menu;
 pub mod menu;
 pub mod message;
+pub mod profile;
+pub mod question;
 
 use tgrs_assets::Icon;
+
+use crate::theme::chat::Initials;
 
 /// How a chat or a message was read, for its check marks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,17 +96,29 @@ pub fn ellipsize(text: &str, max: usize) -> String {
 }
 
 /// Up to two initials of a name, upper-cased (`"Ann Lee"` → `"AL"`).
-pub fn initials(name: &str) -> String {
-    let mut out: String = name
+pub fn initials(name: &str, which: Initials) -> String {
+    let mut letters = name
         .split_whitespace()
-        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect();
+        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()));
+    let first = letters.next();
+    let other = match which {
+        Initials::FirstTwo => letters.next(),
+        Initials::FirstAndLast => letters.next_back(),
+    };
+    let letters = first.into_iter().chain(other);
+    let mut out: String = letters.flat_map(char::to_uppercase).collect();
     if out.is_empty() {
         out.push('?');
     }
     out
+}
+
+/// What the color of the person or chat `id` is chosen by: the ID as Telegram has it, without
+/// what TDLib puts before that of a supergroup or a channel.
+pub fn color_seed(id: i64) -> i64 {
+    /// What TDLib puts before it.
+    const CHANNELS: i64 = 1_000_000_000_000;
+    if id < -CHANNELS { id + CHANNELS } else { id }
 }
 
 #[cfg(test)]
