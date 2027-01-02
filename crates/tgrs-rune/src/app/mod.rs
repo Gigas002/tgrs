@@ -24,7 +24,7 @@ use tgrs_app::{
     qr::Qr,
     session::{
         Action, Clock, Effects, Input, Menu, Part, Session, SessionConfig,
-        auth::{AuthStep, caret_after},
+        auth::{caret_after, turn},
         timeline::{TimelineRow, TimelineScroll},
         view_model::{decode_base64, layout::ToastAt},
     },
@@ -276,15 +276,14 @@ impl TelegramApp {
         let effects = self.session.update(action);
         let after = self.session.auth.step();
         let sliding = self.settings.theme.motion.pages == Pages::Slide;
-        // Neither the program's start nor its chats are pages of it
-        let pages = before != AuthStep::Connecting && after != AuthStep::Ready;
-        if sliding && pages && before != after {
-            let covers = self.settings.theme.sign_in.cover;
-            self.turn = match (before, after) {
-                (AuthStep::Welcome, _) if covers => Turn::Uncover,
-                (_, AuthStep::Welcome) if covers => Turn::Cover,
-                _ if goes_back => Turn::Back,
-                _ => Turn::Ahead,
+        let has_cover = self.settings.theme.sign_in.cover;
+        let way = turn::Turn::between(before, after, goes_back, has_cover);
+        if let Some(way) = way.filter(|_| sliding) {
+            self.turn = match way {
+                turn::Turn::Ahead => Turn::Ahead,
+                turn::Turn::Back => Turn::Back,
+                turn::Turn::Uncover => Turn::Uncover,
+                turn::Turn::Cover => Turn::Cover,
             };
             self.turned = true;
         }
