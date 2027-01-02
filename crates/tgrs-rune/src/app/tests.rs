@@ -826,7 +826,7 @@ fn ctrl_q_requests_window_quit() {
 #[test]
 fn small_pictures_are_told_apart_by_what_they_are() {
     let app = DemoApp::new();
-    let file = |base64| app.runtime.state.minithumbnail_file(base64).unwrap();
+    let file = |base64| app.runtime.state.minithumbnail_file(base64, false).unwrap();
     let one = file("b25l");
     assert_eq!(
         (&*one, &*file("dHdv")),

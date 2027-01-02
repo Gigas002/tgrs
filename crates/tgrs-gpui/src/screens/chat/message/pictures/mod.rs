@@ -247,7 +247,7 @@ impl TelegramApp {
         } = tile;
         let (width, height) = tile.place.size;
         let small = media.minithumbnail.as_deref();
-        let small = small.and_then(|base64| self.minithumbnail(base64));
+        let small = small.and_then(|base64| self.preview(base64));
         let behind = (!tile.place.covers).then(|| small.map(img));
         let whole = self.media_picture(media, tile.place.size, tile.place.covers);
         let whole = if media.is_sticker && P::is_selected() {

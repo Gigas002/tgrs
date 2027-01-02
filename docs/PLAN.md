@@ -609,6 +609,7 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.14 The same in Xilem.
 - [x] 35.15 `[sizes] "cornerButton.after"`: how far up the messages are scrolled until the button to
   the end is there; GPUI showed it only after every loaded message was seen.
+- [x] 35.16 `[chat] previews`: a picture that isn't loaded yet is blurred.
 
 ### M36. Theme extras: `[[decorations]]`, `[icons] dir`, and opt-in `[sounds]` (`feat/m9-ui-parity`)
 

@@ -21,6 +21,7 @@ use rune::{Cx, El, Image, ImageCache, Pixels, TextEdit, Tx, WakeKey, Waker, col,
 use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     player::{Spot, frame_size},
+    preview,
     qr::Qr,
     session::{
         Action, Clock, Effects, Input, Menu, Part, Session, SessionConfig,
@@ -31,6 +32,7 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::{
         Theme,
+        chat::Previews,
         motion::{Chat, Notices, Pages},
         panels::{Panel, Side},
         watch::{Change, Watch},
@@ -119,7 +121,7 @@ pub struct TelegramApp {
     /// The system asks for nothing to move.
     still: Cell<bool>,
     /// The tiny pictures that came with the messages of the open chat, decoded once.
-    minithumbnails: RefCell<HashMap<String, Arc<[u8]>>>,
+    minithumbnails: [RefCell<HashMap<String, Arc<[u8]>>>; 2],
     /// The theme's picture instead of tgrs's mark.
     logo: Option<Image>,
     /// The theme's picture behind the messages.
@@ -220,7 +222,7 @@ impl TelegramApp {
             scale: 1.0,
             active: true,
             still: Cell::new(false),
-            minithumbnails: RefCell::new(HashMap::new()),
+            minithumbnails: Default::default(),
             logo: None,
             background: None,
             background_shown: false,
@@ -260,7 +262,9 @@ impl TelegramApp {
         self.asked.focus = focus.or(self.asked.focus);
         self.asked.quit |= quit;
         if media_evicted {
-            self.minithumbnails.borrow_mut().clear();
+            for cache in &self.minithumbnails {
+                cache.borrow_mut().clear();
+            }
             self.images = self.waker.clone().map(ImageCache::new);
         }
         for input in INPUTS {
@@ -499,16 +503,27 @@ impl TelegramApp {
 
     /// The tiny picture that came with a message (decoded once and cached).
     pub(crate) fn minithumbnail(&self, base64: &str) -> Option<Image> {
-        self.image(self.minithumbnail_file(base64)?)
+        self.image(self.minithumbnail_file(base64, false)?)
+    }
+
+    /// The same as it stands for the picture of a message.
+    pub(crate) fn preview(&self, base64: &str) -> Option<Image> {
+        let blurred = self.settings.theme.chat.previews == Previews::Blurred;
+        self.image(self.minithumbnail_file(base64, blurred)?)
     }
 
     /// Its file: messages of two chats can have the same number, so it is known by what it is.
-    fn minithumbnail_file(&self, base64: &str) -> Option<Arc<[u8]>> {
-        let mut cache = self.minithumbnails.borrow_mut();
+    fn minithumbnail_file(&self, base64: &str, blurred: bool) -> Option<Arc<[u8]>> {
+        let mut cache = self.minithumbnails[usize::from(blurred)].borrow_mut();
         if let Some(file) = cache.get(base64) {
             return Some(Arc::clone(file));
         }
-        let file: Arc<[u8]> = decode_base64(base64)?.into();
+        let file = if blurred {
+            preview::enlarged(base64, true)?
+        } else {
+            decode_base64(base64)?
+        };
+        let file: Arc<[u8]> = file.into();
         if cache.len() >= MINITHUMBNAILS {
             cache.clear();
         }

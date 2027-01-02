@@ -446,7 +446,7 @@ fn media_picture(
 fn small_picture(s: &mut AppState, media: &MediaVm) -> Option<ImageBrush> {
     match (&media.image, &media.minithumbnail) {
         (Some(path), _) => s.image(path),
-        (None, Some(base64)) => s.minithumbnail(base64),
+        (None, Some(base64)) => s.preview(base64),
         (None, None) => None,
     }
 }

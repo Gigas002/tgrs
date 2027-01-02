@@ -26,6 +26,7 @@ use tgrs_app::{
     bridge::{BackendCommand, BackendEvent},
     player::{Spot, Stage, frame_size},
     presence::Presence,
+    preview,
     qr::Qr,
     session::{
         Action, Effects, Input, Part, Session, SessionConfig, Status, SystemClock,
@@ -37,6 +38,7 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::{
         Theme,
+        chat::Previews,
         motion::Notices,
         panels::{Panel, Side},
         watch::Change,
@@ -246,7 +248,7 @@ pub struct TelegramApp {
     pub(crate) asked: Option<Asked>,
     /// Active drag splitter resize `(panel, side, start_x, start_width)`.
     pub(crate) resizing: Option<(Panel, Side, f32, f32)>,
-    minithumbnails: HashMap<String, Arc<Image>>,
+    minithumbnails: [HashMap<String, Arc<Image>>; 2],
     window_title: String,
     /// The floating notice, and where it is.
     notice: Presence<(ToastAt, Status)>,
@@ -425,7 +427,7 @@ impl TelegramApp {
             menu: None,
             asked: None,
             resizing: None,
-            minithumbnails: HashMap::new(),
+            minithumbnails: Default::default(),
             window_title: String::new(),
             notice: Presence::default(),
             sliding: Sliding::default(),
@@ -505,8 +507,7 @@ impl TelegramApp {
             self.pending_focus = Some(input);
         }
         if fx.media_evicted {
-            self.minithumbnails.clear();
-            self.minithumbnails.shrink_to_fit();
+            self.minithumbnails = Default::default();
         }
         if self.session.menu.is_none() {
             self.menu = None;
@@ -587,17 +588,35 @@ impl TelegramApp {
         }
     }
 
-    /// Message `message_id`'s minithumbnail, decoded once.
+    /// The tiny picture that came with a message, decoded once.
     pub(crate) fn minithumbnail(&mut self, base64: &str) -> Option<Arc<Image>> {
-        if let Some(img) = self.minithumbnails.get(base64) {
+        self.small(base64, false, decode_base64)
+    }
+
+    /// The same as it stands for the picture of a message. GPUI mixes the pixels at its edges
+    /// with what is beside it in memory, which is seen in one that is drawn much larger than it is.
+    pub(crate) fn preview(&mut self, base64: &str) -> Option<Arc<Image>> {
+        let blurred = self.settings.theme.chat.previews == Previews::Blurred;
+        self.small(base64, true, |base64| preview::enlarged(base64, blurred))
+    }
+
+    /// What `read` makes of `base64`, once: a `preview` or not.
+    fn small(
+        &mut self,
+        base64: &str,
+        preview: bool,
+        read: impl FnOnce(&str) -> Option<Vec<u8>>,
+    ) -> Option<Arc<Image>> {
+        let cache = &mut self.minithumbnails[usize::from(preview)];
+        if let Some(img) = cache.get(base64) {
             return Some(img.clone());
         }
-        let bytes = decode_base64(base64)?;
-        if self.minithumbnails.len() >= MINITHUMBNAILS {
-            self.minithumbnails.clear();
+        let bytes = read(base64)?;
+        if cache.len() >= MINITHUMBNAILS {
+            cache.clear();
         }
         let img = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
-        self.minithumbnails.insert(base64.to_owned(), img.clone());
+        cache.insert(base64.to_owned(), img.clone());
         Some(img)
     }
 

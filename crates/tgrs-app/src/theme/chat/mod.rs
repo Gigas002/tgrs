@@ -56,6 +56,8 @@ pub struct Chat {
     pub files: Files,
     /// Where it is seen how much of a file is loaded.
     pub loading: Loading,
+    /// What stands for a picture until it is loaded.
+    pub previews: Previews,
     /// What has no bubble.
     pub bare: Bare,
     /// When the time on a picture is seen.
@@ -161,6 +163,19 @@ pub enum Loading {
 }
 
 const LOADING: [(&str, Loading); 2] = [("list", Loading::List), ("ring", Loading::Ring)];
+
+/// What stands for a picture until it is loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Previews {
+    /// The tiny one that came with it.
+    #[default]
+    Plain,
+    /// That, blurred.
+    Blurred,
+}
+
+const PREVIEWS: [(&str, Previews); 2] =
+    [("plain", Previews::Plain), ("blurred", Previews::Blurred)];
 
 /// When the time of a message is seen that is on its picture, or beside that if it has no bubble.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -432,6 +447,7 @@ impl Default for Chat {
             amounts: Amounts::default(),
             files: Files::default(),
             loading: Loading::default(),
+            previews: Previews::default(),
             picture_time: PictureTime::default(),
             bare: Bare::default(),
             bot_buttons: BotButtons::default(),
@@ -528,6 +544,10 @@ impl Chat {
                 "loading" => {
                     let loading = reader.choice(&entry, value, &LOADING);
                     self.loading = loading.unwrap_or(self.loading);
+                }
+                "previews" => {
+                    let previews = reader.choice(&entry, value, &PREVIEWS);
+                    self.previews = previews.unwrap_or(self.previews);
                 }
                 "bare" => {
                     self.bare = reader.choice(&entry, value, &BARE).unwrap_or(self.bare);

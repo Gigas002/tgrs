@@ -402,7 +402,7 @@ impl TelegramApp {
     fn small_picture(&mut self, media: &MediaVm) -> Option<ImageSource> {
         match (&media.image, &media.minithumbnail) {
             (Some(path), _) => Some(path.clone().into()),
-            (None, Some(base64)) => self.minithumbnail(base64).map(Into::into),
+            (None, Some(base64)) => self.preview(base64).map(Into::into),
             (None, None) => None,
         }
     }

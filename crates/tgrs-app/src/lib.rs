@@ -11,6 +11,7 @@ pub mod notifier;
 pub mod photo;
 pub mod player;
 pub mod presence;
+pub mod preview;
 pub mod qr;
 pub mod session;
 pub mod settings;

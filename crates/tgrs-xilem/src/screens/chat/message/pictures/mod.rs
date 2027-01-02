@@ -285,7 +285,7 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
         message_id, media, ..
     } = tile;
     let small = media.minithumbnail.as_deref();
-    let small = small.and_then(|base64| s.minithumbnail(base64));
+    let small = small.and_then(|base64| s.preview(base64));
     let round = media.kind == MediaKind::VideoNote;
     // It may still become wider with what else is in its bubble, by a little
     let Spot { size, covers } = tile.fits.spot(0.0);

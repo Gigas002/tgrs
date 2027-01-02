@@ -337,6 +337,7 @@ albums = "mosaic"                     # Ui::LayoutMediaGroup
 amounts = "long"                      # Ui::FormatDurationAndSizeText
 files = "circle"                      # Document::draw
 loading = "ring"                      # Ui::RadialAnimation
+previews = "blurred"                  # Images::Option::Blur
 bare = "floating"                     # Media::customInfoLayout
 picture_time = "pointed"              # Media::needInfoDisplay
 bot_buttons = "wide"                  # Message::draw, HistoryWidget::updateControlsGeometry

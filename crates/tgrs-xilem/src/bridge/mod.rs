@@ -166,17 +166,21 @@ fn logo_pixels(_path: &Path) -> Option<Logo> {
     None
 }
 
-/// A base64 JPEG minithumbnail as a brush.
+/// A base64 JPEG minithumbnail as a brush, `blurred` or as it is.
 #[cfg(feature = "media-preview")]
-pub fn decode_minithumbnail(b64: &str) -> Option<ImageBrush> {
-    let bytes = tgrs_app::session::view_model::decode_base64(b64)?;
+pub fn decode_minithumbnail(b64: &str, blurred: bool) -> Option<ImageBrush> {
+    let bytes = if blurred {
+        tgrs_app::preview::enlarged(b64, true)?
+    } else {
+        tgrs_app::session::view_model::decode_base64(b64)?
+    };
     let img = image::load_from_memory(&bytes).ok()?;
     Some(rgba_to_brush(img.to_rgba8()))
 }
 
 /// Without `media-preview` nothing is decoded.
 #[cfg(not(feature = "media-preview"))]
-pub fn decode_minithumbnail(_b64: &str) -> Option<ImageBrush> {
+pub fn decode_minithumbnail(_b64: &str, _blurred: bool) -> Option<ImageBrush> {
     None
 }
 

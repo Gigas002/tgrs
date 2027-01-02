@@ -36,7 +36,7 @@ fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
          reactions = 'pills'\npinned = 'parts'\nmedia = 'edges'\namounts = 'long'\n\
          files = 'circle'\nbare = 'floating'\nbot_buttons = 'wide'\ncorner_buttons = 'icons'\n\
          selection = 'bubbles'\nselection_bar = 'filled'\nalbums = 'mosaic'\n\
-         loading = 'ring'\npicture_time = 'pointed'",
+         loading = 'ring'\npicture_time = 'pointed'\npreviews = 'blurred'",
     );
     assert_eq!(warnings, [""; 0]);
     let chat = theme.chat;
@@ -44,6 +44,7 @@ fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
     assert_eq!(chat.pinned, PinnedStrip::Parts);
     assert_eq!((chat.media, chat.bare), (MediaPlace::Edges, Bare::Floating));
     assert_eq!((chat.albums, chat.loading), (Albums::Mosaic, Loading::Ring));
+    assert_eq!(chat.previews, Previews::Blurred);
     assert_eq!(chat.picture_time, PictureTime::Pointed);
     assert_eq!(chat.bot_buttons, BotButtons::Wide);
     assert_eq!(chat.corner_buttons, CornerButtons::Icons);

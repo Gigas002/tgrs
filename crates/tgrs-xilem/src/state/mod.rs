@@ -29,7 +29,7 @@ use tgrs_app::{
         },
     },
     settings::SharedSettings,
-    theme::{motion::Chat, watch::Change},
+    theme::{chat::Previews, motion::Chat, watch::Change},
 };
 use tgrs_client::store::Store;
 use tgrs_xilem_ui::{
@@ -249,7 +249,7 @@ pub struct AppState {
     preview_requested: HashSet<PathBuf>,
     /// The pictures of people and chats; `None` while one is decoded.
     photos: HashMap<PathBuf, Option<ImageBrush>>,
-    minithumbnails: HashMap<String, ImageBrush>,
+    minithumbnails: [HashMap<String, ImageBrush>; 2],
     /// The picture behind the messages, once it is decoded.
     pub background: Option<ImageBrush>,
     /// Decoded still pictures for `[[decorations]]`, keyed by path.
@@ -328,7 +328,7 @@ impl AppState {
             preview_order: VecDeque::new(),
             preview_requested: HashSet::new(),
             photos: HashMap::new(),
-            minithumbnails: HashMap::new(),
+            minithumbnails: Default::default(),
             background: None,
             decorations: HashMap::new(),
             logo: None,
@@ -393,7 +393,7 @@ impl AppState {
             self.previews.retain(|p, _| kept.contains(p));
             self.preview_order.retain(|p| kept.contains(p));
             self.preview_requested.retain(|p| kept.contains(p));
-            self.minithumbnails.clear();
+            self.minithumbnails = Default::default();
         }
         self.tell_keys();
     }
@@ -685,16 +685,27 @@ impl AppState {
         None
     }
 
-    /// Message `message_id`'s minithumbnail, decoded once.
+    /// The tiny picture that came with a message, decoded once.
     pub fn minithumbnail(&mut self, base64: &str) -> Option<ImageBrush> {
-        if let Some(b) = self.minithumbnails.get(base64) {
+        self.small(base64, false)
+    }
+
+    /// The same as it stands for the picture of a message.
+    pub fn preview(&mut self, base64: &str) -> Option<ImageBrush> {
+        let blurred = self.settings.theme.chat.previews == Previews::Blurred;
+        self.small(base64, blurred)
+    }
+
+    fn small(&mut self, base64: &str, blurred: bool) -> Option<ImageBrush> {
+        let cache = &mut self.minithumbnails[usize::from(blurred)];
+        if let Some(b) = cache.get(base64) {
             return Some(b.clone());
         }
-        let brush = crate::bridge::decode_minithumbnail(base64)?;
-        if self.minithumbnails.len() >= MINITHUMBNAILS {
-            self.minithumbnails.clear();
+        let brush = crate::bridge::decode_minithumbnail(base64, blurred)?;
+        if cache.len() >= MINITHUMBNAILS {
+            cache.clear();
         }
-        self.minithumbnails.insert(base64.to_owned(), brush.clone());
+        cache.insert(base64.to_owned(), brush.clone());
         Some(brush)
     }
 

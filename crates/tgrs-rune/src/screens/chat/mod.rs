@@ -675,7 +675,7 @@ impl TelegramApp {
     fn small_picture(&self, media: &MediaVm, size: f32) -> Option<Image> {
         match (&media.image, &media.minithumbnail) {
             (Some(path), _) => self.picture(path, size),
-            (None, Some(base64)) => self.minithumbnail(base64),
+            (None, Some(base64)) => self.preview(base64),
             (None, None) => None,
         }
     }
