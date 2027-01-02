@@ -4,6 +4,7 @@ use xilem::Color;
 
 use super::{
     control::Controls,
+    motion::Motion,
     palette::Palette,
     spacing::Spacing,
     typeface::{Face, Faces},
@@ -37,6 +38,8 @@ pub struct Theme {
     pub form: Form,
     /// The icons the design system draws by itself.
     pub icons: Icons,
+    /// What moves, and how.
+    pub motion: Motion,
     /// Whether circular avatars are shown.
     pub show_avatars: bool,
     /// What is drawn with it is in a selected message.

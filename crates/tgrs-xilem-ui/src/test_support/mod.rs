@@ -11,7 +11,7 @@ use xilem::{
 use crate::{
     icons::Icons,
     tokens::{
-        Controls, Face, Faces, Form, Palette, Spacing, Style, Theme, Typography,
+        Controls, Face, Faces, Form, Motion, Palette, Spacing, Style, Theme, Typography,
         font::{DOTS_FILE, font_context},
     },
 };
@@ -30,6 +30,7 @@ pub(crate) fn theme() -> Theme {
             close: "",
             check: "",
         },
+        motion: Motion::default(),
         show_avatars: true,
         in_selected: false,
     }

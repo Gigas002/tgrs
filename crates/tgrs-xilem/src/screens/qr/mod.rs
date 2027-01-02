@@ -33,7 +33,12 @@ pub(super) fn code(state: &mut AppState, qr: Option<&Qr>) -> Any {
     match qr {
         Some(qr) => qr_code(state.qr_picture(qr), t!("gui-qr-code"), plate, mark).boxed(),
         None => {
-            let waits = spinner_around(mark, size.unwrap_or(INSIDE), theme.palette.qr_mark);
+            let waits = spinner_around(
+                mark,
+                size.unwrap_or(INSIDE),
+                theme.palette.qr_mark,
+                theme.motion,
+            );
             let mark = Some(waits.boxed());
             qr_code(None, t!("gui-qr-code-waits"), plate, mark).boxed()
         }

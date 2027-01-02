@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use tgrs_app::motion;
 use tgrs_xilem_ui::atoms::picture::Logo;
 use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 #[cfg(feature = "media-preview")]
@@ -40,6 +41,10 @@ pub async fn run_backend(
         pass_on(shortcuts, &proxy, XEvent::Shortcut),
         pass_on(themes, &proxy, XEvent::Theme),
     ];
+    let motion_proxy = proxy.clone();
+    let motion_task = tokio::spawn(motion::follow(move |less| {
+        motion_proxy.message(XEvent::LessMotion(less)).is_ok()
+    }));
     while let Some(out) = requests.recv().await {
         match out {
             Outgoing::Command(cmd) => {
@@ -56,6 +61,7 @@ pub async fn run_backend(
         task.abort();
     }
     tick_task.abort();
+    motion_task.abort();
 }
 
 /// Tells the app everything `from` brings, as `event`, until one of them is gone.

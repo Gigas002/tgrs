@@ -23,4 +23,4 @@ use tgrs_linux as platform;
 #[cfg(windows)]
 use tgrs_windows as platform;
 
-pub use platform::clipboard;
+pub use platform::{clipboard, motion};

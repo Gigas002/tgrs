@@ -1,4 +1,4 @@
-//! A ring that shows how much of something is loaded.
+//! A part of a ring that turns.
 
 use std::{
     any::TypeId,
@@ -24,26 +24,33 @@ use xilem::{
 #[cfg(test)]
 mod tests;
 
-/// Seconds a turn takes.
-const PERIOD: f64 = 3.0;
+/// How much of the ring there is, and how fast that turns.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Turning {
+    /// It is always as long.
+    Steady,
+    /// As long as this much of something is there, from 0 to 1.
+    Loaded(f32),
+}
 
-/// As much of a ring as is there of something that is loaded, a `part` from 0 to 1, to put on a
-/// circle that is `size` wide; its line is `line` wide and as far from the edge as half of that. It turns, slower than a [`spinner`](super::spinner).
-pub fn loaded<State: 'static>(
-    size: f64,
-    line: f64,
-    part: f32,
-    color: Color,
-) -> impl WidgetView<State> + use<State> {
-    let look = Look {
-        size,
-        line,
-        part,
-        color,
-    };
-    Ring {
-        look,
-        phantom: PhantomData,
+impl Turning {
+    /// Seconds after which it is as at first.
+    fn period(self) -> f64 {
+        match self {
+            Self::Steady => 1.0,
+            Self::Loaded(_) => 3.0,
+        }
+    }
+
+    /// Where it begins and how long it is after so many `seconds`, in radians.
+    fn arc(self, seconds: f64) -> [f64; 2] {
+        /// How much of the ring a steady one is.
+        const STEADY: f64 = 0.3125 * TAU;
+        let turned = seconds / self.period() * TAU;
+        match self {
+            Self::Steady => [turned, STEADY],
+            Self::Loaded(part) => [turned - FRAC_PI_2, length(part)],
+        }
     }
 }
 
@@ -54,23 +61,31 @@ fn length(part: f32) -> f64 {
     LEAST + (TAU - LEAST) * f64::from(part.clamp(0.0, 1.0))
 }
 
+/// What is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Look {
-    /// How wide the circle is.
-    size: f64,
-    line: f64,
-    part: f32,
-    color: Color,
+pub struct Look {
+    /// How much room it has.
+    pub size: f64,
+    /// From its middle to the middle of its line.
+    pub radius: f64,
+    /// How wide that is.
+    pub line: f64,
+    /// Its color.
+    pub color: Color,
+    /// How long it is, and how it turns.
+    pub turning: Turning,
+    /// It doesn't.
+    pub still: bool,
 }
 
-/// Widget of [`loaded`].
-pub struct LoadedWidget {
+/// Widget of [`ring()`].
+pub struct RingWidget {
     look: Look,
-    /// How far it has turned, in turns.
+    /// For how many seconds it has turned.
     turned: f64,
 }
 
-impl Widget for LoadedWidget {
+impl Widget for RingWidget {
     type Action = NoAction;
 
     fn accepts_pointer_interaction(&self) -> bool {
@@ -83,8 +98,11 @@ impl Widget for LoadedWidget {
         _props: &mut PropertiesMut<'_>,
         interval: u64,
     ) {
+        if self.look.still {
+            return;
+        }
         let passed = interval as f64 * 1e-9;
-        self.turned = (self.turned + passed / PERIOD).fract();
+        self.turned = (self.turned + passed) % self.look.turning.period();
         ctx.request_anim_frame();
         ctx.request_paint_only();
     }
@@ -119,15 +137,15 @@ impl Widget for LoadedWidget {
         painter: &mut Painter<'_>,
     ) {
         let Look {
-            size,
+            radius,
             line,
-            part,
             color,
+            turning,
+            ..
         } = self.look;
-        let radius = size / 2.0 - line;
-        let start = self.turned * TAU - FRAC_PI_2;
+        let [start, length] = turning.arc(self.turned);
         let middle = ctx.content_box().center();
-        let arc = Arc::new(middle, (radius, radius), start, length(part), 0.0);
+        let arc = Arc::new(middle, (radius, radius), start, length, 0.0);
         let line = Stroke::new(line).with_caps(Cap::Round);
         painter.stroke(arc, &line, color).draw();
     }
@@ -142,9 +160,11 @@ impl Widget for LoadedWidget {
         _props: &PropertiesRef<'_>,
         node: &mut Node,
     ) {
-        node.set_min_numeric_value(0.0);
-        node.set_max_numeric_value(1.0);
-        node.set_numeric_value(f64::from(self.look.part));
+        if let Turning::Loaded(part) = self.look.turning {
+            node.set_min_numeric_value(0.0);
+            node.set_max_numeric_value(1.0);
+            node.set_numeric_value(f64::from(part));
+        }
     }
 
     fn children_ids(&self) -> ChildrenIds {
@@ -157,14 +177,22 @@ struct Ring<State> {
     phantom: PhantomData<fn() -> State>,
 }
 
+/// A part of a ring that turns.
+pub fn ring<State: 'static>(look: Look) -> impl WidgetView<State> + use<State> {
+    Ring {
+        look,
+        phantom: PhantomData,
+    }
+}
+
 impl<State: 'static> ViewMarker for Ring<State> {}
 
 impl<State: 'static> View<State, (), ViewCtx> for Ring<State> {
-    type Element = Pod<LoadedWidget>;
+    type Element = Pod<RingWidget>;
     type ViewState = ();
 
     fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
-        let widget = LoadedWidget {
+        let widget = RingWidget {
             look: self.look,
             turned: 0.0,
         };
@@ -183,6 +211,9 @@ impl<State: 'static> View<State, (), ViewCtx> for Ring<State> {
             return;
         }
         element.widget.look = self.look;
+        if prev.look.still {
+            element.ctx.request_anim_frame();
+        }
         if self.look.size == prev.look.size {
             element.ctx.request_render();
         } else {

@@ -207,6 +207,13 @@ impl Window {
         self.settle();
     }
 
+    /// The backend task tells of `event`.
+    pub(crate) fn hears(&mut self, event: XEvent) {
+        self.state.handle(event);
+        self.rebuild();
+        self.settle();
+    }
+
     /// `theme.toml` holds `file` now.
     pub(crate) fn theme_is(&mut self, file: &str) {
         self.takes(file);

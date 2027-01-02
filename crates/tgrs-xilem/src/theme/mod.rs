@@ -7,7 +7,7 @@ use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
     icons::{Icons, install_icons},
     tokens::{
-        Controls, Face, Faces, Form, Palette, Spacing, Style, Theme, Typography,
+        Controls, Face, Faces, Form, Motion, Palette, Spacing, Style, Theme, Typography,
         default_properties,
         font::{font_context, install_fonts},
     },
@@ -76,6 +76,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
             close: Icon::Close.path(),
             check: Icon::Check.path(),
         },
+        motion: Motion::default(),
         show_avatars: theme.chat.avatars,
         in_selected: false,
     }

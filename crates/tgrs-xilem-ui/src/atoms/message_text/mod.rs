@@ -120,6 +120,8 @@ pub struct Look {
     pub plain_links: bool,
     /// Hidden spoilers are clouds of dots, not bars.
     pub dust: bool,
+    /// Those don't move.
+    pub still: bool,
     /// It is as wide as its longest row; without it, a text that is wrapped is as wide as
     /// allowed.
     pub fit: bool,
@@ -143,6 +145,7 @@ impl Look {
             link: palette.link_in,
             plain_links: false,
             dust: false,
+            still: theme.motion.still,
             fit: true,
             code: (theme.faces.code, palette.code_in),
             code_bg: palette.code_bg,
@@ -547,9 +550,9 @@ impl<F, State: 'static, Action: 'static> MessageTextView<F, State, Action> {
         Self { end, ..self }
     }
 
-    /// Whether some of it is hidden by clouds, which move.
+    /// Whether some of it is hidden by clouds that move.
     fn has_clouds(&self) -> bool {
-        self.look.dust && self.content.runs.iter().any(|run| run.hidden)
+        self.look.dust && !self.look.still && self.content.runs.iter().any(|run| run.hidden)
     }
 }
 

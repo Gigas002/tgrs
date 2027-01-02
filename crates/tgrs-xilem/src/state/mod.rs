@@ -151,6 +151,8 @@ pub enum XEvent {
     Shortcut(KeyPress),
     /// Time to look what is over.
     Tick,
+    /// The desktop asks for less to move, or not any more.
+    LessMotion(bool),
     /// `theme.toml` was saved.
     Theme(Change),
 }
@@ -394,7 +396,9 @@ impl AppState {
                 properties,
                 fonts,
             } = look(&theme);
+            let still = self.theme.motion.still;
             (self.theme, self.properties) = (tokens, properties);
+            self.theme.motion.still = still;
             let _ = self.fonts.send(fonts);
             let sounds_changed = self.settings.theme.sounds != theme.sounds;
             self.settings.theme = *theme;
@@ -544,6 +548,7 @@ impl AppState {
                 }
             }
             XEvent::Theme(change) => self.follow_theme(change),
+            XEvent::LessMotion(less) => self.theme.motion.still = less,
             XEvent::Tick => {
                 if self.session.next_change() == Some(Duration::ZERO) {
                     self.dispatch(Action::TimePassed);
@@ -556,7 +561,7 @@ impl AppState {
     /// rest stand still where nobody looks at it.
     pub fn see_what_moves(&self) {
         self.moving.begin();
-        let still = !self.seen.is_active();
+        let still = !self.seen.is_active() || self.theme.motion.still;
         self.moving
             .pause(still || self.session.is_chat_covered(), still);
     }

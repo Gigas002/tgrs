@@ -98,7 +98,10 @@ impl Button {
     pub fn view<State: 'static>(self, theme: Theme) -> impl WidgetView<State> + use<State> {
         let [size, glyph] = BUTTON;
         let color = theme.palette.picture_time;
-        let ring = self.loaded.map(|part| loaded(size, RING, part, color));
+        let motion = theme.motion;
+        let ring = self
+            .loaded
+            .map(|part| loaded(size, RING, part, color, motion));
         zstack((svg_icon(self.icon, color, glyph), ring))
             .alignment(UnitPoint::CENTER)
             .background_color(theme.palette.picture_time_bg)

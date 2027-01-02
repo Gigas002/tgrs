@@ -123,6 +123,9 @@ impl CellsWidget {
         let before = self.has.cells.iter().copied();
         let before = before.chain(std::iter::repeat(Cell::default()));
         for ((moving, before), next) in self.moving.iter_mut().zip(before).zip(&next.cells) {
+            if self.theme.motion.still {
+                continue;
+            }
             if next.digit.is_some() && next.digit != before.digit {
                 moving.digit = 0.0;
             }

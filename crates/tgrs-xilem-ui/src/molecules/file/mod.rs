@@ -139,7 +139,7 @@ fn circle<State: 'static>(
     theme: &Theme,
 ) -> impl WidgetView<State> + use<State> {
     let color = theme.palette.file_icon;
-    let ring = loading.map(|(part, line)| loaded(size, line, part, color));
+    let ring = loading.map(|(part, line)| loaded(size, line, part, color, theme.motion));
     zstack((svg_icon(path, color, glyph), ring))
         .alignment(UnitPoint::CENTER)
         .background_color(behind)
@@ -185,7 +185,7 @@ fn sign<State: 'static>(file: &mut File<State>, theme: &Theme) -> (Box<AnyWidget
         let inner = size - 2.0 * EDGE;
         let badge = circle(inner, (path, glyph), None, behind, theme);
         let color = palette.file_icon;
-        let loading = in_badge.map(|(part, line)| loaded(size, line, part, color));
+        let loading = in_badge.map(|(part, line)| loaded(size, line, part, color, theme.motion));
         let badge = zstack((badge, loading))
             .alignment(UnitPoint::CENTER)
             .background_color(ring.unwrap_or(bubble))

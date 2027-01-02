@@ -600,7 +600,8 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.8 A dot on voice and round video messages that nobody has played. One is taken away when the
   message is opened in tgrs, but Telegram isn't told that, so it can come back.
 - [x] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
-- [ ] 35.10 Dots over spoilers stand still in GPUI and Xilem when the system asks for less motion.
+- [x] 35.10 Nothing moves in Xilem when the desktop asks for less motion (Linux; Rune and GPUI ask it
+  themselves).
 - [x] 35.11 The menu of a message has the entries of Telegram Desktop, in their order.
 - [x] 35.12 A box over the window asks before something is deleted, left or pinned.
 

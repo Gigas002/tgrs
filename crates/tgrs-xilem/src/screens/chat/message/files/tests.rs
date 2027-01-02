@@ -5,7 +5,7 @@ use tgrs_client::model::{
 };
 use xilem::masonry::kurbo::Rect;
 
-use crate::test_support::Window;
+use crate::{state::XEvent, test_support::Window};
 
 const TDESKTOP: &str = "base = 'tdesktop'";
 /// The left edge of a bubble with it, and the bottom of the last one.
@@ -202,6 +202,13 @@ fn a_ring_shows_how_much_of_a_file_is_loaded_and_a_press_stops_that() {
     };
     assert!(turns(&mut window, 0.0, 0.0, 44.0));
     assert!(window.place("0.6 / 1.2 MB").is_some());
+    // It stands still where the desktop asks for that, whatever theme comes
+    window.hears(XEvent::LessMotion(true));
+    window.theme_is(TDESKTOP);
+    window.waits(500);
+    assert!(!turns(&mut window, 0.0, 0.0, 44.0));
+    window.hears(XEvent::LessMotion(false));
+    assert!(turns(&mut window, 0.0, 0.0, 44.0));
     window.clicks("report.pdf");
     assert_eq!(window.asked(), [BackendCommand::CancelTransfer(90)]);
 

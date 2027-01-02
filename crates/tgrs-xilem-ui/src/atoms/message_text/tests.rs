@@ -121,3 +121,22 @@ fn a_theme_says_how_links_look() {
     };
     assert!(!underlined(&plain));
 }
+
+#[test]
+fn clouds_over_spoilers_stand_still_where_nothing_is_to_move() {
+    let moves = |still, dust| {
+        let hidden = StyledRun {
+            range: 0..2,
+            hidden: true,
+            ..StyledRun::default()
+        };
+        let mut theme = theme();
+        theme.motion.still = still;
+        let look = Look::new(theme.faces.message, Color::WHITE, &theme);
+        let look = Look { dust, ..look };
+        still_text::<()>("ab", vec![hidden], look).has_clouds()
+    };
+    assert!(moves(false, true));
+    assert!(!moves(true, true));
+    assert!(!moves(false, false));
+}
