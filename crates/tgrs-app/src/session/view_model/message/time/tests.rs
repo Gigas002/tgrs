@@ -1,4 +1,4 @@
-use tgrs_core::model::{ChatPeerKind, Media, TdMessageSender};
+use tgrs_core::model::{ChatPeerKind, ForwardOrigin, Media, TdMessageSender};
 
 use super::*;
 use crate::session::{test_support::Harness, view_model::message::AlbumTileVm};

@@ -1,4 +1,4 @@
-use tgrs_app::bridge::BackendCommand;
+use tgrs_app::{bridge::BackendCommand, session::overlay::Overlay};
 use tgrs_client::model::{
     ForwardOrigin, Media, MediaFile, MessageContentType, MessageEntry, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageSender, TextSpan,
@@ -299,4 +299,26 @@ fn a_reply_is_beside_what_has_no_bubble() {
     assert_eq!(from.y0, sticker.y0 + 6.0);
     let (sticker, from) = shown(ME);
     assert!(from.x1 < sticker.x0 && from.x0 > LEFT);
+}
+
+/// The numbers are those of `historyFastShareSize`, `historyFastShareLeft` and
+/// `historyFastShareBottom`.
+#[test]
+fn a_post_of_a_channel_is_forwarded_by_a_button_beside_it() {
+    let post = picture(MediaKind::Photo, ALICE, "");
+    let post = post.with_forward_origin(Some(ForwardOrigin::Channel {
+        chat_id: 5,
+        signature: String::new(),
+    }));
+    let mut window = Window::showing(EDGES, post.clone());
+    let photo = window.as_wide_as(430.0).unwrap();
+    let button = window.as_wide_as(31.0).unwrap();
+    let corner = Point::new(photo.x1 + 13.0, photo.y1 - 31.0 - 5.0);
+    assert_eq!(button, Rect::from_origin_size(corner, (31.0, 31.0)));
+    window.clicks_at(button.center());
+    let overlay = &window.state.session.overlay;
+    assert!(matches!(overlay, Overlay::ForwardPicker { .. }));
+
+    window.theme_is("base = 'tdesktop'\n[chat]\nbeside = []");
+    assert_eq!(window.as_wide_as(31.0), None);
 }

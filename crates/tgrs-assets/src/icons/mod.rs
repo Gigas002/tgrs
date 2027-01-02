@@ -166,6 +166,8 @@ icons! {
     FolderUnreadFilled = "folder_unread_filled",
     /// Forwarded, or a quoted reply.
     Forward = "forward",
+    /// A filled [`Self::Forward`].
+    ForwardFilled = "forward_filled",
     /// A GIF.
     Gif = "gif",
     /// The web.

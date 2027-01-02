@@ -77,6 +77,7 @@ const PARTS: &[Part] = &[
     Part::Bare,
     Part::PictureTime,
     Part::BotButtons,
+    Part::Beside,
     Part::Menus,
     Part::Profile,
     Part::ProfileIds,

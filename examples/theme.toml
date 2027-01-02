@@ -476,8 +476,8 @@
 # folder_archive,
 # folder_archive_filled, folder_channels, folder_channels_filled, folder_groups,
 # folder_groups_filled, folder_personal, folder_personal_filled, folder_unread,
-# folder_unread_filled, forward, gif, globe, heart_light, info, jump, keyboard, leave, link,
-# lock, mark, marker, members, mention_light, menu, menu_light, more, more_horizontal,
+# folder_unread_filled, forward, forward_filled, gif, globe, heart_light, info, jump, keyboard,
+# leave, link, lock, mark, marker, members, mention_light, menu, menu_light, more, more_horizontal,
 # more_large, move_down, move_up, music, mute_for, night, online, palette, paste, pause, photo,
 # pin, pin_filled, pinned_list, play, profile, qr_code, question, quote, read, replace, reply,
 # reply_filled, report, return, saved, schedule, search, search_light, select, send, settings,
@@ -606,6 +606,9 @@
 # unread in the corner of the button, or icons, down_light, mention_light and heart_light with that
 # at the middle of its top.
 # corner_buttons = "signs"
+# Round buttons beside a message, for what its menu does, too: share, to forward a post of a channel
+# or what a bot sent, with the icon forward_filled.
+# beside = []
 # How selected messages are told from the others: rows, by the color message.selectionOverlay behind
 # each, or bubbles, by the colors selected.* of the bubble and what is in it, and by a mark at the
 # right of every message (check.*, the icon picked) while some are selected.

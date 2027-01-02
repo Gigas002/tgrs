@@ -29,6 +29,7 @@ use tgrs_xilem_ui::{
     classes::ClassExt,
     icons::svg_icon,
     molecules::{
+        beside::with_share,
         bubble::{Behind, Bubble, Tail, message_bubble, quote},
         selection::check,
     },
@@ -213,6 +214,13 @@ pub(super) fn message_row(
         } else {
             bubble.boxed()
         }
+    };
+    let bubble = if s.settings.theme.chat.beside.share {
+        let forward = act(Action::Message(MessageOp::Forward, m.id));
+        let share = m.shares.then(|| (Icon::ForwardFilled.path(), forward));
+        with_share(bubble, share, &theme).boxed()
+    } else {
+        bubble
     };
     #[cfg(feature = "bot-keyboards")]
     let (bubble, under) = if m.buttons_below {

@@ -342,6 +342,7 @@ bare = "floating"                     # Media::customInfoLayout
 picture_time = "pointed"              # Media::needInfoDisplay
 bot_buttons = "wide"                  # Message::draw, HistoryWidget::updateControlsGeometry
 corner_buttons = "icons"              # Ui::JumpDownButton
+beside = ["share"]                    # Message::displayFastShare
 selection = "bubbles"                 # Message::draw
 selection_bar = "filled"              # TopBarWidget::updateControlsGeometry
 

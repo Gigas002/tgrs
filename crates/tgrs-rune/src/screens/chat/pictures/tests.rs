@@ -1,4 +1,4 @@
-use tgrs_app::bridge::BackendCommand;
+use tgrs_app::{bridge::BackendCommand, session::overlay::Overlay};
 use tgrs_core::model::{
     ForwardOrigin, Media, MediaFile, MediaKind, MessageContentType, MessageEntry, TdMessageReplyTo,
     TdMessageReplyToMessage, TdMessageSender, TextSpan,
@@ -312,4 +312,38 @@ fn a_reply_is_beside_what_has_no_bubble() {
     assert_eq!(panel[1], sticker[1]);
     let (sticker, panel) = shown(ME);
     assert_eq!(panel[0] + panel[2] + 6.0, sticker[0]);
+}
+
+/// The numbers are those of `historyFastShareSize`, `historyFastShareLeft` and
+/// `historyFastShareBottom`.
+#[test]
+fn a_post_of_a_channel_is_forwarded_by_a_button_beside_it() {
+    let post = |message: MessageEntry| {
+        message.with_forward_origin(Some(ForwardOrigin::Channel {
+            chat_id: 5,
+            signature: String::new(),
+        }))
+    };
+    let photo = post(picture(90, MediaKind::Photo, ALICE, ""));
+    let mut app = DemoApp::showing(EDGES, vec![photo.clone()]);
+    let [x, y, width, height] = app.rect_of("picture-90");
+    let button = app.rect_of("share");
+    let [left, top] = [x + width + 13.0, y + height - 31.0 - 5.0];
+    assert_eq!(button, [left, top, 31.0, 31.0]);
+    app.click_at((left + 15.0, top + 15.0));
+    let overlay = &app.runtime.state.session.overlay;
+    assert!(matches!(overlay, Overlay::ForwardPicker { .. }));
+
+    // In the middle of what is hardly higher
+    let words = MessageEntry::plain(90, TdMessageSender::User(ALICE), "👍", 1_797_314_300);
+    let app = DemoApp::showing(
+        "base = 'tdesktop'\n[chat]\nbare = 'stickers'",
+        vec![post(words)],
+    );
+    let [_, y, _, height] = app.rect_of("share");
+    let [_, top, _, below] = app.rect_of("message90");
+    assert_eq!((y, height), (top + below - 2.0 - 5.0 - 31.0, 31.0));
+
+    let app = DemoApp::showing("", vec![photo]);
+    assert_eq!(keys(&app, "share"), 0);
 }

@@ -2,6 +2,7 @@
 //! media, the formatted text, the link card, reactions and the time line.
 
 pub mod album;
+mod beside;
 mod emoji;
 pub mod file;
 pub mod picture;
@@ -306,6 +307,10 @@ pub struct MessageVm {
     pub inline_keyboard: Vec<Vec<tgrs_core::model::InlineButton>>,
     /// These are under its bubble, and not in it.
     pub buttons_below: bool,
+    /// A button to forward it is beside it: [`MessageOp::Forward`].
+    ///
+    /// [`MessageOp::Forward`]: crate::session::MessageOp::Forward
+    pub shares: bool,
     /// Its time, where that is on its picture or beside it, is seen only while the pointer is over
     /// the message.
     pub time_waits: bool,
@@ -876,6 +881,7 @@ impl Session {
                     msg.reply_markup(),
                     Some(ReplyMarkup::InlineKeyboard(rows)) if !rows.is_empty()
                 ),
+            shares: false,
             time_waits: false,
             meta,
             time: clock,
@@ -883,6 +889,7 @@ impl Session {
             reply_quote: msg.pinned_strip_preview(64),
         };
         MessageVm {
+            shares: self.shares(msg, &shown),
             time_waits: self.time_waits(msg, &shown),
             ..shown
         }

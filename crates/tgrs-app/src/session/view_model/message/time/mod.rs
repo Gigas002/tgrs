@@ -1,8 +1,8 @@
 //! When the time of a message that is on a picture, or beside what has no bubble, is seen.
 
-use tgrs_core::model::{ChatKind, ForwardOrigin, MediaKind, MessageEntry};
+use tgrs_core::model::{ChatKind, MediaKind, MessageEntry};
 
-use super::MessageVm;
+use super::{MessageVm, beside::is_post};
 use crate::{session::Session, theme::chat::PictureTime};
 
 impl Session {
@@ -30,21 +30,6 @@ impl Session {
             _ => own_last,
         };
         !always
-    }
-}
-
-/// `msg` is a post of a channel, here or where it is from, or was saved from another chat. Such
-/// a message has more beside it in Telegram Desktop.
-fn is_post(msg: &MessageEntry, outgoing: bool, kind: Option<ChatKind>) -> bool {
-    let from = msg.forward_origin();
-    match kind {
-        Some(ChatKind::Channel) => msg.can_be_forwarded(),
-        Some(ChatKind::Saved) => from.is_some(),
-        Some(ChatKind::Private | ChatKind::Bot) => {
-            let from_channel = matches!(from, Some(ForwardOrigin::Channel { .. }));
-            !outgoing && from_channel && msg.can_be_forwarded()
-        }
-        _ => false,
     }
 }
 

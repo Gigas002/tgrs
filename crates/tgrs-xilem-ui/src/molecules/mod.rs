@@ -2,6 +2,7 @@
 //! one component per module.
 
 pub mod action_row;
+pub mod beside;
 pub mod bot_buttons;
 pub mod bubble;
 pub mod cells;

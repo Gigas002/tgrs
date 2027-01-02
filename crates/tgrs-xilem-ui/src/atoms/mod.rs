@@ -1,5 +1,6 @@
 //! Atomic Xilem views for `tgrs-xilem`, one component per module.
 
+pub mod attached;
 pub mod avatar;
 pub mod badge;
 pub mod button;

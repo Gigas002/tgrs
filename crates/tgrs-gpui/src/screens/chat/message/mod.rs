@@ -32,6 +32,7 @@ use tgrs_gpui_ui::{
         selectable_text::{End, MessageText, SelectableText, StyledRun},
     },
     molecules::{
+        beside::share_button,
         bubble::{Behind, Bubble, Tail, bubble, quote},
         selection::check,
     },
@@ -217,6 +218,12 @@ impl TelegramApp {
             let icon = picked.then(|| Icon::Picked.path());
             check(icon, Size::message_gap_below() + under, marks)
         });
+        let share = m.shares.then(|| {
+            let path = Icon::ForwardFilled.path();
+            share_button(part("share", mid), path, under, |button| {
+                on_part_click(button, Action::Message(MessageOp::Forward, mid), cx)
+            })
+        });
         div()
             .relative()
             .w_full()
@@ -260,6 +267,7 @@ impl TelegramApp {
             }))
             .children(picture)
             .child(bubble)
+            .children(share)
             .children(check)
     }
 

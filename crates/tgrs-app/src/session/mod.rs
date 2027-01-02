@@ -66,8 +66,8 @@ use crate::{
     theme::{
         Theme,
         chat::{
-            Amounts, Bare, BotButtons, Dates, Files, Initials, Loading, MediaPlace, PictureTime,
-            PinnedStrip, SenderNames, Statuses,
+            Amounts, Bare, Beside, BotButtons, Dates, Files, Initials, Loading, MediaPlace,
+            PictureTime, PinnedStrip, SenderNames, Statuses,
         },
         chat_list::{self, ChatList},
         menus::{Albums, Confirm, Menus},
@@ -207,6 +207,8 @@ pub struct SessionConfig {
     pub picture_time: PictureTime,
     /// Where the buttons of bots are: the theme's `[chat] bot_buttons`.
     pub bot_buttons: BotButtons,
+    /// The buttons beside a message: the theme's `[chat] beside`.
+    pub beside: Beside,
     /// What is in the menus: the theme's `[menus]`.
     pub menus: Menus,
     /// Each thing in a menu has an icon of its own: the theme's `[icons] own`.
@@ -251,6 +253,8 @@ pub enum Part {
     PictureTime,
     /// `[chat] bot_buttons`.
     BotButtons,
+    /// `[chat] beside`.
+    Beside,
     /// `[chat_list]`.
     ChatList,
     /// `[menus]`.
@@ -280,6 +284,7 @@ impl Part {
         Self::Bare,
         Self::PictureTime,
         Self::BotButtons,
+        Self::Beside,
         Self::ChatList,
         Self::Menus,
         Self::OwnIcons,
@@ -332,6 +337,7 @@ impl SessionConfig {
                 Part::Bare => self.bare = theme.chat.bare,
                 Part::PictureTime => self.picture_time = theme.chat.picture_time,
                 Part::BotButtons => self.bot_buttons = theme.chat.bot_buttons,
+                Part::Beside => self.beside = theme.chat.beside,
                 Part::ChatList => self.chat_list = theme.chat_list,
                 Part::Menus => self.menus.clone_from(&theme.menus),
                 Part::OwnIcons => self.own_icons = theme.icons.own,

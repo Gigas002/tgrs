@@ -36,7 +36,7 @@ fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
          reactions = 'pills'\npinned = 'parts'\nmedia = 'edges'\namounts = 'long'\n\
          files = 'circle'\nbare = 'floating'\nbot_buttons = 'wide'\ncorner_buttons = 'icons'\n\
          selection = 'bubbles'\nselection_bar = 'filled'\nalbums = 'mosaic'\n\
-         loading = 'ring'\npicture_time = 'pointed'\npreviews = 'blurred'",
+         loading = 'ring'\npicture_time = 'pointed'\npreviews = 'blurred'\nbeside = ['share']",
     );
     assert_eq!(warnings, [""; 0]);
     let chat = theme.chat;
@@ -48,6 +48,7 @@ fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
     assert_eq!(chat.picture_time, PictureTime::Pointed);
     assert_eq!(chat.bot_buttons, BotButtons::Wide);
     assert_eq!(chat.corner_buttons, CornerButtons::Icons);
+    assert_eq!(chat.beside, Beside { share: true });
     assert_eq!(chat.selection, Selection::Bubbles);
     assert_eq!(chat.selection_bar, SelectionBar::Filled);
     assert_eq!((chat.amounts, chat.files), (Amounts::Long, Files::Circle));
@@ -56,6 +57,15 @@ fn a_theme_says_how_links_quotes_and_spoilers_are_drawn() {
         (chat.quotes, chat.spoilers),
         (Quotes::Colored, Spoilers::Dust)
     );
+}
+
+#[test]
+fn buttons_beside_a_message_that_are_unknown_are_told() {
+    for wrong in ["'share'", "['share', 'like']", "[1]"] {
+        let (theme, warnings) = read(&format!("[chat]\nbeside = {wrong}"));
+        assert_eq!(theme.chat.beside, Beside::default(), "{wrong}");
+        assert_eq!(warnings.len(), 1, "{wrong}");
+    }
 }
 
 #[test]

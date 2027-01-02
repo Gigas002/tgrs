@@ -66,6 +66,8 @@ pub struct Chat {
     pub bot_buttons: BotButtons,
     /// The buttons over the corner of the messages.
     pub corner_buttons: CornerButtons,
+    /// The buttons beside a message.
+    pub beside: Beside,
     /// How selected messages are told from the others.
     pub selection: Selection,
     /// What the buttons for them look like.
@@ -127,6 +129,27 @@ const CORNER_BUTTONS: [(&str, CornerButtons); 2] = [
     ("signs", CornerButtons::Signs),
     ("icons", CornerButtons::Icons),
 ];
+
+/// The buttons beside a message, for what its menu does, too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Beside {
+    /// To forward a post of a channel.
+    pub share: bool,
+}
+
+impl Beside {
+    /// Those of `names`; `None` if something else is in them.
+    fn new(names: &[String]) -> Option<Self> {
+        let mut beside = Self::default();
+        for name in names {
+            match name.as_str() {
+                "share" => beside.share = true,
+                _ => return None,
+            }
+        }
+        Some(beside)
+    }
+}
 
 /// What has no bubble.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -452,6 +475,7 @@ impl Default for Chat {
             bare: Bare::default(),
             bot_buttons: BotButtons::default(),
             corner_buttons: CornerButtons::default(),
+            beside: Beside::default(),
             selection: Selection::default(),
             selection_bar: SelectionBar::default(),
         }
@@ -559,6 +583,14 @@ impl Chat {
                 "corner_buttons" => {
                     let buttons = reader.choice(&entry, value, &CORNER_BUTTONS);
                     self.corner_buttons = buttons.unwrap_or(self.corner_buttons);
+                }
+                "beside" => {
+                    if let Some(names) = reader.texts(&entry, value) {
+                        match Beside::new(&names) {
+                            Some(beside) => self.beside = beside,
+                            None => reader.skip(&entry, "must be a list of: share"),
+                        }
+                    }
                 }
                 "selection" => {
                     let selection = reader.choice(&entry, value, &SELECTIONS);

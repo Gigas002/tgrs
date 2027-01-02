@@ -46,6 +46,7 @@ use tgrs_rune_ui::{
     },
     icons::icon,
     molecules::{
+        beside::share_button,
         bubble::{Behind, Bubble, Tail, bubble, quote},
         corner_button::{self, CornerButton, corner_button},
         selection::{check, selection_button, selection_cancel},
@@ -398,7 +399,14 @@ impl TelegramApp {
         } else {
             bubble
         };
-        line.child(bubble).children(check)
+        let share = m.shares.then(|| {
+            let forward = Action::Message(MessageOp::Forward, message_id);
+            let path = Icon::ForwardFilled.path();
+            share_button(path, t!("menu-forward"), under, |button| {
+                button.on_press(run(forward))
+            })
+        });
+        line.child(bubble).children(share).children(check)
     }
 
     /// Selects, or replies to, the messages the mouse is pressed on and dragged over, beside
