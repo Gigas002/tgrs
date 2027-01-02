@@ -1,6 +1,6 @@
 //! Files, songs and voice messages as circles with their names (`[chat] files = "circle"`).
 
-use gpui::{AnyElement, Context, Div, Pixels, Stateful, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, Pixels, Stateful, Window, div, img, prelude::*, px};
 use tgrs_app::session::view_model::message::{
     MessageVm,
     file::{Beside, FileRow, bars, rows},
@@ -103,7 +103,7 @@ impl TelegramApp {
         let row = file::file(File {
             icon: shown.icon.path(),
             badge: shown.badge.map(Icon::path),
-            picture: self.small_picture(media),
+            picture: self.small_picture(media).map(img),
             loaded: media.loading,
             name,
             note: shown.note.clone().into(),

@@ -235,12 +235,6 @@ fn without_bubble(
         corners: [corner; 4],
         time: None,
     };
-    // A color over a sticker would be over the holes in it, too
-    let in_selected = theme.in_selected && round;
-    let theme = Theme {
-        in_selected,
-        ..theme
-    };
     (shown(s, tile, theme), size)
 }
 
@@ -300,6 +294,7 @@ fn shown<F: Fits>(s: &mut AppState, tile: Shown<'_, F>, theme: Theme) -> Any {
         behind: small,
         fits: tile.fits,
         corners: tile.corners,
+        is_sticker: media.is_sticker,
         button: button_of(media),
         length: media.length.clone().filter(|_| !round),
         time: tile.time,

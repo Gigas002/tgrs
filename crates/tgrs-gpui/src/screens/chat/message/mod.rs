@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, Context, Div, ElementId, Focusable, Img, MouseButton, MouseDownEvent,
+    AnyElement, Context, Div, ElementId, Focusable, ImageSource, MouseButton, MouseDownEvent,
     MouseMoveEvent, ObjectFit, Pixels, Rgba, Stateful, Window, div, img, prelude::*, px,
 };
 use tgrs_app::{
@@ -384,17 +384,22 @@ impl TelegramApp {
     }
 
     /// What `media` is seen as in a box of this `size`: all of it, or it `covers` the box.
-    fn media_picture(&mut self, media: &MediaVm, size: (f32, f32), covers: bool) -> Option<Img> {
+    fn media_picture(
+        &mut self,
+        media: &MediaVm,
+        size: (f32, f32),
+        covers: bool,
+    ) -> Option<ImageSource> {
         let still = self.small_picture(media);
         let moving = media.moving.as_deref();
         self.moving(still, moving, media.pixels, size, covers, Spot::Chat)
     }
 
     /// The small picture that is there before `media` is.
-    fn small_picture(&mut self, media: &MediaVm) -> Option<Img> {
+    fn small_picture(&mut self, media: &MediaVm) -> Option<ImageSource> {
         match (&media.image, &media.minithumbnail) {
-            (Some(path), _) => Some(img(path.clone())),
-            (None, Some(base64)) => self.minithumbnail(base64).map(img),
+            (Some(path), _) => Some(path.clone().into()),
+            (None, Some(base64)) => self.minithumbnail(base64).map(Into::into),
             (None, None) => None,
         }
     }
@@ -414,7 +419,7 @@ impl TelegramApp {
             let size = (at.width, at.height);
             let tile = match self.media_picture(&tile.media, size, true) {
                 Some(picture) => {
-                    let picture = cover(picture, wide, high, CORNER);
+                    let picture = cover(img(picture), wide, high, CORNER);
                     let button = pictures::stop_button(&tile.media);
                     picture
                         .children(selected_over([CORNER; 4]))
@@ -456,7 +461,7 @@ impl TelegramApp {
             } else {
                 Size::radius()
             };
-            let picture = picture
+            let picture = img(picture)
                 .w(px(width))
                 .h(px(height))
                 .object_fit(ObjectFit::Contain)

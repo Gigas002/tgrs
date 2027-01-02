@@ -595,7 +595,8 @@ between the looks is an entry of `theme.toml`, in the three GUIs.
 - [x] 35.4 The time on a picture, a sticker or a large emoji is seen under the pointer only.
 - [ ] 35.5 The chat list shows up to three pictures of an album.
 - [ ] 35.6 `[motion]` in GPUI and Xilem; marks, bars, notices and corner buttons fade in and out.
-- [ ] 35.7 Selected stickers and large emoji are colored.
+- [x] 35.7 Selected stickers are colored, and large emoji in Xilem: Rune and GPUI have no way to color
+  the letters of a font that has its own colors.
 - [ ] 35.8 A dot on voice messages that nobody listened to.
 - [x] 35.9 "Forward" and "Delete" in the menu of an album concern all of it.
 - [ ] 35.10 Dots over spoilers stand still in GPUI and Xilem when the system asks for less motion.

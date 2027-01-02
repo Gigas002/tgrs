@@ -36,6 +36,8 @@ pub struct Photo {
     pub pixels: (i32, i32),
     /// How round its corners are, from the top left on.
     pub corners: [Pixels; 4],
+    /// Parts of it can be transparent: in a selected message it has the color itself.
+    pub is_sticker: bool,
     /// The button on it, if it has one.
     pub button: Option<Button>,
     /// How long that is.
@@ -107,8 +109,9 @@ pub fn photo(photo: Photo) -> Div {
     let margin = Size::picture_time_margin();
     let button = photo.button.map(|button| button.on(photo.size));
     let length = photo.length.map(length_on_picture);
+    let over = (!photo.is_sticker).then(|| selected_over(photo.corners));
     shown
-        .children(selected_over(photo.corners))
+        .children(over.flatten())
         .children(button)
         .children(length.map(|length| length.absolute().left(margin).top(margin)))
         .children(

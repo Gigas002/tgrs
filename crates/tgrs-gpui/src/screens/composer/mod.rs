@@ -323,10 +323,11 @@ impl TelegramApp {
         const WIDEST: f32 = 2.0;
 
         let index = result.index;
-        let still = result.image.clone().map(img);
+        let still = result.image.clone().map(Into::into);
         let moving = result.moving.as_deref();
         let large = (INLINE_TILE * WIDEST, INLINE_TILE * WIDEST);
         let picture = self.moving(still, moving, (0, 0), large, false, Spot::Panel);
+        let picture = picture.map(img);
         let tile = div()
             .id(("inline-tile", index))
             .size(px(INLINE_TILE))
@@ -490,10 +491,11 @@ impl TelegramApp {
         /// How large it is, in its tile.
         const SIZE: f32 = 60.0;
 
-        let still = sticker.image.clone().map(img);
+        let still = sticker.image.clone().map(Into::into);
         let own = (sticker.sticker.width, sticker.sticker.height);
         let moving = sticker.moving.as_deref();
         let picture = self.moving(still, moving, own, (SIZE, SIZE), false, Spot::Panel);
+        let picture = picture.map(img);
         let tile = div()
             .id(("sticker", at))
             .size(px(STICKER))

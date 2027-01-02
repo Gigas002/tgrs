@@ -25,7 +25,7 @@ use tgrs_rune_ui::{
         floating::{Floating, floating, large_emoji},
         photo::{Button, Photo, photo},
     },
-    tokens::{NightPalette as P, Size},
+    tokens::Size,
 };
 
 use super::super::marks;
@@ -179,9 +179,7 @@ impl TelegramApp {
             corners: [corner; 4],
             time: None,
         };
-        // A color over a sticker would be over the holes in it, too
-        let colored = round && P::is_selected();
-        (P::in_message(colored, || self.shown(shown)), size.1)
+        (self.shown(shown), size.1)
     }
 
     /// Where the pictures of an album are in a bubble that gets as wide as `bubble`.
@@ -235,6 +233,7 @@ impl TelegramApp {
             behind: behind.as_ref().map(Image::pixels),
             size: tile.place.size,
             corners: tile.corners,
+            is_sticker: media.is_sticker,
             button: button_of(media),
             length: media.length.as_deref().filter(|_| !round),
             time: tile.time,

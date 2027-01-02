@@ -16,3 +16,4 @@ pub mod spinner;
 pub mod switch;
 pub mod tag;
 pub mod text_box;
+pub mod tint;

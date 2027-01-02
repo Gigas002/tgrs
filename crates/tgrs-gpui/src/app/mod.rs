@@ -17,7 +17,7 @@ use std::{
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Image, ImageFormat,
-    Img, KeyBinding, ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful,
+    ImageSource, KeyBinding, ListAlignment, ListState, ObjectFit, RenderImage, Role, Stateful,
     UniformListScrollHandle, Window, div, img, prelude::*, px,
 };
 use gpui_component::ActiveTheme;
@@ -49,6 +49,7 @@ use tgrs_gpui_ui::{
         qr_code::{Plate, disc, qr_code},
         spinner::{spinner_around, waiting},
         text_box::{Look, composer_state, text_box},
+        tint::Tints,
     },
     molecules::{dialog, menu},
     tokens::{NightPalette, Size, text_font, text_line},
@@ -230,6 +231,8 @@ pub struct TelegramApp {
     logo: Option<Arc<RenderImage>>,
     /// The stickers and GIFs that move.
     moving: Stage<Moving>,
+    /// The stickers in selected messages.
+    pub(crate) tints: Tints,
     /// How many pixels of the display one of the window is.
     scale: f32,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
@@ -405,6 +408,7 @@ impl TelegramApp {
             qr: None,
             logo,
             moving,
+            tints: Tints::default(),
             scale: window.scale_factor(),
             sidebar_scroll: UniformListScrollHandle::new(),
             picker_scroll: UniformListScrollHandle::new(),
@@ -589,18 +593,18 @@ impl TelegramApp {
     /// is neither.
     pub(crate) fn moving(
         &self,
-        still: Option<Img>,
+        still: Option<ImageSource>,
         moving: Option<&Path>,
         pixels: (i32, i32),
         size: (f32, f32),
         covers: bool,
         spot: Spot,
-    ) -> Option<Img> {
+    ) -> Option<ImageSource> {
         let frame = moving.and_then(|path| {
             let size = frame_size(pixels, size, covers, self.scale);
             self.moving.play(path, size, spot).screen().frame()
         });
-        frame.map(img).or(still)
+        frame.map(Into::into).or(still)
     }
 
     /// Stops what moved and isn't seen any more, and lets the rest stand still where nobody

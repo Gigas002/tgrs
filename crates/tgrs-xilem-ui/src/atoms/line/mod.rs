@@ -19,6 +19,7 @@ use xilem::{
     },
 };
 
+use super::picture::colored;
 use crate::tokens::Face;
 
 #[cfg(test)]
@@ -69,6 +70,8 @@ pub struct LineWidget {
     parts: Vec<Part>,
     face: Face,
     leaves_out: Cut,
+    /// The color over it, where it is.
+    over: Color,
     whole: Option<Layout<BrushIndex>>,
     /// What is seen of it where not all of it is, and how wide that may be.
     cut: Option<(f32, Layout<BrushIndex>)>,
@@ -80,6 +83,7 @@ impl LineWidget {
             parts,
             face,
             leaves_out: Cut::End,
+            over: Color::TRANSPARENT,
             whole: None,
             cut: None,
         }
@@ -243,14 +247,19 @@ impl Widget for LineWidget {
 
     fn paint(
         &mut self,
-        _ctx: &mut PaintCtx<'_>,
+        ctx: &mut PaintCtx<'_>,
         _props: &PropertiesRef<'_>,
         painter: &mut Painter<'_>,
     ) {
         let cut = self.cut.as_ref().map(|(_, cut)| cut);
         if let Some(seen) = cut.or(self.whole.as_ref()) {
             let brushes: Vec<_> = self.parts.iter().map(|part| part.color.into()).collect();
-            render_text(painter, Affine::IDENTITY, seen, &brushes, true);
+            // A letter can be larger than its line
+            let size = ctx.content_box().size();
+            let place = size.to_rect().inflate(size.width, size.height);
+            colored(painter, place, self.over, |painter| {
+                render_text(painter, Affine::IDENTITY, seen, &brushes, true);
+            });
         }
     }
 
@@ -281,6 +290,8 @@ struct LineView<State> {
     parts: Vec<Part>,
     face: Face,
     leaves_out: Cut,
+    /// The color over it, where it is.
+    over: Color,
     phantom: PhantomData<fn() -> State>,
 }
 
@@ -293,6 +304,7 @@ pub fn line_of<State: 'static>(
         parts,
         face,
         leaves_out: Cut::End,
+        over: Color::TRANSPARENT,
         phantom: PhantomData,
     }
 }
@@ -317,20 +329,24 @@ pub fn line_with_end<State: 'static>(
         parts: vec![Part::new(words, color)],
         face,
         leaves_out: Cut::Middle,
+        over: Color::TRANSPARENT,
         phantom: PhantomData,
     }
 }
 
-/// An `emoji` as a letter, never cut: one is wider than the picture that is seen of it.
+/// An `emoji` as a letter, never cut: one is wider than the picture that is seen of it. The color
+/// `over` it is only where it is.
 pub fn emoji_letter<State: 'static>(
     emoji: &str,
     face: Face,
     color: Color,
+    over: Color,
 ) -> impl WidgetView<State> + use<State> {
     LineView {
         parts: vec![Part::new(emoji, color)],
         face,
         leaves_out: Cut::Nothing,
+        over,
         phantom: PhantomData,
     }
 }
@@ -344,6 +360,7 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for LineView<
     fn build(&self, ctx: &mut ViewCtx, _: &mut State) -> (Self::Element, Self::ViewState) {
         let mut widget = LineWidget::new(self.parts.clone(), self.face);
         widget.leaves_out = self.leaves_out;
+        widget.over = self.over;
         (ctx.create_pod(widget), ())
     }
 
@@ -355,7 +372,8 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for LineView<
         mut element: Mut<'_, Self::Element>,
         _: &mut State,
     ) {
-        if self.parts == prev.parts && (self.face, self.leaves_out) == (prev.face, prev.leaves_out)
+        if (&self.parts, self.over) == (&prev.parts, prev.over)
+            && (self.face, self.leaves_out) == (prev.face, prev.leaves_out)
         {
             return;
         }
@@ -366,6 +384,7 @@ impl<State: 'static, Action: 'static> View<State, Action, ViewCtx> for LineView<
         element.widget.parts.clone_from(&self.parts);
         element.widget.face = self.face;
         element.widget.leaves_out = self.leaves_out;
+        element.widget.over = self.over;
         if is_other {
             element.widget.forget();
             element.ctx.request_layout();

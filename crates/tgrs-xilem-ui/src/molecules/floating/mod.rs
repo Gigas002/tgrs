@@ -169,6 +169,7 @@ pub fn large_emoji<State: 'static>(
             emoji,
             face.in_lines(side as f32),
             theme.palette.text_primary,
+            theme.over_stickers(),
         );
         let space = zstack((letter,)).alignment(UnitPoint::CENTER);
         space.dims((Length::px(side), Length::px(side)))

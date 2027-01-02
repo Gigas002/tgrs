@@ -237,7 +237,8 @@
       "outReaction": { "$type": "color", "$value": "#58abf32e", "$description": "behind a reaction to one of the user's own" },
       "picture": { "$type": "color", "$value": "#3585d44c", "$description": "over a picture in it" },
       "pictureTime": { "$type": "color", "$value": "#204f7887", "$description": "behind the time on such a picture" },
-      "service": { "$type": "color", "$value": "#2e7ab4", "$description": "behind the time of one without a bubble" }
+      "service": { "$type": "color", "$value": "#2e7ab4", "$description": "behind the time of one without a bubble" },
+      "sticker": { "$type": "color", "$value": "#3585d47f", "$description": "over a sticker in one without a bubble, where that is not transparent" }
     },
     "check": {
       "bg": { "$type": "color", "$value": "{color.message.serviceBg}", "$description": "the circle at the right of the messages while some are selected" },

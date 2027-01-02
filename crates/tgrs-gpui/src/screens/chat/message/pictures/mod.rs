@@ -196,10 +196,7 @@ impl TelegramApp {
             corners: [px(corner); 4],
             time: None,
         };
-        // A color over a sticker would be over the holes in it, too
-        let colored = round && P::is_selected();
-        let shown = P::in_message(colored, || self.shown(shown, cx));
-        (shown, px(size.1))
+        (self.shown(shown, cx), px(size.1))
     }
 
     /// Where the pictures of an album are in a bubble that gets as wide as `bubble`.
@@ -252,14 +249,20 @@ impl TelegramApp {
         let small = small.and_then(|base64| self.minithumbnail(base64));
         let behind = (!tile.place.covers).then(|| small.map(img));
         let whole = self.media_picture(media, tile.place.size, tile.place.covers);
+        let whole = if media.is_sticker && P::is_selected() {
+            whole.map(|picture| self.tints.of(picture, P::selected_sticker()))
+        } else {
+            whole
+        };
         let round = media.kind == MediaKind::VideoNote;
         let length = media.length.clone().filter(|_| !round);
         let shown = photo(Photo {
-            picture: whole,
+            picture: whole.map(img),
             behind,
             size: [px(width), px(height)],
             pixels: media.pixels,
             corners: tile.corners,
+            is_sticker: media.is_sticker,
             button: button_of(media),
             length: length.map(Into::into),
             time: tile.time,

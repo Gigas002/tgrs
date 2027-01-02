@@ -31,6 +31,8 @@ pub struct Photo<'a> {
     pub size: (f32, f32),
     /// How round its corners are, from the top left on.
     pub corners: [f32; 4],
+    /// Parts of it can be transparent: the color of a selected message is only over the others.
+    pub is_sticker: bool,
     /// The button on it, if it has one.
     pub button: Option<Button>,
     /// How long that is.
@@ -85,7 +87,15 @@ pub fn photo(photo: Photo<'_>) -> El {
             place.child(layers.clip_corners(photo.corners))
         }
     };
-    let place = place.children(selected_over(width, height, photo.corners));
+    let over = match photo.pixels.filter(|_| photo.is_sticker) {
+        Some(pixels) => P::is_selected().then(|| {
+            let same = cover(pixels, width, height, 0.0).corners(photo.corners);
+            let colored = same.pixels_tint(P::selected_sticker());
+            colored.absolute(0.0, 0.0).key("selected-sticker")
+        }),
+        None => selected_over(width, height, photo.corners),
+    };
+    let place = place.children(over);
     let margin = Some(Size::picture_time_margin());
     let button = photo.button.map(|button| button.on(photo.size));
     let length = photo.length.map(|length| {

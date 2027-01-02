@@ -162,6 +162,7 @@
 # "selected.picture" = "#3585d44c"          # over a picture in it
 # "selected.pictureTime" = "#204f7887"      # behind the time on such a picture
 # "selected.service" = "#2e7ab4"            # behind the time of one without a bubble
+# "selected.sticker" = "#3585d47f"          # over a sticker in one without a bubble, where that is not transparent
 # "check.bg" = "#213040d5"                  # the circle at the right of the messages while some are selected; message.serviceBg unless set
 # "check.on" = "#5288c1"                    # it beside a selected one; accent.primary unless set
 # "check.line" = "#17212b"                  # the line around it; surface.window unless set

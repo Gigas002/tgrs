@@ -24,7 +24,7 @@ use crate::{
     atoms::{
         message_time::length_on_picture,
         moving::{Follows, Shown},
-        picture::{Fit, placed},
+        picture::{Fit, colored, placed},
         spinner::loaded,
     },
     icons::svg_icon,
@@ -74,6 +74,8 @@ pub struct Photo<State: 'static, F> {
     pub fits: F,
     /// How round its corners are, from the top left on.
     pub corners: [f64; 4],
+    /// Parts of it can be transparent: the color of a selected message is only over the others.
+    pub is_sticker: bool,
     /// The button on it, if it has one.
     pub button: Option<Button>,
     /// How long that is.
@@ -123,7 +125,12 @@ pub fn photo<State: 'static, F: Fits>(
         fits: photo.fits,
         corners: photo.corners,
         empty: palette.surface_elevated,
-        over: theme.over_pictures(),
+        over: if photo.is_sticker {
+            theme.over_stickers()
+        } else {
+            theme.over_pictures()
+        },
+        is_sticker: photo.is_sticker,
         phantom: PhantomData,
     };
     zstack((
@@ -151,6 +158,8 @@ pub struct PhotoWidget<F> {
     empty: Color,
     /// The color over it.
     over: Color,
+    /// That is only where the picture is.
+    is_sticker: bool,
 }
 
 fn draw(painter: &mut Painter<'_>, picture: &ImageBrush, place: Size, fit: Fit, corners: [f64; 4]) {
@@ -233,6 +242,11 @@ impl<F: Fits> Widget for PhotoWidget<F> {
         painter: &mut Painter<'_>,
     ) {
         let place = ctx.content_box().size();
+        if self.is_sticker {
+            return colored(painter, place.to_rect(), self.over, |painter| {
+                self.draw(place, painter);
+            });
+        }
         self.draw(place, painter);
         if self.over != Color::TRANSPARENT {
             let whole = place.to_rounded_rect(radii(self.corners));
@@ -264,6 +278,7 @@ struct Picture<State, F> {
     corners: [f64; 4],
     empty: Color,
     over: Color,
+    is_sticker: bool,
     phantom: PhantomData<fn() -> State>,
 }
 
@@ -276,6 +291,7 @@ impl<State: 'static, F: Fits> Picture<State, F> {
             corners: self.corners,
             empty: self.empty,
             over: self.over,
+            is_sticker: self.is_sticker,
         }
     }
 }
@@ -306,6 +322,7 @@ impl<State: 'static, F: Fits> View<State, (), ViewCtx> for Picture<State, F> {
             element.ctx.request_layout();
         } else if (&self.picture, &self.behind) == (&prev.picture, &prev.behind)
             && (self.corners, self.empty, self.over) == (prev.corners, prev.empty, prev.over)
+            && self.is_sticker == prev.is_sticker
         {
             return;
         }

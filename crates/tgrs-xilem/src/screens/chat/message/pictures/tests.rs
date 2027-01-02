@@ -229,6 +229,39 @@ fn a_few_emoji_are_large() {
     assert_eq!(own, Some(place));
 }
 
+/// A white half, and one that isn't there.
+#[cfg(feature = "media-preview")]
+const HALF: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR42mP4////fwYGBgYAGe8D/ev96TUAAAAA\
+                    SUVORK5CYII=";
+
+#[cfg(feature = "media-preview")]
+#[test]
+fn a_selected_sticker_is_colored_where_there_is_something_of_it() {
+    let sticker = Media {
+        kind: MediaKind::Sticker,
+        width: 1000,
+        height: 500,
+        minithumbnail: Some(HALF.to_owned()),
+        ..Media::default()
+    };
+    let sender = TdMessageSender::User(ALICE);
+    let sticker = MessageEntry::with_media(90, sender, sticker, 1_797_314_300);
+    let mut window = Window::showing(EDGES, sticker);
+    let place = window.as_wide_as(224.0).unwrap();
+    // Away from the middle, where one goes over into the other
+    let (x0, x1, y) = (place.x0, place.x1, place.center().y);
+    let halves = [(x0 + 4.0, x0 + 40.0), (x1 - 40.0, x1 - 4.0)];
+    let halves = halves.map(|(x0, x1)| Rect::new(x0, y, x1, y));
+    let [white, nothing] = halves.map(|half| window.row(half));
+    window.act(Action::ToggleSelect(90));
+    let [colored, still_nothing] = halves.map(|half| window.row(half));
+    assert!(white.iter().all(|&green| green > 250), "{white:?}");
+    // Half of #3585d4 over it
+    let half = |green: &u8| green.abs_diff(u8::midpoint(255, 0x85)) < 4;
+    assert!(colored.iter().all(half), "{colored:?}");
+    assert_eq!(still_nothing, nothing);
+}
+
 /// The numbers are those of `UnwrappedMedia::drawSurrounding`.
 #[test]
 fn a_reply_is_beside_what_has_no_bubble() {

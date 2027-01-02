@@ -11,12 +11,12 @@ use xilem::{
             AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NoAction, PaintCtx, PropertiesRef,
             RegisterCtx, UpdateCtx, Widget,
         },
-        imaging::Painter,
+        imaging::{Composite, GroupRef, Painter},
         kurbo::{Affine, Axis, Rect, RoundedRectRadii, Size, Vec2},
         layout::{Dim, LenReq, Length},
         properties::Dimensions,
     },
-    peniko::Extend,
+    peniko::{BlendMode, Compose, Extend, Mix},
     style::Style,
     view::{ObjectFit, image, svg},
 };
@@ -110,6 +110,24 @@ pub(crate) fn placed_in(
         _ => local_tx.then_translate(origin_shift),
     };
     Some((seen, tx))
+}
+
+/// What `draw` draws in this `place`, with `color` over it where it isn't transparent.
+pub(crate) fn colored(
+    painter: &mut Painter<'_>,
+    place: Rect,
+    color: Color,
+    draw: impl FnOnce(&mut Painter<'_>),
+) {
+    if color == Color::TRANSPARENT {
+        return draw(painter);
+    }
+    let over = BlendMode::new(Mix::Normal, Compose::SrcAtop);
+    painter.push_group(GroupRef::new());
+    draw(painter);
+    let over = Composite::new(over, 1.0);
+    painter.fill(place, color).composite(over).draw();
+    painter.pop_group();
 }
 
 /// The picture of a [`logo`].

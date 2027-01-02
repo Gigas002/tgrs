@@ -408,6 +408,8 @@ palette! {
     dialog_danger_hover = "dialog.dangerHover",
     /// Around what can be checked in a box.
     dialog_check = "dialog.check",
+    /// Over a sticker in one without a bubble, where that is not transparent.
+    selected_sticker = "selected.sticker",
 }
 
 impl NightPalette {

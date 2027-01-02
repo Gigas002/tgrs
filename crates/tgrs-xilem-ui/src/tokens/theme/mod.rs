@@ -67,6 +67,15 @@ impl Theme {
         }
     }
 
+    /// The same over the stickers and the large emoji without a bubble, where these are.
+    pub fn over_stickers(&self) -> Color {
+        if self.in_selected {
+            self.palette.selected_sticker
+        } else {
+            Color::TRANSPARENT
+        }
+    }
+
     /// Text of the theme that is `size` high, in lines as high as those of the other GUIs.
     pub fn text(&self, size: f32) -> Face {
         Face::new(None, size, false).in_lines(size * 1.25)

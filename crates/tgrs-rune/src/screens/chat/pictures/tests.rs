@@ -242,6 +242,22 @@ fn a_few_emoji_are_large() {
     assert_eq!((width, height), (118.0, 38.0 + 4.0 + 22.0));
 }
 
+#[test]
+fn a_selected_sticker_is_colored_and_not_its_place() {
+    let colored = |kind| {
+        let mut app = DemoApp::showing(EDGES, vec![picture(90, kind, ALICE, "")]);
+        app.has_pictures();
+        app.settle();
+        assert_eq!(keys(&app, "selected-sticker"), 0);
+        let [x, y, ..] = app.rect_of("picture-90");
+        app.right_click_at((x + 20.0, y + 20.0));
+        app.click("Select");
+        keys(&app, "selected-sticker")
+    };
+    assert_eq!(colored(MediaKind::Sticker), 1);
+    assert_eq!(colored(MediaKind::VideoNote), 0);
+}
+
 /// The numbers are those of `UnwrappedMedia::drawSurrounding`.
 #[test]
 fn a_reply_is_beside_what_has_no_bubble() {
