@@ -1224,3 +1224,52 @@ default builds free of audio dependencies, and lets themes ship drop-in icon/sou
 animated overlays (e.g. spinning busts or tiled scanlines) purely from `theme.toml`.
 **Alternatives**: toolkit-specific GIF playback (inconsistent across GPUI/Xilem), raster icon
 packs (diverges from monochrome tinted SVG pipeline), or spawning OS CLI audio players.
+
+## 2027-01-02 What was left of the look of Telegram Desktop
+
+**Decision**: what differs between the two looks stays an entry of `theme.toml`, and when something
+comes and goes is told by the session, not by a toolkit.
+
+**Menus and questions**:
+- `[menus]` lists the entries of each menu in their order; one that isn't listed isn't shown. So
+  the order is the theme's, and what an entry does is the session's. The reactions in the strip
+  are seven that don't change: Telegram's list of the top ones isn't read yet.
+- `confirm = "box"` is a question of the session. While it is open, `Enter`, `Space` and `Esc`
+  are its keys in all GUIs, whatever had the focus.
+- "Forward" and "Delete" in the menu of an album ask for all of its messages.
+
+**Files and pictures**:
+- Which files are on the disk is known by the store, not asked of the disk for each frame.
+- A press on the ring of something that is loaded stops that.
+- A blurred preview is a JPEG of 160 pixels at its longer side, made once. One that is
+  see-through stays as it came, for a blur has a dark edge there.
+- The messages of an album at the end of a chat are asked for once per album and only when it is
+  in view: the chat list knows one of them.
+- A voice message that was heard has no dot any more, and in channels there is none after a week,
+  as in Telegram Desktop. Telegram isn't told that it was heard.
+- Selected stickers are colored; large emoji only in Xilem, for Rune and GPUI can't color the
+  letters of a font with colors of its own.
+
+**What moves**:
+- `[motion] chat`: Rune moves things by itself. GPUI and Xilem move nothing, so `Sliding` in
+  `tgrs-app` tells both where everything is at a time, and one test covers it.
+- The time of a frame in Xilem comes from a widget (`frames`), for only widgets hear of frames.
+- Less motion: Rune and GPUI ask the desktop themselves, Xilem through the portal
+  (`tgrs-linux`, `ashpd` with `settings`). On Windows nothing asks yet.
+- Pages of signing in that have fields leave at once: a field that slides out would still have
+  the focus.
+
+**The buttons at the corners of a message** (`[chat] beside`):
+- `session::pointed` holds which message the pointer is over and since when, with the times of
+  Telegram Desktop: 300 ms until the button to react comes, 300 ms until both go, 50 ms after
+  the pointer has left the reactions. All three GUIs only tell it what the pointer is over.
+- They are over other messages. Rune has `raise` for that; GPUI gets the atom `above`, which is
+  `deferred` but ends where the list does; in Xilem they are in a layer over the whole list
+  (`over`), for an older row is painted over a newer one there. A bubble tells that layer where
+  it is in the window.
+- Xilem looked every 120 ms whether it was time for something. After a move of the pointer it
+  now asks to be told at the time itself.
+
+**Cost**: playing stickers and GIFs that are in view takes, in milliseconds of one core per
+second (release without LTO, no window that is seen): Rune 48 to 220, GPUI 110 to 302, Xilem 166 to
+326, and 0 to 4 when nothing moves.
