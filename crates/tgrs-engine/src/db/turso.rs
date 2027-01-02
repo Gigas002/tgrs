@@ -12,7 +12,7 @@ use super::codec::{
     StoredChat, StoredMessage, StoredTopic, StoredUser, chat_aad, chat_list_orders, message_aad,
     open_record_json, rotate_record_json, seal_record_json, send_queue_aad, topic_aad, user_aad,
 };
-use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION};
+use super::schema::{CLEAR_MESSAGES, DDL_STATEMENTS, SCHEMA_VERSION, UPSERT_MESSAGE};
 use super::{
     CachedFileRecord, DbError, HistoryGap, MAX_CHANNEL_CHAT_ID, QueuedSend, SendQueueState,
 };
@@ -589,7 +589,7 @@ impl TursoStorage {
             return Ok(());
         }
         let key = self.key();
-        let tid = i64::from(topic_id.unwrap_or(0));
+        let topic_id = topic_id.map(i64::from);
         let _tx = self.tx_lock.lock().await;
         self.conn
             .execute("BEGIN", ())
@@ -598,10 +598,7 @@ impl TursoStorage {
         let res: Result<(), DbError> = async {
             let mut stmt = self
                 .conn
-                .prepare_cached(
-                    "INSERT OR REPLACE INTO messages (chat_id, topic_id, message_id, timestamp, record_json)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
-                )
+                .prepare_cached(UPSERT_MESSAGE)
                 .await
                 .map_err(|e| DbError::Backend(e.to_string()))?;
             for msg in messages {
@@ -610,7 +607,7 @@ impl TursoStorage {
                 let stored = seal_record_json(&key, &message_aad(chat_id, msg.id()), &json)?;
                 stmt.execute(params![
                     chat_id,
-                    tid,
+                    topic_id,
                     msg.id(),
                     i64::from(msg.timestamp()),
                     stored

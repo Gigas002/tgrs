@@ -258,6 +258,24 @@ async fn run_shared_storage_suite(db: EngineDb) {
             .collect::<Vec<_>>(),
         vec![10, 30]
     );
+    // Regression: an edited message of a topic was in none from then on
+    let in_topic = |topic| {
+        let db = &db;
+        async move { db.load_messages(200, Some(topic), 0, 10).await.unwrap() }
+    };
+    db.upsert_messages(200, Some(5), &msgs[..2]).await.unwrap();
+    let edited = MessageEntry::plain(20, TdMessageSender::User(42), "second, edited", 1010);
+    db.upsert_messages(200, None, &[edited.clone(), msgs[2].clone()])
+        .await
+        .unwrap();
+    assert_eq!(in_topic(5).await, [msgs[0].clone(), edited.clone()]);
+    db.upsert_messages(200, Some(6), std::slice::from_ref(&edited))
+        .await
+        .unwrap();
+    assert_eq!(in_topic(5).await, msgs[..1]);
+    assert_eq!(in_topic(6).await, [edited]);
+    db.delete_chat(200).await.unwrap();
+
     db.delete_chat(101).await.unwrap();
     assert!(db.load_chats().await.unwrap().is_empty());
     assert!(db.load_messages(101, None, 0, 10).await.unwrap().is_empty());
