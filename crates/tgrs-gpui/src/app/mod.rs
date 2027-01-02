@@ -32,7 +32,7 @@ use tgrs_app::{
         auth::caret_after,
         shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
-        view_model::{decode_base64, layout::ToastAt},
+        view_model::{chat::sliding::Sliding, decode_base64, layout::ToastAt},
     },
     settings::SharedSettings,
     theme::{
@@ -250,6 +250,8 @@ pub struct TelegramApp {
     window_title: String,
     /// The floating notice, and where it is.
     notice: Presence<(ToastAt, Status)>,
+    /// What is only there at times in the open chat.
+    pub(crate) sliding: Sliding,
     /// The pages of signing in that turn.
     pub(crate) turning: Option<Turning>,
 }
@@ -426,6 +428,7 @@ impl TelegramApp {
             minithumbnails: HashMap::new(),
             window_title: String::new(),
             notice: Presence::default(),
+            sliding: Sliding::default(),
             turning: None,
         }
     }

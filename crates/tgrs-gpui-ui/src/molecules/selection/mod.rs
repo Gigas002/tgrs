@@ -1,15 +1,19 @@
 //! What there is while messages are selected: a mark beside each, and the buttons for them.
 
-use gpui::{Div, ElementId, Pixels, SharedString, Stateful, div, prelude::*};
+use gpui::{Div, ElementId, Pixels, SharedString, Stateful, div, prelude::*, px};
 
 use crate::{
     atoms::{button::icon, label::line},
     tokens::{Face, NightPalette as P, Size},
 };
 
+/// How far beside its place a mark comes from.
+const BESIDE: Pixels = px(15.0);
+
 /// The mark at the right of a message, whose bubble ends `above` the bottom of what this is put
-/// in, which has to be `relative`: with the SVG `picked` in it if it is selected.
-pub fn check(picked: Option<&'static str>, above: Pixels) -> Div {
+/// in, which has to be `relative`: with the SVG `picked` in it if it is selected. So much `part` of
+/// it has come, from 0 to 1.
+pub fn check(picked: Option<&'static str>, above: Pixels, part: f32) -> Div {
     let (size, line) = (Size::check_size(), Size::check_line_width());
     // The line is on the edge of the circle
     let out = line / 2.0;
@@ -19,9 +23,10 @@ pub fn check(picked: Option<&'static str>, above: Pixels) -> Div {
     };
     div()
         .absolute()
-        .right(Size::check_right() - out)
+        .right(Size::check_right() - out - BESIDE * (1.0 - part))
         .bottom(Size::check_bottom() - out + above)
         .size(size + line)
+        .opacity(part)
         .rounded_full()
         .bg(behind)
         .border(line)

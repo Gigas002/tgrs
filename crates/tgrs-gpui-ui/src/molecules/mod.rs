@@ -16,5 +16,6 @@ pub mod profile;
 pub mod reaction_strip;
 pub mod row;
 pub mod selection;
+pub mod sliding;
 pub mod steps;
 pub mod strip;

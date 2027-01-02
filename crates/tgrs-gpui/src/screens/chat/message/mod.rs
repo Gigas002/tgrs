@@ -154,10 +154,13 @@ impl TelegramApp {
         };
         let [near, far] = [Size::message_margin(), Size::message_far_margin()];
         let selection = self.settings.theme.chat.selection;
-        let picked = m.check(selection);
+        let picked = self.sliding.check(m, selection);
+        let marks = self.sliding.marks();
         // The user's own messages make room for the marks
         let aside = picked.filter(|_| m.outgoing);
-        let aside = aside.map_or(px(0.0), |_| (Size::check_room() - near).max(px(0.0)));
+        let aside = aside.map_or(px(0.0), |_| {
+            (Size::check_room() - near).max(px(0.0)) * marks
+        });
         let max_width = px(width) - near - far - column;
         let chat = &self.settings.theme.chat;
         let tail = chat.bubble_tails.then_some(match chat.tail_shape {
@@ -212,7 +215,7 @@ impl TelegramApp {
         let under = px(0.0);
         let check = picked.map(|picked| {
             let icon = picked.then(|| Icon::Picked.path());
-            check(icon, Size::message_gap_below() + under)
+            check(icon, Size::message_gap_below() + under, marks)
         });
         div()
             .relative()

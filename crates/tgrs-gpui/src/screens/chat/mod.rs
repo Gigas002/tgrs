@@ -1,6 +1,8 @@
 //! The open chat: header or selection bar, pinned strip, the virtualized timeline and its
 //! message rows, drawn from the session's [`ChatVm`] and [`RowVm`]s.
 
+use std::time::Instant;
+
 use gpui::{
     AnyElement, ClickEvent, Context, Div, MouseButton, MouseUpEvent, Window, div, list, prelude::*,
     px,
@@ -11,8 +13,8 @@ use tgrs_app::{
         Action, Open,
         view_model::{
             chat::{
-                ChatVm, CornerFace, CornerVm, PinnedStripVm, RowVm, SelectionBarVm,
-                SelectionButtonVm, SelectionOp, SponsoredVm, no_chat,
+                ChatVm, CornerFace, PinnedStripVm, RowVm, SelectionBarVm, SelectionButtonVm,
+                SelectionOp, SponsoredVm, no_chat, sliding::Sliding,
             },
             layout::ToastAt,
         },
@@ -20,6 +22,7 @@ use tgrs_app::{
     theme::{
         self,
         chat::{CornerButtons, SelectionBar},
+        motion::Chat,
         panels::{Panel, Side},
     },
 };
@@ -34,6 +37,7 @@ use tgrs_gpui_ui::{
     molecules::{
         corner_button::{self, CornerButton, corner_button},
         selection::{selection_button, selection_cancel},
+        sliding::making_way,
         strip::{pinned, pinned_bar, pinned_bar_of, strip_button},
     },
     tokens::{NightPalette, Size},
@@ -46,9 +50,8 @@ use crate::app::TelegramApp;
 
 /// The buttons over the timeline's corner, as `look` says: unread reactions, unread mentions, and
 /// down/return.
-fn buttons_of(vm: &CornerVm, look: CornerButtons, cx: &Context<TelegramApp>) -> Vec<Div> {
-    let buttons = vm.buttons(look).into_iter().zip(0_u8..);
-    let shown = buttons.map(|(vm, at)| {
+fn buttons_of(vm: &Sliding, look: CornerButtons, cx: &Context<TelegramApp>) -> Vec<Div> {
+    let shown = vm.corner().into_iter().map(|(vm, place)| {
         let button = CornerButton {
             name: vm.name,
             face: match vm.face {
@@ -59,6 +62,7 @@ fn buttons_of(vm: &CornerVm, look: CornerButtons, cx: &Context<TelegramApp>) -> 
             count: vm.count,
             count_on_top: look == CornerButtons::Icons,
         };
+        let from_below = matches!(vm.action, Action::ScrollDownOrReturn(_));
         let press = cx.listener(move |this: &mut TelegramApp, click: &ClickEvent, _, cx| {
             let action = match vm.action {
                 Action::ScrollDownOrReturn(_) => {
@@ -68,12 +72,19 @@ fn buttons_of(vm: &CornerVm, look: CornerButtons, cx: &Context<TelegramApp>) -> 
             };
             this.dispatch(action, cx);
         });
-        let above = f32::from(at) * (Size::corner_button() + Size::corner_gap());
+        let size = Size::corner_button();
+        let (right, bottom) = (Size::corner_right(), Size::corner_bottom());
+        let above = (size + Size::corner_gap()) * place.below;
+        let (beside, under) = if from_below {
+            (px(0.0), (size + bottom) * place.left)
+        } else {
+            ((size + right) * place.left, px(0.0))
+        };
         let button = corner_button(button, |button| button.on_click(press));
         button
             .absolute()
-            .right(Size::corner_right())
-            .bottom(Size::corner_bottom() + above)
+            .right(right - beside)
+            .bottom(bottom + above - under)
     });
     shown.collect()
 }
@@ -81,7 +92,7 @@ fn buttons_of(vm: &CornerVm, look: CornerButtons, cx: &Context<TelegramApp>) -> 
 /// What can be done with the selected messages, in `place`.
 fn selection_bar(
     place: Div,
-    vm: SelectionBarVm,
+    vm: &SelectionBarVm,
     look: SelectionBar,
     cx: &Context<TelegramApp>,
 ) -> Div {
@@ -156,7 +167,15 @@ impl TelegramApp {
     ) -> Div {
         let scale = window.scale_factor();
         let at_bottom = self.timeline_list.is_scrolled_to_end().unwrap_or(true);
-        let Some(vm) = self.session.chat_vm(at_bottom) else {
+        let vm = self.session.chat_vm(at_bottom);
+        let corner_buttons = self.settings.theme.chat.corner_buttons;
+        let slides = self.settings.theme.motion.chat == Chat::Slide && !cx.reduce_motion();
+        self.sliding
+            .follow(vm.as_ref(), corner_buttons, Instant::now(), slides);
+        if self.sliding.is_moving() {
+            window.request_animation_frame();
+        }
+        let Some(vm) = vm else {
             return div()
                 .relative()
                 .flex_1()
@@ -180,10 +199,9 @@ impl TelegramApp {
         };
         let ChatVm {
             header: h,
-            selection,
             pinned,
-            corner,
             is_group,
+            ..
         } = vm;
         let chat_id = h.chat_id;
         let places = self.settings.theme.panels.clone();
@@ -201,11 +219,7 @@ impl TelegramApp {
                     .into_any_element(),
             );
         }
-        let header = place(Panel::Header);
-        let header = if let Some(selection) = selection {
-            let look = self.settings.theme.chat.selection_bar;
-            selection_bar(header, selection, look, cx)
-        } else {
+        let header = |place: Div| {
             let color = if h.subtitle_active {
                 NightPalette::accent_text()
             } else {
@@ -213,13 +227,26 @@ impl TelegramApp {
             };
             let gap = px(if left.is_empty() { 0.0 } else { 8.0 });
             let title = titles(h.title, h.subtitle, color);
-            header
+            place
                 .pl(Size::header_left())
                 .pr(Size::header_right())
                 .gap(Size::header_gap())
                 .children(left)
                 .child(title.gap(Size::header_line_gap()).ml(gap))
                 .children(right)
+        };
+        let top = place(Panel::Header);
+        let header = if let Some((selection, over)) = self.sliding.bar() {
+            let look = self.settings.theme.chat.selection_bar;
+            let selected = |place| selection_bar(place, selection, look, cx);
+            if over > 0.0 {
+                let high = px(places.get(Panel::Header).size);
+                making_way(top, high, over, selected, header)
+            } else {
+                selected(top)
+            }
+        } else {
+            header(top)
         };
         let pinned_bar = pinned.map(|pinned| pinned_strip(place(Panel::Pinned), pinned, cx));
 
@@ -288,8 +315,7 @@ impl TelegramApp {
         let lines = lines.into_iter().filter(|(_, bars)| !bars.is_empty());
         let lines: Vec<Div> = lines.filter_map(|(side, _)| outer_line(side)).collect();
 
-        let look = self.settings.theme.chat.corner_buttons;
-        let corner_buttons = buttons_of(&corner, look, cx);
+        let corner_buttons = buttons_of(&self.sliding, corner_buttons, cx);
         let timeline_wrap = div()
             .relative()
             .flex_1()

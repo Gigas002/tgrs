@@ -5,6 +5,8 @@ use tgrs_assets::Icon;
 use tgrs_core::model::ChatKind;
 use tgrs_i18n::t;
 
+pub mod sliding;
+
 use super::message::MessageVm;
 use crate::{
     session::{Action, Session, timeline::TimelineRow},
@@ -191,6 +193,11 @@ impl CornerVm {
 
     /// The buttons there are, from the lowest up, as the theme's `[chat] corner_buttons` says.
     pub fn buttons(&self, look: CornerButtons) -> Vec<CornerButtonVm> {
+        self.each(look).into_iter().flatten().collect()
+    }
+
+    /// The down button, the one for mentions and the one for reactions, if they are there.
+    fn each(&self, look: CornerButtons) -> [Option<CornerButtonVm>; 3] {
         let signs = look == CornerButtons::Signs;
         let returns = self.can_return && signs;
         let face = |sign, icon| match look {
@@ -219,10 +226,12 @@ impl CornerVm {
             count: self.reactions,
             action: Action::JumpNextUnreadReaction,
         };
-        let shown = self.shown().into_iter().zip([down, mention, reaction]);
-        shown
-            .filter_map(|(is, button)| is.then_some(button))
-            .collect()
+        let [is_down, is_mention, is_reaction] = self.shown();
+        [
+            is_down.then_some(down),
+            is_mention.then_some(mention),
+            is_reaction.then_some(reaction),
+        ]
     }
 }
 

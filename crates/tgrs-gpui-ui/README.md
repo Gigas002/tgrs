@@ -13,4 +13,4 @@ popovers, tabs and scrollbars.
     `picture/`, `qr_code/`, `reaction/`, `selectable_text/`, `spinner/`, `switch/`, `tag/`, `text_box/`
   - `molecules/`: `bot_buttons/`, `bubble/`, `cells/`, `corner_button/`, `cover/`, `dialog/`,
     `file/`, `floating/`, `menu/`, `option_row/`, `pages/`, `photo/`, `profile/`, `reaction_strip/`,
-    `row/`, `selection/`, `steps/`, `strip/`
+    `row/`, `selection/`, `sliding/`, `steps/`, `strip/`
