@@ -302,7 +302,7 @@ impl TelegramApp {
                 theme::decorations::Layer::Behind,
                 scale,
             ))
-            .children(self.render_status_toast(ToastAt::Messages, viewport_width))
+            .children(self.render_status_toast(ToastAt::Messages))
             .child(timeline)
             .children(self.render_decorations(
                 theme::decorations::Target::Chat,

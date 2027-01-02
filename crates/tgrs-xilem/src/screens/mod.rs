@@ -24,8 +24,7 @@ use tgrs_xilem_ui::{
         divider::{h_divider, v_divider},
         line::line,
         message_time::Marks,
-        notice::notice,
-        pressable::{Fill, pressable},
+        notice::{Notice, notice},
         splitter::{SplitterEvent, splitter},
         status_banner::status_banner,
     },
@@ -263,7 +262,7 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
         tgrs_app::theme::decorations::Layer::Above,
     );
     let toast = status_toast(state, ToastAt::Window, theme);
-    let toast = toast.map(|toast| toast.alignment(UnitPoint::BOTTOM));
+    let toast = toast.alignment(UnitPoint::BOTTOM);
     let middle = status_toast(state, ToastAt::Middle, theme);
     let menu = context_menu::context_menu(state);
     let main_menu = main_menu::main_menu(state);
@@ -280,27 +279,26 @@ pub fn app_logic(state: &mut AppState) -> impl WidgetView<AppState> + use<> {
     xilem::core::fork(ui, backend_task)
 }
 
-/// The floating notice if it is `there`.
+/// The floating notice if it is `there`, or nothing.
 fn status_toast(
     state: &AppState,
     there: ToastAt,
     theme: Theme,
-) -> Option<impl WidgetView<AppState> + use<>> {
+) -> impl WidgetView<AppState> + use<> {
     let panels = &state.settings.theme.panels;
     // The chat is beside its list however wide the window is
     let toast = state.session.status_toast(panels, f32::INFINITY);
-    let (_, status) = toast.filter(|(at, _)| *at == there)?;
-    let toast = notice(status.text.clone(), status.is_error, theme);
-    let beside = Padding::horizontal(Length::px(13.0));
-    let toast = sized_box(toast).padding(beside);
-    // A click is for what is behind it
-    let toast = pressable(toast, Fill::NONE, None::<fn(&mut AppState)>);
-    let toast = transformed(toast);
-    Some(if there == ToastAt::Middle {
+    let toast = toast.filter(|(at, _)| *at == there);
+    let says = toast.map(|(_, status)| Notice {
+        words: status.text.as_str().into(),
+        failed: status.is_error,
+    });
+    let toast = transformed(notice(says, theme));
+    if there == ToastAt::Middle {
         toast
     } else {
         toast.translate((0.0, -18.0))
-    })
+    }
 }
 
 fn main_workspace(state: &mut AppState, theme: Theme) -> impl WidgetView<AppState> + use<> {

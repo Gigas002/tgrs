@@ -14,6 +14,7 @@ May depend on: no workspace crate; restricted libraries: `image`, `masonry`, `xi
 | | `tokens::font` | The fonts of all text, and one of dots for passwords (`assets/dots.ttf`, made by `assets/dots.py`) |
 | | `icons` | Monochrome outline SVG icons and other flat drawings, as lines and areas: sharp on every screen |
 | | `classes` | CSS-like class helpers for Masonry |
+| | `coming` | What comes and goes by and by |
 | atoms | `atoms` | One view per module, from plain values |
 | | `bubble` | What a message is in: as wide as its content up to a width, with a corner of its own |
 | | `pointer_area` | What the mouse does on an area with buttons in it, a message's row |

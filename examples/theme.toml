@@ -693,7 +693,7 @@
 #   margin = 12
 # radius = 12
 
-# What moves. Only tgrs-rune has all of it, the others the spinner.
+# What moves. In tgrs-gpui and tgrs-xilem the pages just change.
 # [motion]
 # How a page of signing in takes the place of another: fade or slide (from the side, and the
 # start page's cover goes up).

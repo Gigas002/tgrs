@@ -1,11 +1,15 @@
 //! A notice that floats over the window for a while.
 
+use std::time::Duration;
+
 use gpui::{BoxShadow, Div, SharedString, div, point, prelude::*, px};
 
 use crate::tokens::{Face, Lettered, NightPalette as P, Size, text_line};
 
 /// The widest it gets.
 const WIDTH: f32 = 480.0;
+/// How long it needs to come, and to go, if it fades.
+pub const FADE: [Duration; 2] = [Duration::from_millis(200), Duration::from_secs(1)];
 
 /// `words` over whatever is behind them; `failed` if they tell what went wrong.
 pub fn notice(words: impl Into<SharedString>, failed: bool) -> Div {

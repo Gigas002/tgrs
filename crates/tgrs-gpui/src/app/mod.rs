@@ -12,7 +12,7 @@ use std::{
     collections::HashMap,
     path::Path,
     sync::{Arc, mpsc::Receiver},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gpui::{
@@ -27,7 +27,7 @@ use tgrs_app::{
     player::{Spot, Stage, frame_size},
     qr::Qr,
     session::{
-        Action, Effects, Input, Part, Session, SessionConfig, SystemClock,
+        Action, Effects, Input, Part, Session, SessionConfig, Status, SystemClock,
         auth::caret_after,
         shortcuts::{COMPOSER_KEYS, ComposerKey, also_for_text, apply_composer_format, shortcuts},
         timeline::{TimelineChange, TimelineScroll},
@@ -36,6 +36,7 @@ use tgrs_app::{
     settings::SharedSettings,
     theme::{
         Theme,
+        motion::Notices,
         panels::{Panel, Side},
         watch::Change,
     },
@@ -44,7 +45,7 @@ use tgrs_assets::Icon;
 use tgrs_client::{ConnectionState, store::Store};
 use tgrs_gpui_ui::{
     atoms::{
-        notice::notice,
+        notice::{FADE, notice},
         picture,
         qr_code::{Plate, disc, qr_code},
         spinner::{spinner_around, waiting},
@@ -52,6 +53,7 @@ use tgrs_gpui_ui::{
         tint::Tints,
     },
     molecules::{dialog, menu},
+    presence::Presence,
     tokens::{NightPalette, Size, text_font, text_line},
 };
 use tokio::sync::{
@@ -246,6 +248,8 @@ pub struct TelegramApp {
     pub(crate) resizing: Option<(Panel, Side, f32, f32)>,
     minithumbnails: HashMap<String, Arc<Image>>,
     window_title: String,
+    /// The floating notice, and where it is.
+    notice: Presence<(ToastAt, Status)>,
 }
 
 impl Focusable for TelegramApp {
@@ -419,6 +423,7 @@ impl TelegramApp {
             resizing: None,
             minithumbnails: HashMap::new(),
             window_title: String::new(),
+            notice: Presence::default(),
         }
     }
 
@@ -826,15 +831,23 @@ impl TelegramApp {
         Some(bar.child(words.child(status.text.clone())))
     }
 
-    /// The floating notice if it is there in a window that wide.
-    pub(crate) fn render_status_toast(
-        &self,
-        there: ToastAt,
-        window_width: f32,
-    ) -> Option<gpui::AnyElement> {
-        let panels = &self.settings.theme.panels;
-        let toast = self.session.status_toast(panels, window_width);
-        let (_, status) = toast.filter(|(at, _)| *at == there)?;
+    /// The floating notice comes and goes, in a window that wide.
+    fn follow_notice(&mut self, window_width: f32, window: &Window, cx: &App) {
+        let theme = &self.settings.theme;
+        let notice = self.session.status_toast(&theme.panels, window_width);
+        let notice = notice.map(|(there, status)| (there, status.clone()));
+        let fades = theme.motion.notices == Notices::Fade && !cx.reduce_motion();
+        let takes = if fades { FADE } else { [Duration::ZERO; 2] };
+        self.notice.follow(notice, Instant::now(), takes);
+        if self.notice.is_moving() {
+            window.request_animation_frame();
+        }
+    }
+
+    /// The floating notice if it is there.
+    pub(crate) fn render_status_toast(&self, there: ToastAt) -> Option<gpui::AnyElement> {
+        let toast = self.notice.shown();
+        let ((_, status), part) = toast.filter(|((at, _), _)| *at == there)?;
         Some(
             gpui::deferred(
                 div()
@@ -847,7 +860,7 @@ impl TelegramApp {
                     .flex()
                     .justify_center()
                     .px(px(13.))
-                    .child(notice(status.text.clone(), status.is_error)),
+                    .child(notice(status.text.clone(), status.is_error).opacity(part)),
             )
             .priority(2)
             .into_any_element(),
@@ -885,6 +898,7 @@ impl Render for TelegramApp {
                 .update(cx, |state, cx| state.set_submit_on_enter(!ctrl_enter, cx));
         }
         self.see_what_moves(window, cx);
+        self.follow_notice(f32::from(window.viewport_size().width), window, cx);
         let title = self.session.window_title();
         if self.window_title != title {
             window.set_window_title(&title);
@@ -929,8 +943,8 @@ impl Render for TelegramApp {
         let countries = self.country_box(window.viewport_size().height, window, cx);
         let main_menu = self.render_main_menu(cx);
         let modal = self.render_modal_overlay(window, cx);
-        let toasts = [ToastAt::Window, ToastAt::Middle]
-            .map(|there| self.render_status_toast(there, viewport_width));
+        let toasts =
+            [ToastAt::Window, ToastAt::Middle].map(|there| self.render_status_toast(there));
         let ctx_menu = self.render_context_menu(cx);
         let question = self.render_question(cx);
         let early = !self.session.auth.is_ready() && self.settings.theme.sign_in.start_at_once;

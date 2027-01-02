@@ -5,4 +5,5 @@
 pub mod atoms;
 pub mod icons;
 pub mod molecules;
+pub mod presence;
 pub mod tokens;

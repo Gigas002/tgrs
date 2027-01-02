@@ -130,6 +130,30 @@ fn a_notice_takes_no_clicks() {
 }
 
 #[test]
+fn a_notice_fades_if_the_theme_says_so() {
+    for fades in [false, true] {
+        let notices = if fades { "fade" } else { "pop" };
+        let mut window = themed(&format!("[motion]\nnotices = '{notices}'"));
+        let notice = window.place("Theme applied").unwrap();
+        // Between its edge and its words
+        let beside = Rect::new(notice.x0 + 18.0, notice.y0, notice.x0 + 19.0, notice.y1);
+        let looks = |window: &mut Window| window.row(beside)[0];
+        window.waits(300);
+        let there = looks(&mut window);
+        window.state.session.status = None;
+        window.act(Action::SetComposerText(String::new()));
+        window.waits(500);
+        let words = window.place("Theme applied");
+        assert_eq!(words.is_some(), fades, "{notices}");
+        let going = looks(&mut window);
+        assert_ne!(going, there, "{notices}");
+        window.waits(700);
+        assert_eq!(window.place("Theme applied"), None);
+        assert_eq!(looks(&mut window) != going, fades, "{notices}");
+    }
+}
+
+#[test]
 fn what_is_unread_is_told_in_the_corner() {
     let mut window = themed("");
     window.has_no_backend();

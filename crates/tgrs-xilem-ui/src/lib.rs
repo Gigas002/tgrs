@@ -6,6 +6,7 @@ pub mod arrange;
 pub mod atoms;
 pub mod bubble;
 pub mod classes;
+mod coming;
 pub mod focus;
 pub mod icons;
 pub mod molecules;

@@ -443,7 +443,7 @@ Legend for upstream columns: **HL** = High-level wrapper/manager built in; **TL*
 - **`tgrs-gpui`** *(2nd-class GUI)*:
   - Matches `tgrs-rune` including window-wide file drag-and-drop, inline `[fonts.code]` span sizing, persistent connection-state banner, and in-UI Settings Log Out.
 - **`tgrs-xilem`** *(3rd-class GUI — deferred from M2)*:
-  - Draws the same screens and entries of `theme.toml` as `tgrs-rune`, but for the `pages` and `notices` of `[motion]`.
+  - Draws the same screens and entries of `theme.toml` as `tgrs-rune`, but for the `pages` of `[motion]`.
   - Formatting shortcuts (`Ctrl+B/I/...`) apply to the **entire composer** (`format_all`) instead of text selection.
   - Inline bot panel is **list-only** (ignores `grid` mode & thumbnails).
   - Dropping files, and copying and pasting in text boxes, work on **X11 only** in `winit` and Masonry; corner `↓` button ignores `Ctrl+Click` force-bottom.

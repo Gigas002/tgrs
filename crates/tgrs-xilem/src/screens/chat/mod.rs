@@ -203,7 +203,7 @@ pub fn chat_pane_view(state: &mut AppState, theme: Theme) -> Any {
         line(!under.is_empty(), UnitPoint::BOTTOM),
     );
     let notice = status_toast(state, ToastAt::Messages, theme);
-    let notice = notice.map(|toast| toast.alignment(UnitPoint::BOTTOM));
+    let notice = notice.alignment(UnitPoint::BOTTOM);
     let look = state.settings.theme.chat.corner_buttons;
     let messages = zstack((
         background(state),

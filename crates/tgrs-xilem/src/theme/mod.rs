@@ -3,7 +3,11 @@
 use std::{collections::HashMap, sync::Arc};
 
 use tgrs_app::theme::{
-    Theme as Shared, controls::Control, fonts::Element, forms::Fields, motion::Spinner,
+    Theme as Shared,
+    controls::Control,
+    fonts::Element,
+    forms::Fields,
+    motion::{Notices, Spinner},
 };
 use tgrs_assets::{Icon, fonts::Fonts};
 use tgrs_xilem_ui::{
@@ -81,6 +85,7 @@ fn theme(theme: &Shared, fonts: &mut Fonts) -> Theme {
         motion: Motion {
             still: false,
             breathing_spinner: theme.motion.spinner == Spinner::Breathing,
+            fading_notices: theme.motion.notices == Notices::Fade,
         },
         show_avatars: theme.chat.avatars,
         in_selected: false,
