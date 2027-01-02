@@ -48,6 +48,8 @@ pub struct Floating<'a, State: 'static> {
     pub outgoing: bool,
     /// How long it is, if it is a round video message.
     pub length: Option<&'a str>,
+    /// Nobody has played that: a dot is after its length.
+    pub is_unheard: bool,
     /// The time of the message.
     pub time: &'a str,
     /// That is seen; its room is there without that, too.
@@ -82,7 +84,8 @@ pub fn floating<State: 'static, V: WidgetView<State>>(
         ..Padding::ZERO
     };
     let length = of.length.map(|length| {
-        let length = sized_box(length_on_chat(length, theme)).padding(at_left(MARGIN, MARGIN));
+        let length = length_on_chat(length, of.is_unheard, theme);
+        let length = sized_box(length).padding(at_left(MARGIN, MARGIN));
         length.alignment(UnitPoint::BOTTOM_LEFT)
     });
     let space = of.widest - of.size.width - BESIDE;

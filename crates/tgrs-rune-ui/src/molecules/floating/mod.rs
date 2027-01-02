@@ -5,6 +5,7 @@ use rune::{El, col, el, row};
 
 use crate::{
     atoms::{
+        dot::with_dot,
         label::{strong_line, text},
         message_time::{Marks, on_chat, time_on_chat},
         reveal::hidden,
@@ -36,6 +37,8 @@ pub struct Floating<'a> {
     pub outgoing: bool,
     /// How long it is, if it is a round video message.
     pub length: Option<&'a str>,
+    /// Nobody has played that: a dot is after its length.
+    pub is_unheard: bool,
     /// The time of the message.
     pub time: &'a str,
     /// That is seen only while the pointer is over an area that [`reveals`] it.
@@ -57,7 +60,9 @@ pub fn floating(picture: El, of: Floating<'_>) -> El {
     let length = of.length.map(|length| {
         let mut font = Typeface::time();
         font.line_height = font.size * Size::time_line();
-        let length = el().center().child(text(length, font, P::service_color()));
+        let length = text(length, font, P::service_color());
+        let dot = of.is_unheard.then(P::service_color);
+        let length = el().center().child(with_dot(length, dot));
         on_chat(length).pin(Some(MARGIN), None, None, Some(MARGIN))
     });
     let (beside, under) = match of.length {

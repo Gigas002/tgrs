@@ -314,7 +314,11 @@ impl Session {
                     ReadMark::Sent
                 };
                 let time = self.format_short_timestamp(m.timestamp());
-                (self.told(c.kind.is_group(), m, outgoing), time, read)
+                (
+                    self.told(c.chat_id, c.kind.is_group(), m, outgoing),
+                    time,
+                    read,
+                )
             })
             .unwrap_or((Default::default(), String::new(), ReadMark::None));
         let has_draft = !draft.is_empty();
@@ -357,8 +361,8 @@ impl Session {
         }
     }
 
-    /// The last message `m` of a chat, which `is_group` or not.
-    fn told(&self, is_group: bool, m: &MessageEntry, outgoing: bool) -> Told {
+    /// The last message `m` of the chat `chat_id`, which `is_group` or not.
+    fn told(&self, chat_id: i64, is_group: bool, m: &MessageEntry, outgoing: bool) -> Told {
         let ChatList {
             authors,
             media,
@@ -388,6 +392,13 @@ impl Session {
             _ if has_caption => format!("{},", kind.name()),
             _ => kind.name().to_owned(),
         };
+        // A picture stands for a round video message
+        let is_unheard = media == Media::Pictures && self.is_unheard(chat_id, m);
+        let name = if is_unheard && kind.kind == MediaKind::Voice {
+            format!("• {name}")
+        } else {
+            name
+        };
         if sign.is_none() && !author.is_empty() {
             return Told {
                 lead: format!("{author} {name}"),
@@ -416,7 +427,7 @@ impl Session {
                     .map(|m| {
                         let outgoing = m.sender() == TdMessageSender::User(me);
                         let time = self.format_short_timestamp(m.timestamp());
-                        (self.told(true, m, outgoing), time)
+                        (self.told(chat_id, true, m, outgoing), time)
                     })
                     .unwrap_or_default();
                 TopicRowVm {

@@ -15,6 +15,7 @@ use xilem::{
 use crate::{
     arrange::{Item, Place, column, rows},
     atoms::{
+        dot::with_dot,
         line::{line, line_with_end},
         message_text::End,
         picture::photo_under,
@@ -89,6 +90,8 @@ pub struct File<State: 'static> {
     pub name: Name,
     /// How long and how large it is.
     pub note: String,
+    /// It is a voice message that nobody has played: a dot is after that.
+    pub is_unheard: bool,
     /// What a press on a document does; its picture is in place of the circle then.
     pub press: Option<&'static str>,
     /// How round the corners of that picture are, from the top left on.
@@ -237,7 +240,16 @@ pub fn file<State: 'static, V: WidgetView<State>>(
             Item::new(Place::Start, bars(heights, wave)).around(Insets::new(0.0, 0.0, 0.0, gap))
         }
     };
-    let mut lines = vec![Item::new(Place::Start, line(&file.note, small, meta))];
+    let dot = if file.outgoing {
+        palette.file_out
+    } else {
+        palette.file_in
+    };
+    let note = with_dot(
+        line(&file.note, small, meta),
+        file.is_unheard.then_some(dot),
+    );
+    let mut lines = vec![Item::new(Place::Start, note)];
     let mut left = high - under - small_line;
     if let Some(words) = file.press.filter(|_| pictured) {
         let words = line(words, face, accent);

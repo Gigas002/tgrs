@@ -107,6 +107,7 @@ impl TelegramApp {
             loaded: media.loading,
             name,
             note: shown.note.clone().into(),
+            is_unheard: media.is_unheard,
             press: shown.press.map(Into::into),
             corners: [round(0, over), square, square, round(3, under)],
             here: shown.here,

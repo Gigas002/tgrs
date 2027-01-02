@@ -1,6 +1,7 @@
 use tgrs_core::model::{MediaFile, Sound};
 
 use super::*;
+use crate::session::test_support::Harness;
 
 fn media(kind: MediaKind) -> Media {
     Media {
@@ -120,4 +121,23 @@ fn a_long_name_keeps_its_beginning_and_its_end() {
     assert_eq!(of("отчёт.pdf", 4), "от…f");
     assert_eq!(of("report.pdf", 1), "…");
     assert_eq!(of("report.pdf", 0), "…");
+}
+
+#[test]
+fn a_channel_forgets_after_a_week_who_has_played_what() {
+    use tgrs_core::model::TdMessageSender::User;
+    let h = Harness::new();
+    let now = h.session.clock.now_unix() as i32;
+    let voice = |sent| {
+        let voice = MessageEntry::with_media(1, User(2), media(MediaKind::Voice), sent);
+        voice.with_unheard(true)
+    };
+    const WEEK: i32 = 7 * 24 * 60 * 60;
+    let (new, old) = (voice(now - WEEK + 1), voice(now - WEEK));
+    let channel = -1_000_000_000_007;
+    assert!(h.session.is_unheard(channel, &new));
+    assert!(!h.session.is_unheard(channel, &old));
+    assert!(h.session.is_unheard(-7, &old), "a basic group");
+    assert!(h.session.is_unheard(7, &old));
+    assert!(!h.session.is_unheard(7, &new.with_unheard(false)));
 }

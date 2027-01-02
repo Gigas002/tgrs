@@ -2,7 +2,7 @@
 
 use gpui::{Div, Pixels, Rgba, SharedString, div, point, prelude::*, px};
 
-use super::{button::icon, label::text, selectable_text::End};
+use super::{button::icon, dot::with_dot, label::text, selectable_text::End};
 use crate::tokens::{Face, NightPalette as P, Size, Typeface};
 
 /// The check marks of a message.
@@ -69,9 +69,11 @@ pub fn time_on_chat(time: impl Into<SharedString>, marks: Option<Marks>) -> Div 
     on_chat(message_time(time, marks, color, color))
 }
 
-/// How long a round video message is, on it.
-pub fn length_on_chat(length: impl Into<SharedString>) -> Div {
-    on_chat(text(length, time_face(), P::service_color()))
+/// How long a round video message is, on it, and whether nobody has played it.
+pub fn length_on_chat(length: impl Into<SharedString>, is_unheard: bool) -> Div {
+    let color = P::service_color();
+    let length = text(length, time_face(), color);
+    on_chat(with_dot(length, is_unheard.then_some(color)))
 }
 
 /// Something written there.

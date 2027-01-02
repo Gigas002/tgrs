@@ -180,6 +180,20 @@ fn stickers_and_round_videos_have_the_time_at_their_corner() {
     assert!(window.as_wide_as(240.0).is_none());
 }
 
+/// The numbers are those of `mediaUnreadSize`, `mediaUnreadSkip` and `msgDateImgPadding`.
+#[test]
+fn a_dot_is_after_the_length_of_a_round_video_nobody_has_played() {
+    let round = picture(MediaKind::VideoNote, ALICE, "").with_unheard(true);
+    let window = Window::showing(EDGES, round);
+    let place = window.as_wide_as(240.0).unwrap();
+    let length = window.place("01:12").unwrap();
+    let mut dots = window.all_as_wide_as(7.0).into_iter();
+    let dot = dots.rfind(|dot| dot.x0 > length.x0).unwrap();
+    assert_eq!(length.x0, place.x0 + 4.0 + 8.0);
+    assert_eq!(dot.x0, length.x1 + 5.0);
+    assert!(dot.y0 > place.y1 - 22.0, "{dot:?}");
+}
+
 #[test]
 fn the_time_on_a_picture_is_seen_under_the_pointer() {
     // What is drawn where the time is

@@ -7,7 +7,7 @@ use std::{
 };
 use tgrs_i18n::t;
 
-use tgrs_core::model::{Media, MediaKind, TransferPurpose, TransferState};
+use tgrs_core::model::{Media, MediaKind, TdMessageSender, TransferPurpose, TransferState};
 
 use super::Backend;
 use crate::{
@@ -28,7 +28,9 @@ impl Backend {
                 self.fetch_of_message(message_id, TransferPurpose::Save)
                     .await;
             }
-            BackendCommand::OpenMediaItem(media) => self.fetch(media, TransferPurpose::Open).await,
+            BackendCommand::OpenMediaItem(media) => {
+                self.fetch(media, TransferPurpose::Open).await;
+            }
             BackendCommand::ResumeTransfer(file_id, purpose) => {
                 if let Some(transfer) = self.store.transfer(file_id) {
                     self.fetch(transfer.media, purpose).await;
@@ -86,23 +88,44 @@ impl Backend {
             .store
             .get_message(message_id)
             .and_then(|message| message.media().cloned());
-        match media {
-            Some(media) => self.fetch(media, purpose).await,
-            None => self.status(t!("media-none")),
+        let Some(media) = media else {
+            return self.status(t!("media-none"));
+        };
+        let chat_id = self.store.open_chat_id_i64();
+        if self.fetch(media, purpose).await && purpose == TransferPurpose::Open {
+            self.played(chat_id, message_id);
         }
     }
 
-    /// Downloads `media` if needed, then opens or saves it. Also resumes a paused download.
-    async fn fetch(&self, media: Media, purpose: TransferPurpose) {
+    /// The user has opened the file of a message: of a voice or round video message that someone
+    /// else sent, it isn't shown any more that nobody has played it. Telegram isn't told.
+    fn played(&self, chat_id: i64, message_id: i64) {
+        let me = TdMessageSender::User(self.store.me());
+        let message = self.store.get_message(message_id);
+        if message.is_none_or(|message| message.sender() == me) {
+            return;
+        }
+        let [timeline, sidebar] = self.store.hear(chat_id, message_id);
+        if sidebar || timeline {
+            self.changed(sidebar, timeline);
+        }
+    }
+
+    /// Downloads `media` if needed, then opens or saves it, and says whether that worked. Also
+    /// resumes a paused download.
+    async fn fetch(&self, media: Media, purpose: TransferPurpose) -> bool {
         let name = media.suggested_file_name();
         let Some(path) = self.local_path(&media, purpose).await else {
-            return;
+            return false;
         };
         match purpose {
             TransferPurpose::Open => {
                 self.status(t!("media-opening", name = name));
                 match media::open_with_default_app(Path::new(&path)).await {
-                    Ok(()) => self.status(t!("media-opened", name = name)),
+                    Ok(()) => {
+                        self.status(t!("media-opened", name = name));
+                        return true;
+                    }
                     Err(e) => self.error(t!(
                         "media-failed-to-open",
                         name = name,
@@ -119,7 +142,8 @@ impl Backend {
                 .await;
                 match saved {
                     Ok(Ok(dest)) => {
-                        self.status(t!("media-saved-to", dest = dest.display().to_string()))
+                        self.status(t!("media-saved-to", dest = dest.display().to_string()));
+                        return true;
                     }
                     Ok(Err(e)) => self.error(t!(
                         "media-failed-to-save",
@@ -130,6 +154,7 @@ impl Backend {
                 }
             }
         }
+        false
     }
 
     /// The file on disk, downloading it from Telegram first when needed. The download is

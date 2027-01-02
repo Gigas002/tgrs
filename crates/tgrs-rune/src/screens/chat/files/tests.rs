@@ -165,6 +165,32 @@ fn a_voice_message_is_as_wide_as_its_bars() {
     app.hides("Voice message");
 }
 
+/// The numbers are those of `mediaUnreadSize`, `mediaUnreadSkip` and `mediaUnreadTop`.
+#[test]
+fn a_dot_is_after_the_length_of_a_voice_message_nobody_has_played() {
+    let shown = |is_unheard| {
+        let voice = Media {
+            kind: MediaKind::Voice,
+            duration_secs: 12,
+            ..Media::default()
+        };
+        let messages = sent(voice).into_iter();
+        let messages = messages.map(|message| message.with_unheard(is_unheard));
+        DemoApp::showing("base = 'tdesktop'", messages.collect())
+    };
+    let app = shown(true);
+    let note = app.rect("00:12, 1.2 MB");
+    let dot = app.rect_of("unheard");
+    assert_eq!((dot[2], dot[3]), (7.0, 7.0));
+    assert_eq!(dot[0], note[0] + note[2] + 5.0);
+    assert!((dot[1] - note[1] - 6.0).abs() < 0.5, "{dot:?} {note:?}");
+    let elements = shown(false).runtime.elements();
+    let dots = elements
+        .iter()
+        .filter(|e| e.key.as_deref() == Some("unheard"));
+    assert_eq!(dots.count(), 0);
+}
+
 /// The numbers are those of `msgFileRadialLine` and `historyAudioRadialLine` in `chat.style`.
 #[test]
 fn a_ring_shows_how_much_of_a_file_is_loaded_and_a_press_stops_that() {

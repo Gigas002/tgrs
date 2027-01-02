@@ -36,6 +36,8 @@ pub struct Floating {
     pub outgoing: bool,
     /// How long it is, if it is a round video message.
     pub length: Option<SharedString>,
+    /// Nobody has played that: a dot is after its length.
+    pub is_unheard: bool,
     /// The time of the message.
     pub time: SharedString,
     /// That is seen only while the pointer is over an area that [`reveals`] it.
@@ -59,7 +61,9 @@ pub fn floating(picture: impl IntoElement, of: Floating) -> Div {
     } else {
         (BESIDE, px(0.0))
     };
-    let length = of.length.map(length_on_chat);
+    let length = of
+        .length
+        .map(|length| length_on_chat(length, of.is_unheard));
     let length = length.map(|length| length.absolute().left(MARGIN).bottom(MARGIN));
     let panel = panel(of.forwarded, of.reply);
     let shown = div().relative().flex_shrink_0().child(picture);

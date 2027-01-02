@@ -11,7 +11,7 @@ use xilem::{
     view::{flex_row, zstack},
 };
 
-use super::{line::line, message_text::End};
+use super::{dot::with_dot, line::line, message_text::End};
 use crate::{
     arrange::{Item, Place},
     icons::svg_icon,
@@ -96,14 +96,17 @@ fn without_time(mut theme: Theme) -> Theme {
     theme
 }
 
-/// How long a round video message is, on it.
+/// How long a round video message is, on it, and whether nobody has played it.
 pub fn length_on_chat<State: 'static>(
     length: &str,
+    is_unheard: bool,
     theme: Theme,
 ) -> impl WidgetView<State> + use<State> {
     let face = theme.faces.time;
     let face = face.in_lines(face.size * theme.spacing.time_line as f32);
-    on_chat(line(length, face, theme.palette.service_color), theme)
+    let color = theme.palette.service_color;
+    let length = with_dot(line(length, face, color), is_unheard.then_some(color));
+    on_chat(length, theme)
 }
 
 /// How long a video is, on its picture.

@@ -153,6 +153,7 @@ impl TelegramApp {
             height,
             outgoing: m.outgoing,
             length,
+            is_unheard: m.media.as_ref().is_some_and(|media| media.is_unheard),
             time: &m.time,
             time_waits: m.time_waits,
             marks: marks(m.read),

@@ -87,6 +87,8 @@ pub struct MediaVm {
     /// `0:12, 1.2 MiB` for a video, the size only while it isn't downloaded, and never for a round
     /// one.
     pub length: Option<String>,
+    /// Nobody has played this voice or round video message: a dot is after how long it is.
+    pub is_unheard: bool,
     /// A sticker.
     pub is_sticker: bool,
     /// It is drawn without a bubble: a sticker or a round video message whose picture is there.
@@ -568,6 +570,7 @@ impl Session {
                         format!("{length}, {}", amounts::size(m.file.size, written))
                     }
                 }),
+                is_unheard: self.is_unheard(self.open_chat_id(), msg),
                 is_sticker,
                 is_bare,
                 file: is_row.then(|| {

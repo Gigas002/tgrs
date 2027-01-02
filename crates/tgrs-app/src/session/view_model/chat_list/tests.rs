@@ -157,6 +157,22 @@ fn a_small_picture_or_an_icon_stands_for_media() {
 }
 
 #[test]
+fn a_dot_is_at_a_voice_message_nobody_has_played() {
+    let mut h = Harness::new();
+    let mut chat = h.session.sidebar.chats[1].clone();
+    let mut told = |kind: MediaKind, look: Media| {
+        h.session.config.chat_list.media = look;
+        let media = tgrs_core::model::Media { kind, ..photo() };
+        let message = MessageEntry::with_media(5, TdMessageSender::User(2), media, 0);
+        chat.last_message = Some(message.with_unheard(true));
+        h.session.chat_row_vm(&chat, 0, 1).lead
+    };
+    assert_eq!(told(MediaKind::Voice, Media::Pictures), "• Voice message");
+    assert_eq!(told(MediaKind::Voice, Media::Colored), "Voice message");
+    assert_eq!(told(MediaKind::VideoNote, Media::Pictures), "Video message");
+}
+
+#[test]
 fn the_archive_can_be_a_row_over_the_chats() {
     let mut h = Harness::new();
     assert_eq!(h.session.chat_list_vm().archive, None);

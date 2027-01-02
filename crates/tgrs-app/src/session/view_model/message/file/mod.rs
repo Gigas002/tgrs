@@ -2,11 +2,14 @@
 //! "circle"`).
 
 use tgrs_assets::Icon;
-use tgrs_core::model::{Media, MediaKind};
+use tgrs_core::model::{Media, MediaKind, MessageEntry};
 use tgrs_i18n::t;
 
 use super::{super::amounts, MediaVm, MessageVm};
-use crate::theme::chat::{Amounts, Files};
+use crate::{
+    session::Session,
+    theme::chat::{Amounts, Files},
+};
 
 /// How many bars a voice message has whose waveform isn't known.
 const BARS: usize = 100;
@@ -110,6 +113,19 @@ pub fn rows<'a>(message: &'a MessageVm, [over, under]: [bool; 2]) -> Vec<FileRow
 pub(super) fn is_row(kind: MediaKind, files: Files) -> bool {
     use MediaKind::{Audio, Document, Video, VideoNote, Voice};
     files == Files::Circle && matches!(kind, Audio | Document | Video | VideoNote | Voice)
+}
+
+impl Session {
+    /// `msg` of the chat `chat_id` is a voice or round video message that nobody it was sent to
+    /// has played. Telegram doesn't count who did in old posts, so those are like played ones.
+    pub(in crate::session) fn is_unheard(&self, chat_id: i64, msg: &MessageEntry) -> bool {
+        /// What the ids of channels and supergroups are under.
+        const CHANNELS: i64 = -1_000_000_000_000;
+        /// How long those count it, in seconds.
+        const COUNTED: i64 = 7 * 24 * 60 * 60;
+        let age = self.clock.now_unix() - i64::from(msg.timestamp());
+        msg.is_unheard() && (chat_id > CHANNELS || age < COUNTED)
+    }
 }
 
 impl FileVm {

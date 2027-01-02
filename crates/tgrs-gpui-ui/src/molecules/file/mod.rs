@@ -9,6 +9,7 @@ use super::bubble::cornered;
 use crate::{
     atoms::{
         button::icon,
+        dot::with_dot,
         label::{line, text},
         picture::{cover, over, selected_over},
         selectable_text::End,
@@ -81,6 +82,8 @@ pub struct File {
     pub name: Name,
     /// How long and how large it is.
     pub note: SharedString,
+    /// It is a voice message that nobody has played: a dot is after that.
+    pub is_unheard: bool,
     /// What a press on a document does; its picture is in place of the circle then.
     pub press: Option<SharedString>,
     /// How round the corners of that picture are, from the top left on.
@@ -216,10 +219,10 @@ pub fn file(mut file: File) -> Div {
     let differs = if pictured { PICTURED } else { NONE };
     let color = Control::bubble(file.outgoing).style().foreground;
     let color = color.unwrap_or_else(P::text_primary);
-    let (meta, accent) = if file.outgoing {
-        (P::meta_out(), P::file_out_press())
+    let (meta, accent, dot) = if file.outgoing {
+        (P::meta_out(), P::file_out_press(), P::file_out())
     } else {
-        (P::meta_in(), P::file_in_press())
+        (P::meta_in(), P::file_in_press(), P::file_in())
     };
     let face = name_face();
     let (top, gap) = (Size::file_text_top(), Size::file_line_gap());
@@ -249,6 +252,8 @@ pub fn file(mut file: File) -> Div {
     let room = end.map_or(px(0.0), |(end, width)| end.gap + *width);
     let press = file.press.filter(|_| pictured);
     let press = press.map(|words| text(words, face, accent).mt(PRESS_GAP).mr(room));
+    let note = line(file.note, small, meta);
+    let note = with_dot(note, file.is_unheard.then_some(dot));
     let lines = div()
         .flex()
         .flex_col()
@@ -257,7 +262,7 @@ pub fn file(mut file: File) -> Div {
         .pt(top)
         .pl(Size::file_gap() + differs.gap)
         .child(name)
-        .child(line(file.note, small, meta).mt(gap).mr(room))
+        .child(note.mt(gap).mr(room))
         .children(press);
     let [left, beyond] = differs.out;
     let end = file.end.map(|(end, _)| {

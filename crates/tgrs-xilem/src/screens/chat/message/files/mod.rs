@@ -111,6 +111,7 @@ fn one(
         loaded: media.loading,
         name,
         note: shown.note.clone(),
+        is_unheard: media.is_unheard,
         press: shown.press,
         corners: [round(0, over), square, square, round(3, under)],
         here: shown.here,

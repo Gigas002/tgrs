@@ -199,6 +199,19 @@ fn stickers_and_round_videos_have_the_time_at_their_corner() {
     assert_eq!(keys(&app, "picture-90"), 0);
 }
 
+/// The numbers are those of `mediaUnreadSize`, `mediaUnreadSkip` and `msgDateImgPadding`.
+#[test]
+fn a_dot_is_after_the_length_of_a_round_video_nobody_has_played() {
+    let round = picture(90, MediaKind::VideoNote, ALICE, "").with_unheard(true);
+    let app = DemoApp::showing(EDGES, vec![round]);
+    let [x, y, _, height] = app.rect_of("picture-90");
+    let length = app.rect("01:12");
+    let dot = app.rect_of("unheard");
+    assert_eq!(length[0], x + 4.0 + 8.0);
+    assert_eq!((dot[0], dot[2]), (length[0] + length[2] + 5.0, 7.0));
+    assert!(dot[1] > y + height - 22.0, "{dot:?}");
+}
+
 #[test]
 fn the_time_on_a_picture_is_seen_under_the_pointer() {
     let time = |app: &DemoApp| {

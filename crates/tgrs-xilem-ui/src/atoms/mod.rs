@@ -5,6 +5,7 @@ pub mod badge;
 pub mod button;
 pub mod date_pill;
 pub mod divider;
+pub mod dot;
 mod dust;
 pub mod label;
 pub mod line;

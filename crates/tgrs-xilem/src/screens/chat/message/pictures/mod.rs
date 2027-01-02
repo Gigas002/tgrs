@@ -202,6 +202,7 @@ pub(super) fn floating(s: &mut AppState, m: &MessageVm, widest: f64, theme: Them
         widest,
         outgoing: m.outgoing,
         length: m.media.as_ref().and_then(|media| media.length.as_deref()),
+        is_unheard: m.media.as_ref().is_some_and(|media| media.is_unheard),
         time: &m.time,
         shows_time: shows_time(s, m),
         marks: marks(m.read),
