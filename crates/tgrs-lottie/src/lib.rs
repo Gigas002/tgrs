@@ -4,6 +4,9 @@
 //! Telegram's rules for stickers allow is drawn as Telegram Desktop's engine draws it; what
 //! they forbid is left out. See the `README.md`.
 
+// TODO(#108): read stickers with `velato` once it draws all of Telegram's as they should look;
+// most of this crate can go then.
+
 use std::io::Read as _;
 
 use flate2::read::GzDecoder;
