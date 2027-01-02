@@ -8,8 +8,8 @@ let sticker = tgrs_lottie::Animation::from_tgs(&bytes)?;
 let rgba = sticker.render(0, 256, 256); // not premultiplied, 256 * 256 * 4 bytes
 ```
 
-- It draws what Telegram's rules for animated stickers allow, as Telegram Desktop's engine
-  (rlottie) does: shapes with fills, strokes, gradients, dashes and trimmed paths, layers
+- It draws what Telegram's rules for animated stickers allow, as rlottie does, the engine that
+  Telegram Desktop had before tlottie: shapes with fills, strokes, gradients, dashes and trimmed paths, layers
   with parents, masks, mattes and nested compositions. What the rules forbid and rlottie
   ignores is ignored here too: merged paths, effects, expressions. Texts, pictures, solids,
   stars, repeaters and turns out of the plane, forbidden as well, are not drawn.

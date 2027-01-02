@@ -1360,3 +1360,10 @@ theme and no Cargo feature, for the theme alone says what tgrs looks like.
 **Left different**: the buttons are always at the right, where Telegram Desktop follows the
 desktop's settings, and their drawings are tgrs's own. Tried in Sway
 and COSMIC on Wayland, and not on GNOME, X11 or Windows.
+
+## 2027-01-03 What the animated stickers were compared with
+
+The entries above call rlottie the engine of Telegram Desktop. It was that; the sources of today
+build [tlottie](https://github.com/dkaraush/tlottie), a newer one in Rust, instead. The numbers
+are right, but they say how far the pictures of `tgrs-lottie` are from those of rlottie. They
+were not compared with tlottie's.
