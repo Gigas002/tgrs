@@ -24,6 +24,7 @@ use tgrs_xilem_ui::{
         line::line,
         message_time::Marks,
         notice::notice,
+        pressable::{Fill, pressable},
         splitter::{SplitterEvent, splitter},
         status_banner::status_banner,
     },
@@ -286,7 +287,10 @@ fn status_toast(
     let (_, status) = toast.filter(|(at, _)| *at == there)?;
     let toast = notice(status.text.clone(), status.is_error, theme);
     let beside = Padding::horizontal(Length::px(13.0));
-    let toast = transformed(sized_box(toast).padding(beside));
+    let toast = sized_box(toast).padding(beside);
+    // A click is for what is behind it
+    let toast = pressable(toast, Fill::NONE, None::<fn(&mut AppState)>);
+    let toast = transformed(toast);
     Some(if there == ToastAt::Middle {
         toast
     } else {

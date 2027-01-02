@@ -111,14 +111,22 @@ fn a_line_is_over_what_is_new() {
     assert!((bar.center().x - middle).abs() <= 1.0, "{bar:?}");
 }
 
-/// Regression: the space under the notice took the clicks on what is there.
+/// Regression: the notice took the clicks on what is behind it, and the space under it those on
+/// what is there.
 #[test]
-fn a_notice_takes_no_clicks_beside_it() {
-    let mut window = themed("");
-    window.act(Action::Open(Open::PinnedMessages));
-    let notice = window.place("Theme applied").unwrap();
-    window.clicks_at((notice.center().x, 795.0).into());
-    assert!(window.place("Pinned messages").is_none());
+fn a_notice_takes_no_clicks() {
+    for under in [false, true] {
+        let mut window = themed("");
+        window.act(Action::Open(Open::PinnedMessages));
+        let notice = window.place("Theme applied").unwrap().center();
+        let place = if under {
+            (notice.x, 795.0).into()
+        } else {
+            notice
+        };
+        window.clicks_at(place);
+        assert!(window.place("Pinned messages").is_none(), "{under}");
+    }
 }
 
 #[test]
