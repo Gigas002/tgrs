@@ -6,6 +6,16 @@ Originally a fork of [tgt](https://github.com/FedericoBruzzone/tgt) by Federico 
 
 > **Disclaimer**: `tgrs` is an unofficial client and is not affiliated with or endorsed by Telegram. It uses the official Telegram API without reproducing Telegram's logo or branding. For account recovery or login issues, contact Telegram directly at `recover@telegram.org`.
 
+## Theming showcase
+
+The entire visual layout and identity of `tgrs` is driven by a single hot-reloading [`theme.toml`](examples/theme.toml) file—from a Telegram Desktop-like look (`base = "tdesktop"`) to a completely rearranged custom messenger with flipped panels, horizontal chat strips, custom SVG icon directories, click-through animated GIF/TGS/WebM overlays (`[[decorations]]`), custom sign-in/QR branding, and opt-in sound packs (`[sounds]`). Both screenshots below are the **exact same `tgrs-rune --demo` binary** with zero code changes:
+
+| Telegram Desktop look (`base = "tdesktop"`) | Custom Y2K / Vaporwave HUD (`theme.toml` + assets) |
+| :---: | :---: |
+| ![tgrs-rune with base = "tdesktop"](docs/screenshots/theme-tdesktop.webp) | ![tgrs-rune with custom Y2K Vaporwave HUD theme](docs/screenshots/theme-y2k.webp) |
+
+See [`examples/theme.toml`](examples/theme.toml) and [Usage → Theme](docs/USAGE.md#theme) for every token, panel, button, decoration, icon, and sound option.
+
 ## Installation
 
 ### Requirements
